@@ -13,6 +13,7 @@ import {
   community,
   eventCounts,
   registrationAvailability,
+  eventEnded,
 } from "./communityService";
 import { useCommunity } from "./communityContext";
 import { PosterImage } from "./posterComponents";
@@ -173,7 +174,7 @@ export function EventCard({
     });
   return (
     <Card
-      className={`social-event-card ${d.posterId && !detail ? "compact-poster-card" : ""} ${detail ? "detail-card" : ""} ${event.id === "robo" ? "recruit-social-card" : ""} ${d.status === "cancelled" ? "cancelled-card" : ""}`}
+      className={`social-event-card ${(d.posterId || event.id === "techfest") && !detail ? "compact-poster-card" : ""} ${detail ? "detail-card" : ""} ${event.id === "robo" ? "recruit-social-card" : ""} ${d.status === "cancelled" ? "cancelled-card" : ""}`}
     >
       <div className="social-club-row">
         <div className="avatar">{club.initials}</div>
@@ -181,7 +182,9 @@ export function EventCard({
           <h3>{club.name}</h3>
           <p className="muted">
             {club.verified ? "Verified club (demo) · " : ""}
-            {postTime(d.publishedAt)}
+            {d.historicalDemo
+              ? "Historical demo · October 2026"
+              : postTime(d.publishedAt)}
           </p>
         </div>
         <button
@@ -208,9 +211,17 @@ export function EventCard({
         </div>
       )}
       {d.status === "archived" && <Badge tone="amber">Archived event</Badge>}
-      {d.posterId ? (
+      {(d.posterId || event.id === "techfest") && (
         <figure className="event-figure">
-          <PosterImage id={d.posterId} alt={d.posterAlt || "Event poster"} />
+          {d.posterId ? (
+            <PosterImage id={d.posterId} alt={d.posterAlt || "Event poster"} />
+          ) : (
+            <img
+              className="poster-image"
+              src="/techfest-poster.svg"
+              alt="TechFest Opening Night, near-black poster with indigo and lime circles"
+            />
+          )}
           <figcaption>
             {d.posterSample && (
               <span className="historical-art-label">
@@ -225,12 +236,22 @@ export function EventCard({
                   sheet: true,
                   body: (
                     <figure>
-                      <PosterImage
-                        id={d.posterId!}
-                        alt={d.posterAlt || "Event poster"}
-                        full
-                      />
-                      <figcaption>{d.posterAlt}</figcaption>
+                      {d.posterId ? (
+                        <PosterImage
+                          id={d.posterId}
+                          alt={d.posterAlt || "Event poster"}
+                          full
+                        />
+                      ) : (
+                        <img
+                          className="full-poster"
+                          src="/techfest-poster.svg"
+                          alt="TechFest Opening Night, indigo and lime artwork"
+                        />
+                      )}
+                      <figcaption>
+                        {d.posterAlt || "TechFest Opening Night"}
+                      </figcaption>
                     </figure>
                   ),
                 })
@@ -240,13 +261,7 @@ export function EventCard({
             </button>
           </figcaption>
         </figure>
-      ) : event.id === "techfest" ? (
-        <div className="event-poster original-art">
-          <span className="art-indigo" />
-          <span className="art-lime" />
-          <h2>TechFest Opening Night</h2>
-        </div>
-      ) : null}
+      )}
       <div className="social-event-body">
         <p className="event-category">
           {d.posterSample ? "Historical demo artwork · " : ""}
@@ -521,7 +536,7 @@ export function EventCard({
             )}
           </button>
         )}
-        {!preview && d.status === "published" && (
+        {!preview && d.status === "published" && !eventEnded(event) && (
           <div className="group-plan">
             <span>Make it a group plan</span>
             <button

@@ -181,7 +181,7 @@ export function initialCommunity(
   return {
     schemaVersion: 2,
     revision: 0,
-    events: seedEvents(),
+    events: [...seedEvents(), structuredClone(feedSrujana)],
     interests: [],
     saved: [],
     follows: [],
@@ -208,7 +208,7 @@ export function initialCommunity(
   };
 }
 
-// Read-only reference fixture, never inserted into the upcoming/published feed.
+// Read-only preview fixture. The feed uses the ended historical demo copy below.
 export const historicalSrujana: EventPost = {
   id: "srujana-historical-sample",
   type: "event",
@@ -237,3 +237,19 @@ export const historicalSrujana: EventPost = {
       "Historical design preview only; no organiser contact is provided.",
   },
 };
+
+// Included in the feed as an ended historical demo, never as an upcoming event.
+export const feedSrujana: EventPost = {
+  ...historicalSrujana,
+  details: {
+    ...historicalSrujana.details,
+    status: "published",
+    publishedAt: "2026-10-24T09:30:00.000Z",
+    registrationsClosed: true,
+    waitlistEnabled: false,
+  },
+};
+export function includeFeedCatalog(state: CommunityState): CommunityState {
+  if (state.events.some((event) => event.id === feedSrujana.id)) return state;
+  return { ...state, events: [...state.events, structuredClone(feedSrujana)] };
+}

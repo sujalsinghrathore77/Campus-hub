@@ -75,3 +75,16 @@ All implementation-caused check failures above are resolved.
 - [ ] **Blocked — private deployment:** Sites' private deployment operation returned an internal error. Reconciliation confirmed version 2 has no deployment ID. The existing hosted build remains unchanged; no access settings were changed and nothing was published publicly.
 - [x] Updated local preview continues serving HTTP 200 at `http://127.0.0.1:5180/sample/srujana`.
 - A final review snapshot includes this hosting result. Private deployment can be retried against the saved version once Sites accepts publishing again; the native operation reported no application-specific failure.
+
+## Home feed completion — 12 November 2026
+
+- [x] Added Srujana directly to Home alongside TechFest, the Robotics volunteer recruitment card and E-Cell. It remains explicitly historical and registration says Event ended.
+- [x] Additive catalog upgrade for existing community records; no storage reset or writes during reads. Existing post edits, saved records, bookings and applications are preserved.
+- [x] Follow, interest, save, sharing and direct routes also work for the historical demo. No company matching or new registration is offered for the past event.
+- [x] TechFest now uses the compact poster/summary layout with the original geometric artwork recreated as an SVG. Robotics retains its lime card, 3-of-5 capacity meter, credit wording and application action.
+- [x] All four filters fit on mobile; clear-search/Escape and an end-of-feed state are present. Home navigation returns the feed to its top.
+- [x] Final type check and production build passed; **85/85 tests passed**. Six new tests cover the combined feed, additive upgrade, historical registration rejection, following, search, saved-user isolation and ordering of newly published posts.
+- [x] Browser checks on isolated localhost: full four-post feed, Club events / Volunteer calls / Following, venue search, clear search, saved-state persistence and historical deep link/back navigation passed.
+- [x] At 358px, 390px and 320px there is no page-wide overflow and all filter chips are visible. Main Srujana action ends at y=563, above navigation at y=697 in the reference 358×774 capture (`feed-complete-358.png`).
+- [x] Fresh reload renders all four cards without new console errors. A transient development hot-reload context error was observed in retained logs; full reload resolved it. SVG formatting needed an explicit HTML parser; formatting and all application checks then passed.
+- [x] Updated local feed remains running at `http://127.0.0.1:5180/`. Attendance remains deferred and community data remains device-local.

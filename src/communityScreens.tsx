@@ -5,13 +5,13 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { Bell, Bookmark, Search, Plus, ArrowRight } from "lucide-react";
+import { Bell, Bookmark, Search, Plus, ArrowRight, X } from "lucide-react";
 import { Badge, Button, Card, Chips } from "./components";
 import {
   community,
   canManage,
   eventCounts,
-  publicEvents,
+  selectFeedEvents,
 } from "./communityService";
 import { clubs, historicalSrujana } from "./communityData";
 import { useCommunity } from "./communityContext";
@@ -35,32 +35,7 @@ export function StudentFeed({
   const [filter, setFilter] = useState("All");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const events = publicEvents(state, user.id)
-    .filter(
-      (e) =>
-        (!savedOnly ||
-          state.saved.some(
-            (s) => s.eventId === e.id && s.userId === user.id,
-          )) &&
-        (filter !== "Following" ||
-          state.follows.some(
-            (f) => f.userId === user.id && f.clubId === e.details.clubId,
-          )) &&
-        (filter !== "Club events" || e.type === "event") &&
-        (filter !== "Volunteer calls" || Boolean(e.details.volunteerRole)) &&
-        `${e.title} ${e.club} ${e.venue} ${e.details.caption}`
-          .toLowerCase()
-          .includes(query.toLowerCase().trim()),
-    )
-    .sort(
-      (a, b) =>
-        (["techfest", "robo", "alumni"].includes(b.id)
-          ? 0
-          : Date.parse(b.details.publishedAt ?? b.details.createdAt)) -
-        (["techfest", "robo", "alumni"].includes(a.id)
-          ? 0
-          : Date.parse(a.details.publishedAt ?? a.details.createdAt)),
-    );
+  const events = selectFeedEvents(state, user.id, filter, query, savedOnly);
   const unread = state.notifications.filter(
     (n) => n.userId === user.id && !n.read,
   ).length;
@@ -74,7 +49,7 @@ export function StudentFeed({
       ) : (
         <header className="home-header">
           <div>
-            <p className="muted">CampusEvent · Demo campus</p>
+            <p className="muted">AIT Campus</p>
             <h1>What's on</h1>
           </div>
           <div className="header-actions">
@@ -126,7 +101,22 @@ export function StudentFeed({
             placeholder="Search events, clubs or venues"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSearchOpen(false);
+                setQuery("");
+              }
+            }}
           />
+          {query && (
+            <button
+              className="clear-search"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
       )}
       {!savedOnly && (
@@ -138,11 +128,6 @@ export function StudentFeed({
         />
       )}
       <div className="feed">
-        {!savedOnly && filter === "All" && !query && (
-          <Link className="historical-preview-link" to="/sample/srujana">
-            View the compact Srujana sample <ArrowRight size={12} />
-          </Link>
-        )}
         {events.map((e) => (
           <EventCard key={e.id} event={e} show={show} />
         ))}
@@ -170,6 +155,7 @@ export function StudentFeed({
             )}
           </Card>
         )}
+        {events.length > 0 && <p className="feed-end">You're all caught up</p>}
         <p className="demo-note">
           Local demo · {user.name}'s actions stay on this device. Seeded posts
           and totals are labelled demo content.

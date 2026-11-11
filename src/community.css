@@ -1275,3 +1275,40 @@ figcaption {
   min-height: 22px;
   margin-bottom: -5px;
 }
+/* Finished feed: every filter is visible, with one consistent card scale. */
+.community-feed > .chips {
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  gap: 6px;
+  overflow: visible;
+}
+.community-feed > .chips .chip {
+  font-size: 11px;
+  padding: 7px 9px;
+}
+.clear-search {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f0efea;
+  color: var(--muted);
+}
+.feed-end {
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin: 2px 0;
+}
+@media (max-width: 340px) {
+  .community-feed > .chips .chip {
+    font-size: 10px;
+    padding: 7px 7px;
+  }
+}

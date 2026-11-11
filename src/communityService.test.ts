@@ -6,6 +6,7 @@ import {
   inputFromEvent,
   publicEvents,
   registrationAvailability,
+  selectFeedEvents,
 } from "./communityService";
 import { STORAGE_KEY } from "./service";
 import type { EventPost, PostInput } from "./models";
@@ -612,5 +613,87 @@ describe("historical artwork and retained lifecycle history", () => {
     );
     expect(api.read().updates.at(-1)?.kind).toBe("deadline");
     expect(api.read().notifications).toHaveLength(0);
+  });
+});
+
+describe("completed student feed", () => {
+  it("includes the original three posts plus the historical Srujana card", () => {
+    expect(
+      selectFeedEvents(api.read(), "student-asha").map((e) => e.id),
+    ).toEqual(["srujana-historical-sample", "techfest", "robo", "alumni"]);
+  });
+  it("adds the historical card to existing storage without resetting data or rewriting on read", () => {
+    const old = api.read();
+    old.events = old.events.filter((e) => e.id !== "srujana-historical-sample");
+    old.events[0].title = "Preserve my existing title";
+    old.saved = [{ userId: "student-asha", eventId: "techfest" }];
+    const raw = JSON.stringify(old);
+    storage.setItem(QA_KEY, raw);
+    const restored = api.read();
+    expect(restored.events.find((e) => e.id === "techfest")?.title).toBe(
+      "Preserve my existing title",
+    );
+    expect(restored.saved).toEqual(old.saved);
+    expect(
+      restored.events.filter((e) => e.id === "srujana-historical-sample"),
+    ).toHaveLength(1);
+    expect(storage.getItem(QA_KEY)).toBe(raw);
+    api.setSaved("srujana-historical-sample", true);
+    expect(
+      api.read().events.filter((e) => e.id === "srujana-historical-sample"),
+    ).toHaveLength(1);
+  });
+  it("keeps historical registration closed while save, interest and following work", () => {
+    const id = "srujana-historical-sample";
+    const event = api.getEvent(id);
+    expect(event.details.historicalDemo).toBe(true);
+    expect(
+      registrationAvailability(event, api.read(), "student-asha", now).label,
+    ).toBe("Event ended");
+    expect(() => api.register(id, true)).toThrow(/ended/);
+    api.setSaved(id, true);
+    api.setInterest(id, true);
+    api.setFollow("srujana-sample", true);
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "Following").map(
+        (e) => e.id,
+      ),
+    ).toEqual([id]);
+    expect(eventCounts(event, api.read()).interested).toBe(1);
+  });
+  it("filters club events and volunteer calls without losing the original role card", () => {
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "Club events").map(
+        (e) => e.id,
+      ),
+    ).toEqual(["srujana-historical-sample", "techfest", "alumni"]);
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "Volunteer calls").map(
+        (e) => e.id,
+      ),
+    ).toEqual(["robo"]);
+  });
+  it("searches the combined feed by title, club and venue and respects per-user saved state", () => {
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "All", "srujana"),
+    ).toHaveLength(1);
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "All", "Robotics")[0].id,
+    ).toBe("robo");
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "All", "Main Auditorium")[0]
+        .id,
+    ).toBe("techfest");
+    api.setSaved("srujana-historical-sample", true);
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "All", "", true)[0].id,
+    ).toBe("srujana-historical-sample");
+    expect(
+      selectFeedEvents(api.read(), "student-ravi", "All", "", true),
+    ).toEqual([]);
+  });
+  it("puts newly published posts ahead of the seeded feed", () => {
+    const event = published();
+    expect(selectFeedEvents(api.read(), "student-asha")[0].id).toBe(event.id);
   });
 });

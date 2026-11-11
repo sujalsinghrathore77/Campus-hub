@@ -31,6 +31,10 @@ Serve `dist/` with an SPA fallback to `index.html` for deep links.
 
 A pending campus booking cannot become a confirmed venue or be published as one. Choose **Venue to be confirmed** to publish without claiming venue approval. Approval controls remain outside this phase. Paid events display a fee label only; no payment processing exists.
 
+## Completed Home feed
+
+Home includes Live at Srujana (clearly labelled historical demo), TechFest Opening Night, the Robotics volunteer call and Alumni Talk Series. Existing saved records receive the additional catalog item without resetting data or rewriting on read. The historical event supports follow, save, interest, questions and sharing, but its registration remains ended and company matching is closed. TechFest uses the same compact poster/summary layout with the original geometric artwork. All four filter chips fit on mobile; search has clear/Escape controls, and tapping Home returns the feed to the top.
+
 ## Routes
 
 - `/`: student feed with search, All / Club events / Volunteer calls / Following filters and notifications.

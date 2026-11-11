@@ -69,6 +69,9 @@ export function Navigation({ profile }: { profile: () => void }) {
           key={to}
           end={to === "/"}
           to={to}
+          onClick={() =>
+            document.getElementById("main-content")?.scrollTo(0, 0)
+          }
           className={({ isActive }) => (isActive ? "active" : "")}
         >
           <span>

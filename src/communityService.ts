@@ -6,6 +6,7 @@ import {
   memberships,
   blankDetails,
   blankInput,
+  includeFeedCatalog,
 } from "./communityData";
 import { STORAGE_KEY } from "./service";
 import type {
@@ -151,6 +152,52 @@ export function publicEvents(state: CommunityState, userId: string) {
         )),
   );
 }
+export function selectFeedEvents(
+  state: CommunityState,
+  userId: string,
+  filter = "All",
+  query = "",
+  savedOnly = false,
+) {
+  const builtinOrder = [
+    "srujana-historical-sample",
+    "techfest",
+    "robo",
+    "alumni",
+  ];
+  const text = query.trim().toLowerCase();
+  return publicEvents(state, userId)
+    .filter(
+      (event) =>
+        (!savedOnly ||
+          state.saved.some(
+            (s) => s.userId === userId && s.eventId === event.id,
+          )) &&
+        (filter !== "Following" ||
+          state.follows.some(
+            (f) => f.userId === userId && f.clubId === event.details.clubId,
+          )) &&
+        (filter !== "Club events" || event.type === "event") &&
+        (filter !== "Volunteer calls" ||
+          Boolean(event.details.volunteerRole)) &&
+        `${event.title} ${event.club} ${event.venue} ${event.details.caption}`
+          .toLowerCase()
+          .includes(text),
+    )
+    .sort((a, b) => {
+      const aIndex = builtinOrder.indexOf(a.id),
+        bIndex = builtinOrder.indexOf(b.id);
+      if (aIndex < 0 && bIndex < 0)
+        return (
+          Date.parse(b.details.publishedAt ?? b.details.createdAt) -
+          Date.parse(a.details.publishedAt ?? a.details.createdAt)
+        );
+      if (aIndex < 0) return -1;
+      if (bIndex < 0) return 1;
+      return aIndex - bIndex;
+    });
+}
+
 export class CommunityService {
   constructor(
     private storage: StorageLike,
@@ -224,7 +271,7 @@ export class CommunityService {
         ].every((k) => Array.isArray(state[k as keyof CommunityState]))
       )
         throw new Error();
-      return state;
+      return includeFeedCatalog(state);
     } catch {
       throw new Error(
         "Saved community data could not be read. It has been preserved. Export or repair it before continuing; nothing was reset.",
