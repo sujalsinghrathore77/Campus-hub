@@ -67,3 +67,11 @@ All implementation-caused check failures above are resolved.
 - **Sharing limitation:** event links resolve locally stored custom posts only in the browser/origin containing that data; they do not transfer blobs or records across devices.
 - **Verification boundary:** native OS sharing was not dispatched to an external recipient; its copy-link fallback was tested. Browser storage-denial/retry logic and asset reference preservation were exercised with isolated service/IndexedDB tests.
 - Small browser/OS font-rasterisation differences can remain. There are no missing credentials blocking this completed demo fallback.
+
+## Saved version and hosting blocker
+
+- [x] Source pushed and saved as Sites version 2, source commit `2b647d2e8a0a6d67b3279a1e3e2d2621c9a424a5`, with matching production-build archive.
+- [x] Native version inspection confirmed the source and archive were saved successfully.
+- [ ] **Blocked — private deployment:** Sites' private deployment operation returned an internal error. Reconciliation confirmed version 2 has no deployment ID. The existing hosted build remains unchanged; no access settings were changed and nothing was published publicly.
+- [x] Updated local preview continues serving HTTP 200 at `http://127.0.0.1:5180/sample/srujana`.
+- A final review snapshot includes this hosting result. Private deployment can be retried against the saved version once Sites accepts publishing again; the native operation reported no application-specific failure.
