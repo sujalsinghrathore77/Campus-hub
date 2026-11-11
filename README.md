@@ -1,17 +1,17 @@
 # CampusEvent
 
-A React + TypeScript + Vite student app matching the supplied four-screen mockup. The bundled DM Sans font and original colour values come from the reference HTML. The CSS recreates its geometric artwork; no network font or image service is needed.
+A React + TypeScript + Vite student app with club-lead publishing. The original Book a space, Pick a slot and Volunteer hub remain available. The feed follows the supplied social-post reference with a compact, uncropped poster beside the event summary, inline actions and an easily reached registration button. Full artwork and longer information open on demand.
 
-## Run
+## Open and run
 
-Requires Node.js 20.19+ or 22.12+ (verified with Node 26).
+Requires Node.js 20.19+ or 22.12+. No environment variables, external credentials or paid services are required.
 
 ```sh
 npm install
-npm run dev
+npm run dev -- --port 5180
 ```
 
-Open the Local URL printed by Vite. For a production build, run `npm run build`; serve `dist/` with an SPA fallback to `index.html`.
+Open the Local URL printed by Vite, normally `http://127.0.0.1:5180/`.
 
 ```sh
 npm run typecheck
@@ -19,34 +19,56 @@ npm test
 npm run build
 ```
 
-## Screens and behaviour
+Serve `dist/` with an SPA fallback to `index.html` for deep links.
 
-- `/`: home feed, event/volunteer filters, title/club/venue search, notification and detail sheets, registration and application confirmations.
-- `/book`: venue categories, capacities and availability, coming-soon notices, pending request summary and request history sheet.
-- `/book/:venueId/slot`: venue-specific details and approval chain, fixed November demo dates, half-hour time picker, duration, conflict validation, event name, recruitment preference and local booking submission.
-- `/volunteer`: seeded hours, points, next shift and certificate sheets. Check-in says “Attendance check-in is coming later.”
+## Try publishing
 
-Profile is a minimal coming-later sheet. The slot screen follows the reference with its own back button and bottom request action; the other three screens have a fixed bottom navigation. Browser back is supported.
+1. Open the visibly labelled **Local demo** switch and choose **Isha · IEEE lead** or **Arjun · Robotics lead**. Students do not have workspace controls.
+2. Open **Club workspace → Create post**. Club identity comes from the selected user's seeded lead membership.
+3. Complete **Post details → Poster & preview → Confirmation**. Save drafts at any point; saved drafts and posters survive refresh.
+4. Publish to the local feed. Switch to a student to follow, express interest, save, ask questions, register or join a waitlist.
+5. Use **Manage event** to search registrations, reply and pin answers, post updates, edit details, close registration, cancel with a reason or archive.
 
-## Demo state and boundaries
+A pending campus booking cannot become a confirmed venue or be published as one. Choose **Venue to be confirmed** to publish without claiming venue approval. Approval controls remain outside this phase. Paid events display a fee label only; no payment processing exists.
 
-Registrations, applications and booking requests are stored in `localStorage` under `campusevent.demo.v1`. Duplicate registrations/applications are prevented, and pending requests block conflicting requests on this device. Data access is behind `src/service.ts`; typed fixtures are in `src/data.ts` and models in `src/models.ts`.
+## Routes
 
-The initial ECE request, notifications, events, venues, hours, points, shift and certificates are seeded demo content. The request date/time labels intentionally follow the supplied fixtures rather than today's date. Hours and points stay unchanged when applying, registering or booking.
+- `/`: student feed with search, All / Club events / Volunteer calls / Following filters and notifications.
+- `/saved`: the current demo user's saved events.
+- `/sample/srujana`: compact, read-only historical artwork preview, available without creating or publishing a post.
+- `/events/:id`: shareable event route; a fresh page load resolves records stored in this browser.
+- `/club`: membership-scoped drafts, published, cancelled and archived posts.
+- `/club/posts/:id/edit`: three-step editor and student preview.
+- `/club/posts/:id`: management, counts, questions and registration list.
+- `/book`, `/book/:venueId/slot`, `/volunteer`: original space and volunteer flows.
 
-Booking does not reserve a real venue. Recruitment saves a preference only; no volunteer post or approval process runs. Data is neither secured by this app nor shared between users, and clearing browser storage removes saved actions. Storage is scoped to each origin, so localhost and the hosted app have independent state. No authentication, database, attendance verification, QR scanning, camera/location/biometric permissions, device registration or certificate approval is implemented.
+Profile remains a minimal coming-later sheet. Attendance check-in says “Attendance check-in is coming later.” No attendance marking, QR scanning, biometric checks, device registration, credits or certificate approval has been added.
 
-## Verification
+## Persistence and migration
 
-- TypeScript check and production build passed.
-- 18 Vitest tests passed: persistence, duplicate prevention, malformed storage recovery, pending request schedules, range/name validation, held/blocked/booked conflicts, venue/date validation and time formatting.
-- Browser walkthrough passed: all routes and browser back, feed/category filters, club/venue search, notifications, reload persistence for registration/application/bookings, dynamic venue details/approvals, date schedules, invalid and overlapping times, half-hour duration, event name requirement, recruitment toggle and booking confirmation/request history.
-- Verified unchanged 34h/280 points, certificate list/details, Profile placeholder and deferred attendance message.
-- Captured and visually compared all four screens at 358 × 774; checked 320px and 414px layouts, scrolling and fixed navigation. Minor rendering differences can occur across browsers and OS font rasterizers.
-- The device/fingerprint helper wording is retained from the reference. Its action only displays the deferred attendance message.
+- Original data stays under `campusevent.demo.v1`. Existing bookings keep their original device-wide behaviour and are not moved, reset or deleted.
+- New community state uses schema version 2 under `campusevent.community.v2`. Registrations, interests, saved events, follows, volunteer applications and notifications include a demo user ID. The selected demo user is stored at `campusevent.community.v2:user`.
+- On the first community write, existing registration/application records are copied additively to the original default student, Asha. The legacy source is left intact. Unsupported/corrupt community data is preserved and blocks writes rather than being reset. Malformed legacy data is also protected from overwrites.
+- Uploaded images are blobs in IndexedDB database `campusevent.posters.v1`, object store `posters`; localStorage stores references and alt text, not base64 images. JPEG, PNG and WebP file signatures, size (8 MB), decoding and decoded dimensions (40 million pixels) are checked. Replaced assets are removed only after checking that no post/draft references them.
+- Form fields are persisted by **Save draft**, **Save changes**, moving between editor steps, or successful poster replacement. Unsaved typing is not an autosave feature. Stale editor revisions are rejected so another tab's newer post is not overwritten.
+- All event and registration times are entered/displayed in IST (`Asia/Kolkata`). Registration eligibility, windows, capacity, waitlisting, ordered promotion and cancellation are checked in the service layer. Repeated registrations and actions are idempotent. Cancelled records are retained; registered students can still see cancellation reasons, including after archival.
 
-Reference captures are supplied beside this project as `01-home.png` through `04-volunteer.png`. Additional captures show a local booking confirmation and 320px layouts.
+## Historical poster sample
 
-## Structure
+The supplied Srujana JPEG is bundled unchanged in `public/srujana-historical-sample.jpeg`. The editor's **Use Srujana historical sample poster** action copies it into IndexedDB and labels it as historical artwork. Its printed Saturday 24 October, 3 PM is not treated as an upcoming real event and does not populate or imply venue, eligibility or approval information. Publishing historical sample artwork requires a clear demo/historical label in the post. Past event dates cannot be newly published.
 
-`src/App.tsx` contains the screen components and routing. `src/components.tsx` provides reusable buttons, cards, badges, chips, navigation, dialogs and sheets. `src/styles.css` holds shared design tokens, responsive rules and reference-specific layouts. The font license is in `public/fonts/OFL.txt`.
+## Demo boundaries
+
+This is **device-local**, not a genuinely shared backend. The demo role switch is not secure authorisation. Membership checks are exercised on every organiser service mutation and registration-list access, but browser code and storage can be modified by the device owner. A production backend must authenticate users and enforce permissions, uniqueness, capacity and rate limits atomically on the server.
+
+Local publishing is visible only to the labelled sample users in the same origin/browser. A shared URL does not transfer a custom post or poster to another device. The existing private Sites gate restricts hosting access; it does not provide app-level club permissions. Hosting access is unchanged.
+
+Notifications are local in-app records only. No real emails, push notifications, WhatsApp messages or other messages are sent. Find company exposes only explicitly opted-in sample names, requires recipient acceptance before introduction details, and supports decline, block and leaving. It creates no chat and exposes no phone numbers, emails or registration lists. No “friends interested” data is invented.
+
+The original seeded clubs/events, hours, points, shifts and certificates are labelled demo content. Applying, registering or publishing does not alter the 34h / 280-point volunteer summary or issue certificates. Each browser origin has separate storage: `localhost`, `127.0.0.1` and the hosted site do not share state.
+
+## Checks and evidence
+
+See `CHECKLIST.md` for the baseline, checks actually run, browser journeys, observed failures/fixes and remaining limitations. Tests use isolated memory storage and a QA IndexedDB database; browser QA uses `http://localhost:5180` with clearly labelled QA records, separate from the live site's data and the normal `127.0.0.1` preview. Existing user records were not reset or deleted.
+
+The service/model/asset boundaries are in `src/communityService.ts`, `src/models.ts` and `src/posters.ts`. The original booking service is retained in `src/service.ts`. The bundled DM Sans license is in `public/fonts/OFL.txt`.
