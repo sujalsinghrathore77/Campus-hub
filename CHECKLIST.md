@@ -1,5 +1,7 @@
 # CampusEvent publishing phase — verification record
 
+**Latest verified result:** 91/91 tests, TypeScript check and production build passed after the autonomous completion audit. All requested local-demo features are implemented. Private Sites publication remains an external integration blocker; no public access changes were made.
+
 ## Baseline (12 November 2026, Asia/Kolkata)
 
 - [x] Inspected existing React/TypeScript/Vite app, models, persistence, routes and tests.
@@ -88,3 +90,20 @@ All implementation-caused check failures above are resolved.
 - [x] At 358px, 390px and 320px there is no page-wide overflow and all filter chips are visible. Main Srujana action ends at y=563, above navigation at y=697 in the reference 358×774 capture (`feed-complete-358.png`).
 - [x] Fresh reload renders all four cards without new console errors. A transient development hot-reload context error was observed in retained logs; full reload resolved it. SVG formatting needed an explicit HTML parser; formatting and all application checks then passed.
 - [x] Updated local feed remains running at `http://127.0.0.1:5180/`. Attendance remains deferred and community data remains device-local.
+
+- Feed source saved successfully as Sites **version 4**, commit `d1e005feb3ac99f6445a17974dfb83ab9674d1da`, with matching build archive. Retrying private deployment for this version again returned a Sites internal error; no deployment ID was created. Updated code is available locally and in the saved review version; hosting access was not changed.
+
+## Autonomous completion audit — 12 November 2026
+
+- [x] Re-audited the original 14-part publishing prompt against the implemented application. No attendance or unrelated infrastructure added.
+- [x] Fixed Saved inheriting the Home Following filter and search state; Saved is now an independent user collection.
+- [x] Fixed adding a first poster to an already-published text-only event: alt text is available before upload, missing alt text gives a recoverable error, and a successful upload persists after refresh.
+- [x] Poster removal now distinguishes a successful reference removal from a failed old-blob cleanup instead of misreporting the whole action as failed.
+- [x] Registration and waitlist promotion close at the exact deadline. Pending introduction acceptance and existing introduction access reject ended/non-published events.
+- [x] Preserved React context identity during Vite hot updates. A controlled context-module refresh left the app healthy with no new context errors; no user storage was reset.
+- [x] Browser: fresh three-step wizard → text-only publication → persistent confirmation → management → edit → first real poster upload → refresh → feed completed successfully.
+- [x] Browser: Saved from Following includes saved posts from unfollowed clubs. Search state resets correctly.
+- [x] Browser: literal HTML in a question rendered as text, own-question deletion removed it from public results, reports reached the authorised organiser, and a reasoned hide removed content from the student's question sheet. Student moderation controls remained absent.
+- [x] Browser: a registered student retained the event, cancellation reason and blocked registration after the organiser cancelled and archived it. Registration history remained intact.
+- [x] Added six isolated regression tests; **91 tests passed** after these fixes. The final TypeScript check and production build also passed for this review snapshot.
+- Audit records and uploads were created only on the isolated `localhost:5180` origin. The normal `127.0.0.1` app and existing saved records were not reset.

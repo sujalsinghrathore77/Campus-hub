@@ -158,6 +158,10 @@ export function PostEditor({ show }: { show: Show }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || lock.current) return;
+    if (event!.details.status === "published" && !values.posterAlt.trim()) {
+      setError("Add poster alt text before uploading to a published post.");
+      return;
+    }
     lock.current = true;
     setBusy(true);
     setError("");
@@ -206,7 +210,15 @@ export function PostEditor({ show }: { show: Show }) {
       };
       save(next);
       setValues(next);
-      if (old) await posters.removeIfUnreferenced(old, refs);
+      if (old) {
+        try {
+          await posters.removeIfUnreferenced(old, refs);
+        } catch {
+          setNotice(
+            "Poster removed. The unreferenced old asset could not be cleaned up.",
+          );
+        }
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -646,6 +658,18 @@ export function PostEditor({ show }: { show: Show }) {
                 onChange={upload}
                 disabled={busy}
               />
+              <Field
+                label="Poster alt text"
+                hint="Describe the artwork. Required when publishing, and before uploading a poster to an already published post."
+              >
+                <textarea
+                  disabled={busy}
+                  value={values.posterAlt}
+                  maxLength={300}
+                  rows={3}
+                  onChange={(e) => set("posterAlt", e.target.value)}
+                />
+              </Field>
               {values.posterId ? (
                 <>
                   <figure className="editor-poster">
@@ -672,18 +696,6 @@ export function PostEditor({ show }: { show: Show }) {
                       Remove poster
                     </button>
                   </div>
-                  <Field
-                    label="Poster alt text"
-                    hint="Describe the poster's purpose and artwork; keep event details in the structured fields too."
-                  >
-                    <textarea
-                      disabled={busy}
-                      value={values.posterAlt}
-                      maxLength={300}
-                      rows={3}
-                      onChange={(e) => set("posterAlt", e.target.value)}
-                    />
-                  </Field>
                 </>
               ) : (
                 <button

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -35,6 +35,11 @@ export function StudentFeed({
   const [filter, setFilter] = useState("All");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  useEffect(() => {
+    setFilter("All");
+    setQuery("");
+    setSearchOpen(false);
+  }, [savedOnly]);
   const events = selectFeedEvents(state, user.id, filter, query, savedOnly);
   const unread = state.notifications.filter(
     (n) => n.userId === user.id && !n.read,

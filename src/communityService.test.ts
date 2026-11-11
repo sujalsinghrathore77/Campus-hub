@@ -697,3 +697,97 @@ describe("completed student feed", () => {
     expect(selectFeedEvents(api.read(), "student-asha")[0].id).toBe(event.id);
   });
 });
+
+describe("completion audit edge cases", () => {
+  it("keeps Saved independent of the Home Following filter", () => {
+    api.setSaved("techfest", true);
+    api.setFollow("srujana-sample", true);
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "Following").map(
+        (e) => e.id,
+      ),
+    ).toEqual(["srujana-historical-sample"]);
+    expect(
+      selectFeedEvents(api.read(), "student-asha", "Following", "", true).map(
+        (e) => e.id,
+      ),
+    ).toEqual(["techfest"]);
+  });
+  it("opens at the opening instant and closes at the closing instant", () => {
+    const event = published({ capacity: 5 });
+    user("student-asha");
+    now = Date.parse(valid.registrationOpensAt);
+    expect(
+      registrationAvailability(event, api.read(), "student-asha", now).allowed,
+    ).toBe(true);
+    now = Date.parse(valid.registrationClosesAt);
+    expect(() => api.register(event.id, true)).toThrow(/closed/);
+    expect(
+      api.read().registrations.filter((r) => r.eventId === event.id),
+    ).toHaveLength(0);
+  });
+  it("does not promote a waiting student at the exact closing deadline", () => {
+    const event = published();
+    user("student-asha");
+    api.register(event.id, true);
+    user("student-ravi");
+    api.register(event.id, true);
+    now = Date.parse(valid.registrationClosesAt);
+    user("student-asha");
+    api.cancelRegistration(event.id);
+    expect(
+      api.read().registrations.find((r) => r.userId === "student-ravi")?.status,
+    ).toBe("waitlisted");
+  });
+  it("rejects accepting a pending introduction after the event ends", () => {
+    const event = published();
+    user("student-asha");
+    api.setCompany(event.id, true);
+    user("student-ravi");
+    api.setCompany(event.id, true);
+    user("student-asha");
+    api.requestConnection(event.id, "student-ravi");
+    const request = api.read().connections[0];
+    user("student-ravi");
+    now = Date.parse("2026-12-01T13:30:00Z");
+    expect(() => api.respondConnection(request.id, "accepted")).toThrow(
+      /closed/,
+    );
+    expect(api.read().connections[0].status).toBe("pending");
+  });
+  it("stops revealing a mutual introduction when its event ends", () => {
+    const event = published();
+    user("student-asha");
+    api.setCompany(event.id, true);
+    user("student-ravi");
+    api.setCompany(event.id, true);
+    user("student-asha");
+    api.requestConnection(event.id, "student-ravi");
+    const request = api.read().connections[0];
+    user("student-ravi");
+    api.respondConnection(request.id, "accepted");
+    expect(api.connectionDetails(request.id)).toMatch(/both accepted/);
+    now = Date.parse("2026-12-01T13:30:00Z");
+    expect(() => api.connectionDetails(request.id)).toThrow(/closed/);
+  });
+  it("adds a poster to a published text post without changing registrations", () => {
+    const event = published();
+    user("student-asha");
+    api.register(event.id, true);
+    user("lead-ieee");
+    const current = api.read().events.find((e) => e.id === event.id)!;
+    const changed = api.saveDraft(
+      event.id,
+      {
+        ...inputFromEvent(current),
+        posterId: "qa-later-poster",
+        posterAlt: "Workshop artwork with student projects.",
+      },
+      current.details.revision,
+    );
+    expect(changed.details.posterId).toBe("qa-later-poster");
+    expect(
+      api.read().registrations.find((r) => r.eventId === event.id)?.status,
+    ).toBe("registered");
+  });
+});

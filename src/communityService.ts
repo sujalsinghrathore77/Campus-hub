@@ -124,7 +124,7 @@ export function registrationAvailability(
   if (
     d.status !== "published" ||
     d.registrationsClosed ||
-    now > Date.parse(d.registrationClosesAt)
+    now >= Date.parse(d.registrationClosesAt)
   )
     return { label: "Registration closed", allowed: false, waitlist: false };
   if (now < Date.parse(d.registrationOpensAt))
@@ -159,6 +159,8 @@ export function selectFeedEvents(
   query = "",
   savedOnly = false,
 ) {
+  // Saved is a personal collection, independent of the last Home filter.
+  if (savedOnly) filter = "All";
   const builtinOrder = [
     "srujana-historical-sample",
     "techfest",
@@ -723,7 +725,7 @@ export class CommunityService {
       e.details.status !== "published" ||
       e.details.registrationsClosed ||
       eventEnded(e, this.now()) ||
-      this.now() > Date.parse(e.details.registrationClosesAt)
+      this.now() >= Date.parse(e.details.registrationClosesAt)
     )
       return;
     const waiting = state.registrations
@@ -1064,6 +1066,22 @@ export class CommunityService {
         !s.company.some((c) => c.eventId === r.eventId && c.userId === userId)
       )
         throw new Error("Opt in before accepting a connection.");
+      if (response === "accepted") {
+        const event = this.assertPublic(s, r.eventId);
+        if (
+          event.details.status !== "published" ||
+          eventEnded(event, this.now())
+        )
+          throw new Error("Company matching is closed for this event.");
+        if (
+          ![r.fromUserId, r.toUserId].every((id) =>
+            s.company.some((c) => c.eventId === r.eventId && c.userId === id),
+          )
+        )
+          throw new Error(
+            "Both students must still opt in to company visibility.",
+          );
+      }
       r.status = response;
       if (
         response === "blocked" &&
@@ -1111,6 +1129,9 @@ export class CommunityService {
       throw new Error(
         "Connection details require mutual acceptance and active visibility.",
       );
+    const event = this.assertPublic(s, r.eventId);
+    if (event.details.status !== "published" || eventEnded(event, this.now()))
+      throw new Error("Company matching is closed for this event.");
     const otherId = r.fromUserId === userId ? r.toUserId : r.fromUserId;
     const name =
       demoUsers.find((u) => u.id === otherId)?.name ?? "Demo student";

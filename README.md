@@ -54,8 +54,9 @@ Profile remains a minimal coming-later sheet. Attendance check-in says “Attend
 - New community state uses schema version 2 under `campusevent.community.v2`. Registrations, interests, saved events, follows, volunteer applications and notifications include a demo user ID. The selected demo user is stored at `campusevent.community.v2:user`.
 - On the first community write, existing registration/application records are copied additively to the original default student, Asha. The legacy source is left intact. Unsupported/corrupt community data is preserved and blocks writes rather than being reset. Malformed legacy data is also protected from overwrites.
 - Uploaded images are blobs in IndexedDB database `campusevent.posters.v1`, object store `posters`; localStorage stores references and alt text, not base64 images. JPEG, PNG and WebP file signatures, size (8 MB), decoding and decoded dimensions (40 million pixels) are checked. Replaced assets are removed only after checking that no post/draft references them.
+- Poster alt text can be entered before choosing an image, including when adding the first poster to a published text-only event. Saved events always opens independently of the last Home filter.
 - Form fields are persisted by **Save draft**, **Save changes**, moving between editor steps, or successful poster replacement. Unsaved typing is not an autosave feature. Stale editor revisions are rejected so another tab's newer post is not overwritten.
-- All event and registration times are entered/displayed in IST (`Asia/Kolkata`). Registration eligibility, windows, capacity, waitlisting, ordered promotion and cancellation are checked in the service layer. Repeated registrations and actions are idempotent. Cancelled records are retained; registered students can still see cancellation reasons, including after archival.
+- All event and registration times are entered/displayed in IST (`Asia/Kolkata`). Registration eligibility, windows, capacity, waitlisting, ordered promotion and cancellation are checked in the service layer. Registration is closed at the exact closing time, including waitlist promotion. Repeated registrations and actions are idempotent. Cancelled records are retained; registered students can still see cancellation reasons, including after archival.
 
 ## Historical poster sample
 
@@ -67,7 +68,7 @@ This is **device-local**, not a genuinely shared backend. The demo role switch i
 
 Local publishing is visible only to the labelled sample users in the same origin/browser. A shared URL does not transfer a custom post or poster to another device. The existing private Sites gate restricts hosting access; it does not provide app-level club permissions. Hosting access is unchanged.
 
-Notifications are local in-app records only. No real emails, push notifications, WhatsApp messages or other messages are sent. Find company exposes only explicitly opted-in sample names, requires recipient acceptance before introduction details, and supports decline, block and leaving. It creates no chat and exposes no phone numbers, emails or registration lists. No “friends interested” data is invented.
+Notifications are local in-app records only. No real emails, push notifications, WhatsApp messages or other messages are sent. Find company exposes only explicitly opted-in sample names, requires recipient acceptance before introduction details, and supports decline, block and leaving. New acceptance and introduction access stop when the event ends or is no longer published. It creates no chat and exposes no phone numbers, emails or registration lists. No “friends interested” data is invented.
 
 The original seeded clubs/events, hours, points, shifts and certificates are labelled demo content. Applying, registering or publishing does not alter the 34h / 280-point volunteer summary or issue certificates. Each browser origin has separate storage: `localhost`, `127.0.0.1` and the hosted site do not share state.
 

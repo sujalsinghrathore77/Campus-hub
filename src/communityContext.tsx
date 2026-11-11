@@ -4,13 +4,19 @@ import {
   useEffect,
   useState,
   type ReactNode,
+  type Context as ReactContext,
 } from "react";
 import { community, COMMUNITY_CHANGED } from "./communityService";
 import type { CommunityState } from "./models";
-const Context = createContext<{
+type CommunityContextValue = {
   state: CommunityState;
   refresh: () => void;
-} | null>(null);
+} | null;
+// Preserve context identity across Vite updates while a form is open.
+const Context: ReactContext<CommunityContextValue> =
+  import.meta.hot?.data.communityContext ??
+  createContext<CommunityContextValue>(null);
+if (import.meta.hot) import.meta.hot.data.communityContext = Context;
 export function CommunityProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CommunityState | null>(null);
   const [error, setError] = useState("");
