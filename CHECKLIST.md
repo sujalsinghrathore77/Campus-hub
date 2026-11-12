@@ -1,6 +1,6 @@
 # CampusEvent publishing phase — verification record
 
-**Latest verified result:** maintenance/reliability audit: **114/114 tests**, TypeScript check and production build passed. Browser regression and failure journeys passed. The approved design and existing data remain intact. Version 5 is the previous private deployment; this maintenance update is being packaged. No public access changes were made.
+**Latest verified result:** booking-calendar upgrade: **138/138 tests**, type check and production build passed. Next-week booking/refresh, date navigation, full-day prevention, error recovery and mobile/desktop browser checks passed. Existing design, storage schema and saved dates are preserved. Private publication is being prepared.
 
 The sections below retain earlier implementation evidence. The ordered maintenance audit at the end records the latest prompt and final module paths.
 
@@ -181,4 +181,29 @@ The data, permissions and acceptance states for every screen are in `docs/flows.
 - No implementation blocker remains for the requested local-demo scope. Real authentication/server-enforced permissions, cross-device capacity/uniqueness/rate limiting, external delivery and transferable custom event links remain unimplemented integration boundaries, explicitly documented rather than claimed complete.
 - Attendance, QR/biometrics/location checks, hour/credit changes, certificate approval, staff panels and payments remain deferred as requested.
 - Native OS sharing was not sent to an external recipient; the existing copy-link fallback is the verified path.
-- [ ] Save and privately deploy this exact maintenance snapshot; preserve the existing audience.
+- [x] Source helper committed/pushed the exact snapshot as `576804981c786e4c847764291e75da138ff29904`, packaged its matching static build and privately deployed it successfully.
+- [x] Native publication returned `succeeded` at `https://campusevent-student-ssr.jovialpearl33.chatgpt.site`. Deployment: `appgdep_6af5512b7d648191921a7928a19ae9d2`; saved version: `appgprj_6af4b83706388191b1d10c491244082f~appgver_1aaa58c5e640819189bd6e3073f459bb`.
+- [x] Sole-owner private access and tunnel bindings were preserved. No public publication occurred. This final deployment-outcome documentation is recorded locally after the pushed implementation snapshot.
+
+
+## Booking calendar upgrade — 12 November 2026
+
+- [x] Baseline 114 tests and type check passed; inspected existing fixed date array, fixture schedules, conflict logic, persistence and styles. Preserved prior deployment-outcome notes and existing data.
+- [x] Replaced the five-date UI restriction with generated full dates, month/year heading, Previous/Next week, Today, horizontal scrolling and an accessible calendar sheet. Selected navigation/calendar date scrolls into view.
+- [x] Single `BOOKING_RULES` configuration: 90 days ahead, IST, default venue hours/increments and optional per-venue overrides. Native picker bounds explain past/out-of-window restrictions. Today blocks elapsed times, including a millisecond after a start boundary; invalid calendar dates are rejected.
+- [x] Venue/date-specific availability merges historical fixture dates only with matching local pending holds. Full/partial states derive from merged schedules, including adjacent holds. Venue-list availability labels/colours also derive from today's schedule.
+- [x] Loading/error state removes old timetable blocks and disables submission; stale async results are ignored. Explicit availability retry passed in the browser. No mock delay or backend introduced.
+- [x] Fully booked date remains selected, shows no available slots, hides Your event and disables request. Find next available date searches for the requested duration within the horizon, then shows a suggestion for explicit review/application. No-result explanation implemented and tested.
+- [x] Valid times survive date changes. Invalid selections are visibly dashed/red, with inline time errors and matching alternatives. Required-name error remains separate from time validity. Submission is disabled for invalid/missing/stale/pending states.
+- [x] Final save re-reads stored holds and current time; overlap checks permit adjacent bookings and reject duplicates. Failed writes retain inputs and never show successful confirmation. Existing schema/key, bookings, applications and dates remain unchanged.
+- [x] Browser, isolated localhost: Next week selected Nov 19, Previous week returned Nov 12; saved ANA request on Nov 19 2026, 4–8 PM. After refresh, request sheet retained venue/full date/time and all previous requests, including original ECE Nov 17.
+- [x] Browser: selected fully booked Nov 16, no selection block, request disabled. Suggested Nov 17, 9 AM–1 PM applied to timetable without submitting. Calendar jumped to Jan 1/Dec 31; next arrow crossed to Jan 7; selected date remained visible. Out-of-horizon input disabled Select date with an explanation. Today and elapsed-time disabled options verified.
+- [x] Browser: native horizontal scroll gesture changed the date strip scroll position. Keyboard Escape restored focus to Edit start time. 358px/390px/1280px had no horizontal page/main overflow. Sticky submission stayed inside the surface; no navigation covered controls.
+- [x] Browser: failed availability removed all schedule blocks and disabled request; Retry availability recovered. Failed save showed no confirmation, kept name/date/time, and a retry saved exactly one request. All QA mutations remained on localhost; normal-preview/hosted records were not reset.
+- [x] **138 tests passed across 6 files**. New 24-case coverage includes navigation/calendar dates, month/year/February/leap boundaries, window edges, elapsed-time precision, per-venue hours, isolation, adjacent/full/partial schedules, next-slot/no-result search, duplicate/save failure and preservation of old records. Original date tests now use controlled time.
+- [x] Type check, production build and import-cycle/whitespace review completed. Original unknown-date test was updated to test an out-of-window date under the new rules; its assertion now checks the specific 90-day message. No assertions disabled.
+- [x] Documentation: new `docs/booking.md`; README, architecture, flows and debugging guide updated. Evidence: `booking-calendar-358.png`, `booking-fully-booked-358.png`, `booking-calendar-390.png`, `booking-calendar-desktop.png` in parent outputs.
+- [x] Clean normal-preview direct route/reload produced no new console errors. Local preview remains on port 5180. No attendance, staff panels or unrelated features added.
+- [ ] Privately deploy the exact checked booking snapshot; preserve existing owner-only access.
+
+Limit: local demo holds are not shared or atomic venue reservations across devices/tabs. A server-backed availability/booking operation remains a future integration boundary, not claimed by this change.

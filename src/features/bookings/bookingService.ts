@@ -1,10 +1,18 @@
-import { dates, fixtureSchedule, venues } from "../../data/fixtures";
+import { fixtureSchedule, venues } from "../../data/fixtures";
 import type { Booking, ScheduleBlock } from "../../data/models";
 import { appError } from "../../lib/errors";
 import {
   readLegacy,
   saveLegacy as save,
 } from "../../services/persistence/legacyStorage";
+import {
+  addDays,
+  bookingWindow,
+  dateError,
+  earliestStart,
+  hoursFor,
+  timeOptions,
+} from "./bookingCalendar";
 export { STORAGE_KEY } from "../../services/persistence/legacyStorage";
 export const readState = readLegacy;
 export function register(eventId: string) {
@@ -38,22 +46,27 @@ export function scheduleFor(
 export function validateBooking(
   booking: Pick<Booking, "start" | "end" | "eventName" | "venueId" | "date">,
   bookings: Booking[],
+  now = Date.now(),
 ): string | null {
   const { start, end, eventName, venueId, date } = booking;
-  if (
-    !venues.some((v) => v.id === venueId) ||
-    !dates.some((d) => d.date === date)
-  )
-    return "Choose an available venue and demo date.";
+  if (!venues.some((v) => v.id === venueId))
+    return "Choose an available venue.";
+  const dateIssue = dateError(date, now);
+  if (dateIssue) return dateIssue;
+  const { opens, closes, increment } = hoursFor(venueId);
   if (!eventName.trim()) return "Enter an event name.";
   if (
     !Number.isFinite(start) ||
     !Number.isFinite(end) ||
-    start < 9 ||
-    end > 20 ||
+    start < opens ||
+    end > closes ||
+    !Number.isInteger((start - opens) / increment) ||
+    !Number.isInteger((end - opens) / increment) ||
     end <= start
   )
-    return "Choose a start before the end, between 9 AM and 8 PM.";
+    return `Choose a start before the end, between ${formatTime(opens)} and ${formatTime(closes)}, in ${increment * 60} minute steps.`;
+  if (start < earliestStart(venueId, date, now))
+    return "This start time has already passed today. Choose a later time.";
   const conflict = scheduleFor(venueId, date, bookings).find(
     (b) => start < b.end && end > b.start,
   );
@@ -84,7 +97,8 @@ export function submitBooking(
   return { state: save(state), booking };
 }
 export function formatTime(hour: number, minutes = false) {
-  return `${Math.floor(hour) % 12 || 12}${hour % 1 === 0.5 ? ":30" : minutes ? ":00" : ""} ${hour >= 12 ? "PM" : "AM"}`;
+  const minute = Math.round((hour % 1) * 60);
+  return `${Math.floor(hour) % 12 || 12}${minute ? `:${String(minute).padStart(2, "0")}` : minutes ? ":00" : ""} ${hour >= 12 ? "PM" : "AM"}`;
 }
 export function approvalText(chain: string[]) {
   return chain.join(", then ");
@@ -93,4 +107,102 @@ export function approvalText(chain: string[]) {
 export function formatRange(start: number, end: number) {
   const first = formatTime(start);
   return `${start >= 12 === end >= 12 ? first.replace(/ (AM|PM)$/, "") : first} – ${formatTime(end)}`;
+}
+
+export interface AvailableSlot {
+  date: string;
+  start: number;
+  end: number;
+}
+export function availableSlots(
+  venueId: string,
+  date: string,
+  duration: number,
+  bookings: Booking[],
+  now = Date.now(),
+): AvailableSlot[] {
+  const { closes, increment } = hoursFor(venueId);
+  if (
+    dateError(date, now) ||
+    !Number.isFinite(duration) ||
+    duration <= 0 ||
+    !Number.isInteger(duration / increment)
+  )
+    return [];
+  return timeOptions(venueId)
+    .filter(
+      (start) =>
+        start >= earliestStart(venueId, date, now) &&
+        start + duration <= closes &&
+        !scheduleFor(venueId, date, bookings).some(
+          (b) => start < b.end && start + duration > b.start,
+        ),
+    )
+    .map((start) => ({ date, start, end: start + duration }));
+}
+export function dayAvailability(
+  venueId: string,
+  date: string,
+  bookings: Booking[],
+  _now = Date.now(),
+) {
+  const { opens, closes, increment } = hoursFor(venueId),
+    blocks = scheduleFor(venueId, date, bookings);
+  const free = timeOptions(venueId).filter(
+    (start) =>
+      start + increment <= closes &&
+      !blocks.some((b) => start < b.end && start + increment > b.start),
+  );
+  const occupied = blocks.some((b) => b.start < closes && b.end > opens);
+  const status = !free.length
+    ? "Fully booked"
+    : occupied
+      ? "Partly booked"
+      : "Free";
+  return { blocks, status, fullyBooked: !free.length };
+}
+let failNextAvailability = false;
+export function simulateNextAvailabilityFailure() {
+  if (import.meta.env.DEV) failNextAvailability = true;
+}
+/** Promise boundary can be replaced with a remote availability adapter. Always read fresh local holds. */
+export async function loadAvailability(
+  venueId: string,
+  date: string,
+  now = Date.now(),
+) {
+  if (import.meta.env.DEV && failNextAvailability) {
+    failNextAvailability = false;
+    throw appError(
+      "STORAGE_READ",
+      "Availability could not be loaded. Retry before sending a request.",
+      "bookings",
+      "availability",
+    );
+  }
+  const state = readState();
+  return {
+    ...dayAvailability(venueId, date, state.bookings, now),
+    bookings: state.bookings,
+  };
+}
+export function findNextAvailable(
+  venueId: string,
+  fromDate: string,
+  duration: number,
+  bookings: Booking[],
+  now = Date.now(),
+): AvailableSlot | null {
+  const { min, max } = bookingWindow(now);
+  if (dateError(fromDate, now) || !Number.isFinite(duration) || duration <= 0)
+    return null;
+  for (
+    let date = fromDate < min ? min : fromDate;
+    date <= max;
+    date = addDays(date, 1)
+  ) {
+    const slot = availableSlots(venueId, date, duration, bookings, now)[0];
+    if (slot) return slot;
+  }
+  return null;
 }

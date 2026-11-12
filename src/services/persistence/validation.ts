@@ -43,8 +43,8 @@ export function validLegacyState(value: unknown): value is DemoState {
           status: oneOf("pending"),
           createdAt: text,
         }) &&
-        b.start >= 9 &&
-        b.end <= 20 &&
+        b.start >= 0 &&
+        b.end <= 24 &&
         b.end > b.start,
     )
   );

@@ -42,6 +42,7 @@ These controls are excluded from the production UI. Normal validation/conflict f
 
 ## Test map
 
+- `features/bookings/bookingCalendar.test.ts`: generated dates, IST/day boundaries, window, elapsed time, full/partial availability, next-slot search and storage failures.
 - `features/bookings/bookingService.test.ts`: original persistence, scoped conflicts, adjacent ranges and formatting.
 - `services/communityService.test.ts`: publishing, permissions, registration/window/capacity/waitlist transitions, moderation, notifications, consent and preserved history.
 - `features/events/eventQueries.test.ts`: strict IST date/time parsing and exact event-end boundaries.
@@ -49,3 +50,5 @@ These controls are excluded from the production UI. Normal validation/conflict f
 - `services/persistence/posters.test.ts`: uploads, decode/pixel/signature limits, blob/reference persistence, unavailable IndexedDB and damaged asset recovery.
 
 `CHECKLIST.md` distinguishes this audit's evidence from earlier browser journeys. Native OS sharing delivery, real authentication, cross-device capacity and external delivery are not claimed by these tests. Attendance and staff approval flows remain deferred.
+
+Booking UI and configuration details: [booking.md](booking.md). For stale/unavailable timetable reports, inspect `SlotScreen.tsx` key/cancellation guards and `loadAvailability`; the development-only Fail next availability load control exercises this error without changing saved records.

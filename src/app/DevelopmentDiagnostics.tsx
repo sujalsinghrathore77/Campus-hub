@@ -1,3 +1,4 @@
+import { simulateNextAvailabilityFailure } from "../features/bookings/bookingService";
 import { useState } from "react";
 import { appError } from "../lib/errors";
 import { simulateNextStorageFailure } from "../services/persistence/browserStorage";
@@ -42,6 +43,15 @@ export function DevelopmentDiagnostics({
         }}
       >
         Fail next read
+      </button>
+      <button
+        className="chip"
+        onClick={() => {
+          simulateNextAvailabilityFailure();
+          close();
+        }}
+      >
+        Fail next availability load
       </button>
       <button className="chip" onClick={() => setCrash(true)}>
         Test screen recovery

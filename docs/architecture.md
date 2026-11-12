@@ -10,7 +10,7 @@ CampusEvent is a static React/TypeScript app. Its approved mobile design and fou
 | `src/components/` | Buttons, badges, cards, chips, navigation, focus-managed dialogs, headers and reusable forms. |
 | `src/features/feed/`, `events/` | Feed/search/saved views, event queries, reusable compact card and detail/preview screens. |
 | `src/features/clubs/`, `publishing/` | Membership-scoped workspace/management; editor controller, details step, labelled fields, post validation, poster rendering and unsaved-navigation guard. |
-| `src/features/bookings/`, `volunteering/` | Original venue/slot flows and booking validation; seeded volunteering summary/certificates. |
+| `src/features/bookings/`, `volunteering/` | Venue list, slot screen, accessible calendar picker, pure date/window utilities and booking validation/availability/search; seeded volunteering summary/certificates. |
 | `src/features/discussions/`, `company/`, `notifications/` | Feature sheets; separate discussion/company operations. |
 | `src/services/communityService.ts` | Local aggregate operations: publication, registrations, capacity, waitlist promotion, updates and permission checks. Composes feature operations through `CommunityPort`. |
 | `src/services/persistence/` | Browser storage port, schema validation, additive migrations and IndexedDB asset adapter. No component accesses browser storage directly. |
@@ -57,3 +57,5 @@ Publication status (`draft/published/cancelled/archived`), registration closure,
 Local role switching is simulated access. Service membership checks are useful demo checks, not secure authorisation. Replace persistence/service boundaries with authenticated server operations before shared use. Capacity, uniqueness, ordering, permissions and rate limits must be enforced atomically on that server. localStorage cannot coordinate devices and has no cross-tab transaction lock. The existing private hosting gate does not supply club identity or shared application records.
 
 Attendance, biometrics, QR/location checks, credits, certificate approval, staff panels, payment processing and external message delivery remain outside this version.
+
+Booking configuration, calendar arithmetic and verification are described in [booking.md](booking.md). The Promise-based availability boundary always reads fresh local holds; pending/failed loads cannot reuse another date’s timetable.

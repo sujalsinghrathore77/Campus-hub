@@ -1348,3 +1348,117 @@ figcaption {
 .recovery-banner p {
   margin: 0 0 8px;
 }
+/* Booking calendar extends the established compact venue screen. */
+.booking-date-heading,
+.booking-week-navigation,
+.calendar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.booking-date-heading h2 {
+  flex: 1;
+  font-size: 16px;
+  margin: 0;
+}
+.booking-date-heading .chip {
+  padding: 6px 10px;
+}
+.booking-week-navigation .text-button {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 11px;
+}
+.booking-date-strip {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+  padding-bottom: 5px;
+  max-width: 100%;
+}
+.booking-date-strip .date-card {
+  flex: 0 0 55px;
+  scroll-snap-align: center;
+}
+.booking-date-strip .date-card.selected {
+  scroll-margin-inline: 12px;
+}
+.booking-scroll-hint {
+  font-size: 10px;
+  margin: -5px 0 0;
+}
+.booking-schedule-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+.booking-unavailable,
+.availability-state {
+  padding: 12px;
+}
+.booking-unavailable {
+  background: #fff4d5;
+}
+.booking-unavailable p {
+  margin: 5px 0;
+}
+.booking-calendar-screen .schedule-block.conflict {
+  background: #fff0f1;
+  color: #941c30;
+  border: 2px dashed #ae263c;
+  box-shadow: none;
+}
+.available-alternatives {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.available-alternatives .chip {
+  font-size: 10px;
+  padding: 6px 9px;
+}
+.booking-time-error p {
+  margin-top: 0;
+}
+.booking-calendar-field {
+  display: grid;
+  gap: 7px;
+  font-weight: 700;
+}
+.booking-calendar-field input {
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.booking-calendar-screen .approval-explanation {
+  white-space: normal;
+}
+.booking-local-note {
+  font-size: 10px;
+  text-align: center;
+  margin: 0;
+}
+.booking-calendar-screen .timetable {
+  height: auto;
+  min-height: 331px;
+}
+.booking-calendar-screen button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.booking-calendar-screen .slot-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding: 8px 0 max(4px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}

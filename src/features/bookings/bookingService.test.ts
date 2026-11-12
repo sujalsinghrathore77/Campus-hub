@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apply,
   formatRange,
@@ -23,7 +23,12 @@ const input = {
   eventName: "TechFest",
   recruit: true,
 };
-beforeEach(() => storage.clear());
+beforeEach(() => {
+  storage.clear();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-12T03:30:00Z"));
+});
+afterEach(() => vi.useRealTimers());
 describe("device-local demo actions", () => {
   it("persists registrations without duplicates", () => {
     register("techfest");
@@ -92,8 +97,8 @@ describe("booking validation", () => {
     expect(validateBooking({ ...input, venueId: "missing" }, [])).toMatch(
       /venue/,
     );
-    expect(validateBooking({ ...input, date: "2027-01-01" }, [])).toMatch(
-      /date/,
+    expect(validateBooking({ ...input, date: "2027-03-01" }, [])).toMatch(
+      /90 days/,
     );
   });
   it("formats noon, midnight and half-hours correctly", () => {

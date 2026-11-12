@@ -79,3 +79,7 @@ See `CHECKLIST.md` for the baseline, checks actually run, browser journeys, obse
 The implementation is arranged under `src/app`, `src/components`, `src/features`, `src/services/persistence`, `src/data`, `src/styles` and `src/lib`. Start with [architecture](docs/architecture.md), [user flows](docs/flows.md) and [debugging](docs/debugging.md). The bundled DM Sans license is in `public/fonts/OFL.txt`.
 
 Saved records are runtime-validated, including nested records and status values. Missing optional artwork flags from earlier v2 records migrate additively in memory; reads never rewrite them. Malformed booking data now reports an explicit error instead of displaying fresh seeds. The application includes a retryable screen error boundary, explicit not-found screen and development-only failure controls in the Local demo sheet. All of these preserve saved data.
+
+## Navigable booking calendar
+
+Booking now supports week arrows, a swipeable date strip, Today and a calendar jump within a rolling 90-day IST window. Full days hide the proposed event and disable submission; conflicts offer duration-matched alternatives and a next-date search. Availability and saving are rechecked using the venue/full date, while existing requests keep their original dates. See [booking behaviour and checks](docs/booking.md).

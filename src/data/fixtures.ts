@@ -1,9 +1,9 @@
 import type {
-  Booking,
-  CampusEvent,
-  Certificate,
-  ScheduleBlock,
-  Venue,
+Booking,
+CampusEvent,
+Certificate,
+ScheduleBlock,
+Venue,
 } from "./models";
 export const events: CampusEvent[] = [
   {
@@ -130,7 +130,8 @@ export const venues: Venue[] = [
     approvals: ["Lab in-charge"],
   },
 ];
-export const dates = [
+// Historical screenshot reference only. The booking calendar is generated in bookingCalendar.ts.
+export const historicalScreenshotDates = [
   { date: "2026-11-12", day: "Thu", number: "12", state: "free" },
   { date: "2026-11-13", day: "Fri", number: "13", state: "free" },
   { date: "2026-11-14", day: "Sat", number: "14", state: "partly" },
