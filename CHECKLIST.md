@@ -1,6 +1,8 @@
 # CampusEvent publishing phase — verification record
 
-**Latest verified result:** 91/91 tests, TypeScript check and production build passed after the autonomous completion audit. All requested local-demo features are implemented. Private Sites publication remains an external integration blocker; no public access changes were made.
+**Latest verified result:** maintenance/reliability audit: **114/114 tests**, TypeScript check and production build passed. Browser regression and failure journeys passed. The approved design and existing data remain intact. Version 5 is the previous private deployment; this maintenance update is being packaged. No public access changes were made.
+
+The sections below retain earlier implementation evidence. The ordered maintenance audit at the end records the latest prompt and final module paths.
 
 ## Baseline (12 November 2026, Asia/Kolkata)
 
@@ -107,3 +109,76 @@ All implementation-caused check failures above are resolved.
 - [x] Browser: a registered student retained the event, cancellation reason and blocked registration after the organiser cancelled and archived it. Registration history remained intact.
 - [x] Added six isolated regression tests; **91 tests passed** after these fixes. The final TypeScript check and production build also passed for this review snapshot.
 - Audit records and uploads were created only on the isolated `localhost:5180` origin. The normal `127.0.0.1` app and existing saved records were not reset.
+
+
+## Final private deployment — resolved
+
+- [x] Retried the already-saved audited version 5 without re-saving, changing audience or creating another Site.
+- [x] Native private deployment returned **succeeded** with `https://campusevent-student-ssr.jovialpearl33.chatgpt.site`.
+- [x] Deployment ID: `appgdep_6af543e84ea48191a594d4b7e93f3b80`. Version 5 source: `e1287564af6facf38aeac6e9610c430877098e20`.
+- [x] The earlier private publishing internal-error blocker is resolved. Historical failures above are retained as an audit trail, not as current blockers.
+- Community data remains device-local even on the hosted app. Private hosting does not provide shared event data or server-enforced club roles.
+
+
+## Ordered maintenance and reliability audit — 12 November 2026
+
+### Phase 0: evidence-based baseline
+
+- [x] Read the latest senior-developer prompt, package scripts, dependencies, README, existing checklist, routes, service/model/storage code and tests. No applicable `AGENTS.md` was present in the repository or ancestor directories.
+- [x] Baseline: **91 tests**, type check and production build passed. No baseline failures.
+- [x] Feature mapping: original four screens, publishing, feed, registration, questions, management/updates and company matching were working local-demo implementations. Structure and record validation were partial; architecture/flow/debugging guides, unsaved warnings, explicit not-found handling, application error boundary and typed diagnostic codes were missing. These gaps are now implemented.
+- [x] Confirmed existing Site owner-private access (sole owner, no groups). No backend, authentication provider, paid dependency, payment flow, attendance feature or staff panel was added.
+
+### Phases 1–2: maintenance boundaries and reliable data
+
+- [x] Route shell reduced to composition. Extracted booking/slot, volunteering, feed/detail, dashboard/management, discussion, notifications and company screens into their feature directories.
+- [x] Extracted pure event queries, publication validation, editor details/field primitives and discussion/company operations. The community facade retains the shared single-write aggregate transaction and permission checks; feature operations use a typed port without a storage handle.
+- [x] Browser localStorage access exists only in the persistence adapter; IndexedDB is owned by its asset adapter. Styles and typed fixtures/models have dedicated directories. No empty scaffolds or new state-management package.
+- [x] Runtime validation now checks nested event details, record fields, status enums, numeric fields and duplicate personal records. Damaged data is rejected without being filtered away or replaced with fixture data.
+- [x] Original booking reads no longer silently display fresh seed bookings when saved data is malformed. A recoverable error preserves the exact bytes. Legacy keys and records are unchanged.
+- [x] Browser regression found older v2 records without optional `posterSample`/`historicalDemo` flags. Added an in-memory additive compatibility migration; no content, IDs or statuses are overwritten and reads do not rewrite storage. Regression test preserves original bytes exactly.
+- [x] Stable `AppError` codes distinguish validation, permission, conflict, missing data, unavailable/corrupt storage, failed writes and unexpected errors. Development logs contain code-path identifiers, not personal input or storage records.
+- [x] Added retryable application error boundary, explicit unmatched-route screen, and development-only read/write/render failure controls. Loaded provider children stay mounted during a transient refresh failure; the banner offers retry.
+- [x] Editor warns for in-app navigation/browser unload with unsaved edits; Keep editing preserves input, and role switching waits for saved edits. Submission locks remain in place during poster work.
+- [x] IndexedDB unavailable/damaged-asset reads return typed, recoverable failures. Referenced assets and original bytes remain preserved; images retain their dimensions/aspect ratio.
+- [x] Event instants reject impossible calendar dates and malformed times instead of Date.parse normalisation. Exact event-end and IST conversion have controlled-time regression tests.
+
+### Phases 3–11: screen acceptance and browser evidence, in order
+
+The data, permissions and acceptance states for every screen are in `docs/flows.md`. Initial community loading and asynchronous poster loading have visible states. Synchronous local service operations do not add artificial loading delays. Shared service/adapter failures provide consistent errors; browser failure simulation exercises those paths.
+
+| Screen / phase | Status and evidence |
+| --- | --- |
+| Home / 3 | Working. Browser search → TechFest detail → confirmation → registration → refresh retained Registered. New event interest/save and question submission also passed; all original cards remain. Earlier filter, Saved, notifications and volunteer-application journeys remain covered by prior evidence and the rerun suite. |
+| Book a space / 3 | Working. Browser venue categories/selection and saved request status inspected. Original QA request and ECE seed retained. Coming-soon and request sheets remain implemented. |
+| Pick a slot / 3 | Working. Browser displayed the existing Nov 14 conflict; selecting Nov 15 accepted the same time range and saved a separate pending request. Original conflict/date/venue and adjacent-range tests passed. |
+| Volunteer hub / 3 | Working. Browser retained 34h/280 points after registration, opened Approved certificate details, and check-in still says attendance comes later. No attendance credit was awarded. |
+| Club dashboard / 4 | Working. Browser Isha workspace showed only managed club posts. Added explicit Closed status filter and verified the closed QA event appears. Empty/status behaviour, permissions and derived counts retained. |
+| Editor / 5 | Working. Browser created a labelled QA draft, exercised Keep editing on the new leave warning, saved/refreshed/restored title and dates. Simulated failed save retained the edited caption and showed no success; retry succeeded. Extracted details step subsequently reopened correctly. |
+| Poster / preview / 5–6 | Working. Browser uploaded the real portrait PNG, preserved alt text, rendered it in the same card in preview/confirmation and student detail, and retained it after navigation/refresh. Earlier square/landscape/replacement/reference evidence remains applicable; all poster tests reran. |
+| Publish confirmation / 6 | Working. Browser validated saved content → published → persistent result sheet → management → student feed/detail at the same stable URL. Historical sample remains clearly ended. |
+| Interactive feed / 7 | Working. New QA interest/save actions persisted and the original compact four-card feed remained intact. No invented friends or unsupported badges added. |
+| Registration / 8 | Working local demo. Browser registration confirmation/reload passed. Rerun service tests cover eligibility, exact windows, uniqueness, final place/waitlist/promotion, cancellation and cancelled/ended rejection. Cross-device atomic capacity remains a future backend boundary. |
+| Event questions / 9 | Working. Browser student asked → Isha replied → pinned answer. Feature service extraction retained direct permission/text/moderation tests; prior report/hide/delete/safe-render journeys remain recorded above. |
+| Management / updates / 10 | Working. Browser published/managed/closed QA event and exercised new registration-status selector/empty results. Updates/notification/cancellation/archive service tests reran; prior browser time/venue notification and retained cancellation-history evidence remains recorded above. |
+| Find company / 11 | Working local demo. After extraction, browser showed no names before consent, explicit opt-in, useful empty state and Leave list. Mutual acceptance/decline/block/ended checks reran in service tests; prior full two-user browser evidence remains above. |
+
+### Phases 12–13: regression, visual and failure checks
+
+- [x] **114/114 tests passed across five files**, including all original tests. Added malformed-record/duplicate checks, safe error-code checks, legacy preservation, additive optional-field migration, null input, unavailable/damaged IndexedDB, IST parsing and exact event-end cases. Tests use memory/fake IndexedDB and controlled time where date-sensitive.
+- [x] Type check and Vite production build passed after the final code changes. No assertions disabled or features removed to pass checks. The legacy malformed-read expectation was strengthened to require an explicit error plus exact-byte preservation instead of expecting fresh seeds.
+- [x] Browser crash simulation displayed the application recovery screen; Retry recovered the workspace and retained the new event. Read failure displayed retry/last-loaded-data banner; retry succeeded. Unknown direct route displayed Page not found with Home navigation.
+- [x] Browser back/direct loading/refresh remain functional. Dialog heading focus, full-poster mobile containment and Escape dismissal passed.
+- [x] 358px and 390px feed had no page-wide or main-scroll horizontal overflow. The editor also had no horizontal overflow at 390px. Desktop 1280px preserved the centred 358px app surface.
+- [x] Visual evidence: `maintenance-feed-358.png`, `maintenance-editor-390.png`, `maintenance-desktop.png`, `maintenance-save-failure.png`, `maintenance-recovery.png` in the parent outputs directory.
+- [x] Fresh normal-preview feed reload had no new console errors. Expected errors from deliberate failure simulations are identified separately; they are not suppressed.
+- [x] Static import-graph audit: no cycles across 43 application TypeScript modules. `git diff --check` passed.
+- [x] README and `docs/architecture.md`, `docs/flows.md`, `docs/debugging.md` match the final paths, storage, service boundaries, errors and demo limitations.
+- [x] Browser QA mutations used labelled records only at `localhost:5180`. The normal `127.0.0.1` origin and hosted user data were not reset. Local preview remains running on port 5180.
+
+### Limits and finishing gate
+
+- No implementation blocker remains for the requested local-demo scope. Real authentication/server-enforced permissions, cross-device capacity/uniqueness/rate limiting, external delivery and transferable custom event links remain unimplemented integration boundaries, explicitly documented rather than claimed complete.
+- Attendance, QR/biometrics/location checks, hour/credit changes, certificate approval, staff panels and payments remain deferred as requested.
+- Native OS sharing was not sent to an external recipient; the existing copy-link fallback is the verified path.
+- [ ] Save and privately deploy this exact maintenance snapshot; preserve the existing audience.

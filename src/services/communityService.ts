@@ -1,0 +1,661 @@
+import {
+  blankDetails,
+  blankInput,
+  clubs,
+  defaultUserId,
+  demoUsers,
+  memberships,
+} from "../data/communityFixtures";
+import type {
+  CommunityState,
+  EventPost,
+  Membership,
+  PostInput,
+  Registration,
+  UpdateKind,
+} from "../data/models";
+import { createCompanyOperations } from "../features/company/companyService";
+import { createDiscussionOperations } from "../features/discussions/discussionService";
+import {
+  canManage,
+  eligible,
+  eventCounts,
+  eventEnded,
+  inputFromEvent,
+  publicEvents,
+  registrationAvailability,
+} from "../features/events/eventQueries";
+import { validatePostInput } from "../features/publishing/postValidation";
+import { appError } from "../lib/errors";
+import type { CommunityPort } from "./communityPort";
+import {
+  browserStorage,
+  readStorage,
+  writeStorage,
+} from "./persistence/browserStorage";
+import { COMMUNITY_KEY, readCommunity } from "./persistence/communityStorage";
+export * from "../features/events/eventQueries";
+export { COMMUNITY_KEY } from "./persistence/communityStorage";
+
+export const DEMO_USER_KEY = "campusevent.demo-user.v1";
+export const COMMUNITY_CHANGED = "campusevent:community-change";
+type StorageLike = Pick<Storage, "getItem" | "setItem">;
+const clone = <T>(value: T): T => structuredClone(value);
+export class CommunityService {
+  private readonly operationsContext: CommunityPort = {
+    read: () => this.read(),
+    mutate: (fn) => this.mutate(fn),
+    currentUser: () => this.currentUser(),
+    stamp: () => this.stamp(),
+    now: () => this.now(),
+    assertPublic: (s, id) => this.assertPublic(s, id),
+    managed: (s, id) => this.managed(s, id),
+    touch: (e) => this.touch(e),
+    requireText: (text, min, max, label) =>
+      this.requireText(text, min, max, label),
+  };
+  private readonly companyOperations = createCompanyOperations(
+    this.operationsContext,
+  );
+  setCompany = this.companyOperations.setCompany;
+  companyPeople = this.companyOperations.companyPeople;
+  requestConnection = this.companyOperations.requestConnection;
+  respondConnection = this.companyOperations.respondConnection;
+  blockUser = this.companyOperations.blockUser;
+  connectionDetails = this.companyOperations.connectionDetails;
+  private readonly discussionOperations = createDiscussionOperations(
+    this.operationsContext,
+  );
+  questions = this.discussionOperations.questions;
+  ask = this.discussionOperations.ask;
+  deleteQuestion = this.discussionOperations.deleteQuestion;
+  reply = this.discussionOperations.reply;
+  pin = this.discussionOperations.pin;
+  report = this.discussionOperations.report;
+  hide = this.discussionOperations.hide;
+
+  constructor(
+    private storage: StorageLike,
+    readonly key = COMMUNITY_KEY,
+    private now: () => number = Date.now,
+    private changed: () => void = () => {},
+  ) {}
+  currentUser() {
+    return (
+      demoUsers.find(
+        (u) => u.id === readStorage(this.storage, `${this.key}:user`),
+      ) ?? demoUsers.find((u) => u.id === defaultUserId)!
+    );
+  }
+  switchUser(userId: string) {
+    if (!demoUsers.some((u) => u.id === userId))
+      throw appError(
+        "VALIDATION",
+        "Choose a known demo user.",
+        "community",
+        "switchUser",
+      );
+    this.writeRaw(`${this.key}:user`, userId);
+    this.changed();
+  }
+  leadMemberships(): Membership[] {
+    return memberships.filter(
+      (m) => m.userId === this.currentUser().id && m.role === "lead",
+    );
+  }
+  private stamp() {
+    return new Date(this.now()).toISOString();
+  }
+  read(): CommunityState {
+    return readCommunity(this.storage, this.key);
+  }
+  private writeRaw(key: string, value: string) {
+    writeStorage(this.storage, key, value);
+  }
+  private mutate<T>(fn: (state: CommunityState) => T): T {
+    const state = clone(this.read());
+    const result = fn(state);
+    state.revision += 1;
+    this.writeRaw(this.key, JSON.stringify(state));
+    this.changed();
+    return result;
+  }
+  private find(state: CommunityState, eventId: string) {
+    const e = state.events.find((x) => x.id === eventId);
+    if (!e)
+      throw appError(
+        "NOT_FOUND",
+        "This event was not found.",
+        "community",
+        "find",
+      );
+    return e;
+  }
+  private managed(state: CommunityState, eventId: string) {
+    const e = this.find(state, eventId);
+    if (!canManage(e, this.currentUser().id))
+      throw appError(
+        "PERMISSION",
+        "Only an authorised lead for this club can manage this event.",
+        "community",
+        "managed",
+      );
+    return e;
+  }
+  getEvent(eventId: string, preview = false) {
+    const s = this.read();
+    const e = this.find(s, eventId);
+    if (preview && canManage(e, this.currentUser().id)) return e;
+    if (!publicEvents(s, this.currentUser().id).some((p) => p.id === eventId))
+      throw appError(
+        "NOT_FOUND",
+        "This event is unavailable to this student.",
+        "community",
+        "getEvent",
+      );
+    return e;
+  }
+  private touch(e: EventPost) {
+    e.details.updatedAt = this.stamp();
+    e.details.revision += 1;
+  }
+  createDraft(membershipId: string, requestId: string) {
+    return this.mutate((state) => {
+      const membership = this.leadMemberships().find(
+        (m) => m.id === membershipId,
+      );
+      if (!membership)
+        throw appError(
+          "PERMISSION",
+          "You do not have a lead membership for this club.",
+          "community",
+          "createDraft",
+        );
+      const existing = state.events.find((e) => e.id === requestId);
+      if (existing) {
+        this.managed(state, existing.id);
+        return existing;
+      }
+      const club = clubs.find((c) => c.id === membership.clubId)!;
+      const event: EventPost = {
+        id: requestId,
+        type: "event",
+        title: "Untitled event",
+        club: club.name,
+        initials: club.initials,
+        venue: "Venue to be confirmed",
+        date: "",
+        time: "",
+        details: blankDetails(club.id, membership.userId, this.stamp()),
+      };
+      state.events.push(event);
+      return event;
+    });
+  }
+  validatePost(
+    input: PostInput,
+    state = this.read(),
+    publishing = true,
+  ): string[] {
+    return validatePostInput(input, state, publishing, this.now());
+  }
+  saveDraft(eventId: string, input: PostInput, expectedRevision: number) {
+    if (!input || typeof input !== "object")
+      throw appError(
+        "VALIDATION",
+        "Check the post fields. Your saved post was not changed.",
+        "community",
+        "saveDraft",
+      );
+    // Ignore client-supplied identity/lifecycle/count fields; membership owns them.
+    input = Object.fromEntries(
+      Object.keys(blankInput()).map((key) => [
+        key,
+        input[key as keyof PostInput],
+      ]),
+    ) as unknown as PostInput;
+    return this.mutate((state) => {
+      const event = this.managed(state, eventId);
+      if (!["draft", "published"].includes(event.details.status))
+        throw appError(
+          "CONFLICT",
+          "Cancelled or archived posts cannot be edited.",
+          "community",
+          "saveDraft",
+        );
+      if (event.details.revision !== expectedRevision)
+        throw appError(
+          "CONFLICT",
+          "This post changed in another tab. Reload the latest version before saving. Your unsaved form is still here.",
+          "community",
+          "saveDraft",
+        );
+      const errors = this.validatePost(
+        input,
+        state,
+        event.details.status === "published",
+      );
+      if (errors.length)
+        throw appError(
+          "VALIDATION",
+          errors.join(" "),
+          "community",
+          "saveDraft",
+        );
+      if (
+        input.capacity !== null &&
+        input.capacity < eventCounts(event, state).registered
+      )
+        throw appError(
+          "VALIDATION",
+          "Capacity cannot be lower than existing registrations.",
+          "community",
+          "saveDraft",
+        );
+      const previous = clone(event);
+      const { title, ...details } = input;
+      Object.assign(event.details, details);
+      event.title = title.trim() || "Untitled event";
+      event.venue =
+        input.venueMode === "tbc"
+          ? "Venue to be confirmed"
+          : input.venueMode === "booking"
+            ? "Venue approval pending"
+            : input.venueName.trim();
+      event.date = input.eventDate;
+      event.time = input.startTime;
+      this.touch(event);
+      if (event.details.status === "published") {
+        const timeChanged = ["eventDate", "startTime", "endTime"].some(
+          (k) =>
+            previous.details[k as keyof typeof previous.details] !==
+            event.details[k as keyof typeof event.details],
+        );
+        const venueChanged = ["venueMode", "venueName", "bookingId"].some(
+          (k) =>
+            previous.details[k as keyof typeof previous.details] !==
+            event.details[k as keyof typeof event.details],
+        );
+        if (timeChanged)
+          this.addUpdate(
+            state,
+            event,
+            "time",
+            `Event time changed to ${input.eventDate}, ${input.startTime}${input.endTime ? `–${input.endTime}` : ""} (IST).`,
+          );
+        if (venueChanged)
+          this.addUpdate(
+            state,
+            event,
+            "venue",
+            `Venue update: ${event.venue}.`,
+          );
+        if (
+          previous.details.registrationClosesAt !== details.registrationClosesAt
+        )
+          this.addUpdate(
+            state,
+            event,
+            "deadline",
+            `Registration deadline updated to ${new Date(details.registrationClosesAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST.`,
+          );
+        this.promote(state, event);
+      }
+      return event;
+    });
+  }
+  publish(eventId: string) {
+    return this.mutate((state) => {
+      const e = this.managed(state, eventId);
+      if (e.details.status === "published") return e;
+      if (e.details.status !== "draft")
+        throw appError(
+          "CONFLICT",
+          "Only a draft can be published.",
+          "community",
+          "publish",
+        );
+      const errors = this.validatePost(inputFromEvent(e), state);
+      if (errors.length)
+        throw appError("VALIDATION", errors.join(" "), "community", "publish");
+      e.details.status = "published";
+      e.details.publishedAt = this.stamp();
+      this.touch(e);
+      return e;
+    });
+  }
+  lifecycle(
+    eventId: string,
+    action: "close" | "cancel" | "archive",
+    reason = "",
+  ) {
+    return this.mutate((state) => {
+      const e = this.managed(state, eventId);
+      if (action === "close") {
+        if (e.details.status !== "published")
+          throw appError(
+            "CONFLICT",
+            "Only a published event has open registrations.",
+            "community",
+            "lifecycle",
+          );
+        e.details.registrationsClosed = true;
+      }
+      if (action === "cancel") {
+        if (e.details.status === "cancelled") return;
+        if (e.details.status !== "published")
+          throw appError(
+            "CONFLICT",
+            "Only a published event can be cancelled.",
+            "community",
+            "lifecycle",
+          );
+        this.requireText(reason, 5, 500, "cancellation reason");
+        e.details.status = "cancelled";
+        e.details.cancellationReason = reason.trim();
+        this.addUpdate(state, e, "cancellation", reason.trim());
+        state.registrations
+          .filter(
+            (r) =>
+              r.eventId === eventId &&
+              ["registered", "waitlisted"].includes(r.status),
+          )
+          .forEach((r) => {
+            r.status = "event-cancelled";
+            r.changedAt = this.stamp();
+          });
+        state.company = state.company.filter((c) => c.eventId !== eventId);
+        state.connections
+          .filter((c) => c.eventId === eventId && c.status === "pending")
+          .forEach((c) => {
+            c.status = "declined";
+          });
+      }
+      if (action === "archive") {
+        e.details.status = "archived";
+        e.details.registrationsClosed = true;
+      }
+      this.touch(e);
+    });
+  }
+  private assertPublic(state: CommunityState, eventId: string) {
+    const e = this.find(state, eventId);
+    if (
+      !publicEvents(state, this.currentUser().id).some((p) => p.id === eventId)
+    )
+      throw appError(
+        "NOT_FOUND",
+        "This event is not available.",
+        "community",
+        "assertPublic",
+      );
+    return e;
+  }
+  private setUserEvent(
+    field: "interests" | "saved",
+    eventId: string,
+    value: boolean,
+  ) {
+    this.mutate((state) => {
+      const e = this.assertPublic(state, eventId);
+      if (field === "interests" && e.details.status !== "published")
+        throw appError(
+          "CONFLICT",
+          "Interest is closed for this event.",
+          "community",
+          "setUserEvent",
+        );
+      const userId = this.currentUser().id;
+      state[field] = state[field].filter(
+        (r) => r.userId !== userId || r.eventId !== eventId,
+      );
+      if (value) state[field].push({ userId, eventId });
+    });
+  }
+  applyVolunteer(eventId: string) {
+    this.mutate((s) => {
+      const e = this.assertPublic(s, eventId);
+      if (
+        !e.details.volunteerRole ||
+        e.details.status !== "published" ||
+        eventEnded(e, this.now())
+      )
+        throw appError(
+          "CONFLICT",
+          "Volunteer applications are closed.",
+          "community",
+          "applyVolunteer",
+        );
+      const userId = this.currentUser().id;
+      if (
+        !s.volunteerApplications.some(
+          (a) => a.eventId === eventId && a.userId === userId,
+        )
+      )
+        s.volunteerApplications.push({
+          userId,
+          eventId,
+          role: e.details.volunteerRole,
+          status: "applied",
+        });
+    });
+  }
+  setInterest(eventId: string, value: boolean) {
+    this.setUserEvent("interests", eventId, value);
+  }
+  setSaved(eventId: string, value: boolean) {
+    this.setUserEvent("saved", eventId, value);
+  }
+  setFollow(clubId: string, value: boolean) {
+    this.mutate((state) => {
+      if (!clubs.some((c) => c.id === clubId))
+        throw appError(
+          "NOT_FOUND",
+          "Club not found.",
+          "community",
+          "setFollow",
+        );
+      const userId = this.currentUser().id;
+      state.follows = state.follows.filter(
+        (f) => f.userId !== userId || f.clubId !== clubId,
+      );
+      if (value) state.follows.push({ userId, clubId });
+    });
+  }
+  register(eventId: string, acknowledgeRules: boolean) {
+    return this.mutate((state) => {
+      const e = this.assertPublic(state, eventId);
+      const userId = this.currentUser().id;
+      const existing = state.registrations.find(
+        (r) => r.eventId === eventId && r.userId === userId,
+      );
+      if (existing && ["registered", "waitlisted"].includes(existing.status))
+        return existing;
+      const available = registrationAvailability(e, state, userId, this.now());
+      if (!available.allowed)
+        throw appError("CONFLICT", available.label, "community", "register");
+      if (!acknowledgeRules)
+        throw appError(
+          "VALIDATION",
+          "Confirm you meet the eligibility and entry rules.",
+          "community",
+          "register",
+        );
+      const status = available.waitlist ? "waitlisted" : "registered";
+      const registration: Registration = existing ?? {
+        id: `${eventId}:${userId}`,
+        eventId,
+        userId,
+        status,
+        createdAt: this.stamp(),
+        changedAt: this.stamp(),
+      };
+      registration.status = status;
+      registration.createdAt = this.stamp();
+      registration.changedAt = this.stamp();
+      if (!existing) state.registrations.push(registration);
+      return registration;
+    });
+  }
+  cancelRegistration(eventId: string) {
+    this.mutate((state) => {
+      const e = this.find(state, eventId);
+      const r = state.registrations.find(
+        (x) => x.eventId === eventId && x.userId === this.currentUser().id,
+      );
+      if (!r || !["registered", "waitlisted"].includes(r.status)) return;
+      r.status = "cancelled";
+      r.changedAt = this.stamp();
+      this.promote(state, e);
+    });
+  }
+  private promote(state: CommunityState, e: EventPost) {
+    if (
+      e.details.status !== "published" ||
+      e.details.registrationsClosed ||
+      eventEnded(e, this.now()) ||
+      this.now() >= Date.parse(e.details.registrationClosesAt)
+    )
+      return;
+    const waiting = state.registrations
+      .filter((r) => r.eventId === e.id && r.status === "waitlisted")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (const r of waiting) {
+      if (
+        e.details.capacity !== null &&
+        eventCounts(e, state).registered >= e.details.capacity
+      )
+        break;
+      if (!eligible(e, r.userId)) continue;
+      r.status = "registered";
+      r.changedAt = this.stamp();
+      this.notify(
+        state,
+        r.userId,
+        e,
+        "A place is yours",
+        "You were promoted from the waitlist. This is a device-local demo registration.",
+      );
+    }
+  }
+  registrants(eventId: string, query = "") {
+    const s = this.read();
+    this.managed(s, eventId);
+    return s.registrations
+      .filter((r) => r.eventId === eventId)
+      .map((r) => ({
+        ...r,
+        name: demoUsers.find((u) => u.id === r.userId)?.name ?? "Demo student",
+      }))
+      .filter((r) =>
+        `${r.name} ${r.status}`.toLowerCase().includes(query.toLowerCase()),
+      );
+  }
+  private requireText(text: string, min: number, max: number, label: string) {
+    if (
+      typeof text !== "string" ||
+      text.trim().length < min ||
+      text.trim().length > max
+    )
+      throw appError(
+        "VALIDATION",
+        `Enter a ${label} between ${min} and ${max} characters.`,
+        "community",
+        "requireText",
+      );
+  }
+  private notify(
+    s: CommunityState,
+    userId: string,
+    e: EventPost,
+    title: string,
+    text: string,
+  ) {
+    s.notifications.push({
+      id: crypto.randomUUID(),
+      userId,
+      eventId: e.id,
+      title,
+      text,
+      createdAt: this.stamp(),
+      read: false,
+    });
+  }
+  private addUpdate(
+    s: CommunityState,
+    e: EventPost,
+    kind: UpdateKind,
+    text: string,
+  ) {
+    const last = s.updates.filter((u) => u.eventId === e.id).at(-1);
+    if (last?.kind === kind && last.text === text) return;
+    s.updates.push({
+      id: crypto.randomUUID(),
+      eventId: e.id,
+      clubId: e.details.clubId,
+      kind,
+      text,
+      createdAt: this.stamp(),
+    });
+    if (["time", "venue", "cancellation"].includes(kind))
+      s.registrations
+        .filter(
+          (r) =>
+            r.eventId === e.id &&
+            (r.status === "registered" ||
+              (kind === "cancellation" && r.status === "waitlisted")),
+        )
+        .forEach((r) =>
+          this.notify(
+            s,
+            r.userId,
+            e,
+            `${e.title}: ${kind === "cancellation" ? "cancelled" : `${kind} update`}`,
+            text,
+          ),
+        );
+  }
+  postUpdate(eventId: string, kind: UpdateKind, text: string) {
+    this.mutate((s) => {
+      const e = this.managed(s, eventId);
+      if (e.details.status !== "published")
+        throw appError(
+          "VALIDATION",
+          "Only published events accept updates.",
+          "community",
+          "postUpdate",
+        );
+      if (kind !== "general" && kind !== "deadline")
+        throw appError(
+          "VALIDATION",
+          "Use Edit post for time, venue or deadline changes, or Cancel event for a cancellation.",
+          "community",
+          "postUpdate",
+        );
+      this.requireText(text, 1, 1000, "update");
+      this.addUpdate(s, e, kind, text.trim());
+      this.touch(e);
+    });
+  }
+  readNotification(id: string) {
+    this.mutate((s) => {
+      const n = s.notifications.find(
+        (n) => n.id === id && n.userId === this.currentUser().id,
+      );
+      if (!n)
+        throw appError(
+          "NOT_FOUND",
+          "Notification unavailable.",
+          "community",
+          "readNotification",
+        );
+      n.read = true;
+    });
+  }
+}
+export const community = new CommunityService(
+  browserStorage,
+  COMMUNITY_KEY,
+  Date.now,
+  () => window.dispatchEvent(new Event(COMMUNITY_CHANGED)),
+);

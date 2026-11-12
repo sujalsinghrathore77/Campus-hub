@@ -41,7 +41,7 @@ Home includes Live at Srujana (clearly labelled historical demo), TechFest Openi
 - `/saved`: the current demo user's saved events.
 - `/sample/srujana`: compact, read-only historical artwork preview, available without creating or publishing a post.
 - `/events/:id`: shareable event route; a fresh page load resolves records stored in this browser.
-- `/club`: membership-scoped drafts, published, cancelled and archived posts.
+- `/club`: membership-scoped drafts, published, closed, cancelled and archived posts.
 - `/club/posts/:id/edit`: three-step editor and student preview.
 - `/club/posts/:id`: management, counts, questions and registration list.
 - `/book`, `/book/:venueId/slot`, `/volunteer`: original space and volunteer flows.
@@ -55,7 +55,7 @@ Profile remains a minimal coming-later sheet. Attendance check-in says “Attend
 - On the first community write, existing registration/application records are copied additively to the original default student, Asha. The legacy source is left intact. Unsupported/corrupt community data is preserved and blocks writes rather than being reset. Malformed legacy data is also protected from overwrites.
 - Uploaded images are blobs in IndexedDB database `campusevent.posters.v1`, object store `posters`; localStorage stores references and alt text, not base64 images. JPEG, PNG and WebP file signatures, size (8 MB), decoding and decoded dimensions (40 million pixels) are checked. Replaced assets are removed only after checking that no post/draft references them.
 - Poster alt text can be entered before choosing an image, including when adding the first poster to a published text-only event. Saved events always opens independently of the last Home filter.
-- Form fields are persisted by **Save draft**, **Save changes**, moving between editor steps, or successful poster replacement. Unsaved typing is not an autosave feature. Stale editor revisions are rejected so another tab's newer post is not overwritten.
+- Form fields are persisted by **Save draft**, **Save changes**, moving between editor steps, or successful poster replacement. Unsaved typing is not an autosave feature. Navigation/reload warns before losing edits; save before switching demo roles. Stale editor revisions are rejected so another tab's newer post is not overwritten.
 - All event and registration times are entered/displayed in IST (`Asia/Kolkata`). Registration eligibility, windows, capacity, waitlisting, ordered promotion and cancellation are checked in the service layer. Registration is closed at the exact closing time, including waitlist promotion. Repeated registrations and actions are idempotent. Cancelled records are retained; registered students can still see cancellation reasons, including after archival.
 
 ## Historical poster sample
@@ -76,4 +76,6 @@ The original seeded clubs/events, hours, points, shifts and certificates are lab
 
 See `CHECKLIST.md` for the baseline, checks actually run, browser journeys, observed failures/fixes and remaining limitations. Tests use isolated memory storage and a QA IndexedDB database; browser QA uses `http://localhost:5180` with clearly labelled QA records, separate from the live site's data and the normal `127.0.0.1` preview. Existing user records were not reset or deleted.
 
-The service/model/asset boundaries are in `src/communityService.ts`, `src/models.ts` and `src/posters.ts`. The original booking service is retained in `src/service.ts`. The bundled DM Sans license is in `public/fonts/OFL.txt`.
+The implementation is arranged under `src/app`, `src/components`, `src/features`, `src/services/persistence`, `src/data`, `src/styles` and `src/lib`. Start with [architecture](docs/architecture.md), [user flows](docs/flows.md) and [debugging](docs/debugging.md). The bundled DM Sans license is in `public/fonts/OFL.txt`.
+
+Saved records are runtime-validated, including nested records and status values. Missing optional artwork flags from earlier v2 records migrate additively in memory; reads never rewrite them. Malformed booking data now reports an explicit error instead of displaying fresh seeds. The application includes a retryable screen error boundary, explicit not-found screen and development-only failure controls in the Local demo sheet. All of these preserve saved data.

@@ -1,0 +1,155 @@
+import { Bell, Bookmark, Search, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useCommunity } from "../../app/providers/CommunityProvider";
+import { PageHeader, type Show } from "../../components/communityUI";
+import { Card, Chips } from "../../components/ui";
+import { community, selectFeedEvents } from "../../services/communityService";
+import { EventCard } from "../events/EventCard";
+import { NotificationsSheet } from "../notifications/NotificationsSheet";
+export function StudentFeed({
+  show,
+  savedOnly = false,
+}: {
+  show: Show;
+  savedOnly?: boolean;
+}) {
+  const { state } = useCommunity();
+  const user = community.currentUser();
+  const [filter, setFilter] = useState("All");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    setFilter("All");
+    setQuery("");
+    setSearchOpen(false);
+  }, [savedOnly]);
+  const events = selectFeedEvents(state, user.id, filter, query, savedOnly);
+  const unread = state.notifications.filter(
+    (n) => n.userId === user.id && !n.read,
+  ).length;
+  return (
+    <div className="home-screen community-feed">
+      {savedOnly ? (
+        <PageHeader
+          title="Saved events"
+          eyebrow="Your private demo collection"
+        />
+      ) : (
+        <header className="home-header">
+          <div>
+            <p className="muted">AIT Campus</p>
+            <h1>What's on</h1>
+          </div>
+          <div className="header-actions">
+            <Link className="icon-button" to="/saved" aria-label="Saved events">
+              <Bookmark size={18} />
+            </Link>
+            <button
+              className="icon-button"
+              aria-label="Search"
+              aria-expanded={searchOpen}
+              onClick={() => {
+                setSearchOpen(!searchOpen);
+                setQuery("");
+              }}
+            >
+              <Search size={19} />
+            </button>
+            <button
+              className="icon-button notification-trigger"
+              aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
+              onClick={() =>
+                show({
+                  title: "Notifications",
+                  sheet: true,
+                  body: <NotificationsSheet />,
+                })
+              }
+            >
+              <Bell size={18} />
+              {unread > 0 && <span className="notification-dot" />}
+            </button>
+          </div>
+        </header>
+      )}
+      {savedOnly && (
+        <button
+          className="text-button saved-search"
+          onClick={() => setSearchOpen(!searchOpen)}
+        >
+          Search saved events
+        </button>
+      )}
+      {searchOpen && (
+        <div className="search-field">
+          <Search size={17} />
+          <input
+            autoFocus
+            aria-label="Search events, clubs or venues"
+            placeholder="Search events, clubs or venues"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSearchOpen(false);
+                setQuery("");
+              }
+            }}
+          />
+          {query && (
+            <button
+              className="clear-search"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+      )}
+      {!savedOnly && (
+        <Chips
+          values={["All", "Club events", "Volunteer calls", "Following"]}
+          selected={filter}
+          onSelect={setFilter}
+          label="Feed filters"
+        />
+      )}
+      <div className="feed">
+        {events.map((e) => (
+          <EventCard key={e.id} event={e} show={show} />
+        ))}
+        {events.length === 0 && (
+          <Card className="empty-state">
+            <Bookmark size={25} />
+            <h2>
+              {savedOnly
+                ? "No saved events yet"
+                : filter === "Following"
+                  ? "Your clubs, in one place"
+                  : "No events found"}
+            </h2>
+            <p className="muted">
+              {savedOnly
+                ? "Tap Save on an event to keep it here."
+                : filter === "Following"
+                  ? "Follow a club from a post to see its events here."
+                  : "Try another title, club or venue."}
+            </p>
+            {filter === "Following" && (
+              <button className="text-button" onClick={() => setFilter("All")}>
+                Explore all events
+              </button>
+            )}
+          </Card>
+        )}
+        {events.length > 0 && <p className="feed-end">You're all caught up</p>}
+        <p className="demo-note">
+          Local demo · {user.name}'s actions stay on this device. Seeded posts
+          and totals are labelled demo content.
+        </p>
+      </div>
+    </div>
+  );
+}

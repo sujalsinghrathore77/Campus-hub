@@ -1,0 +1,117 @@
+import { useEffect, useState } from "react";
+import { Route, Routes, useLocation } from "react-router-dom";
+import { DemoToolbar } from "../components/communityUI";
+import { Modal, Navigation, type Overlay } from "../components/ui";
+import type { DemoState } from "../data/models";
+import { readState } from "../features/bookings/bookingService";
+import { ClubDashboard } from "../features/clubs/ClubDashboard";
+import { ManageEvent } from "../features/clubs/ManageEvent";
+import { EventDetail, HistoricalSample } from "../features/events/EventScreens";
+import { StudentFeed } from "../features/feed/FeedScreen";
+import { PostEditor } from "../features/publishing/PostEditor";
+import "../styles/base.css";
+import "../styles/community.css";
+import { NotFound } from "./NotFound";
+import { CommunityProvider } from "./providers/CommunityProvider";
+import { NavigationGuard } from "./providers/NavigationGuard";
+
+import { Book, Slot } from "../features/bookings/BookingScreens";
+import { Volunteer } from "../features/volunteering/VolunteerScreen";
+function AppScreens() {
+  const [state, setState] = useState<DemoState>(readState);
+  const [bookingError, setBookingError] = useState("");
+  const refreshBookings = () => {
+    try {
+      setState(readState());
+      setBookingError("");
+    } catch (e) {
+      setBookingError((e as Error).message);
+    }
+  };
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const location = useLocation();
+  useEffect(() => {
+    setOverlay(null);
+    document.querySelector(".screen-scroll")?.scrollTo(0, 0);
+  }, [location.pathname]);
+  useEffect(() => {
+    const refresh = refreshBookings;
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, []);
+  const show = (o: Overlay | null) => setOverlay(o);
+  const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);
+  return (
+    <div className={`app-surface ${slot ? "slot-surface" : ""}`}>
+      <main className="screen-scroll" id="main-content">
+        <DemoToolbar show={show} />
+        {bookingError && (
+          <div className="recovery-banner" role="alert">
+            <p>{bookingError}</p>
+            <button className="button" onClick={refreshBookings}>
+              Retry booking data
+            </button>
+          </div>
+        )}
+        <Routes>
+          <Route path="/" element={<StudentFeed show={show} />} />
+          <Route
+            path="/sample/srujana"
+            element={<HistoricalSample show={show} />}
+          />
+          <Route
+            path="/saved"
+            element={<StudentFeed show={show} savedOnly />}
+          />
+          <Route
+            path="/events/:eventId"
+            element={<EventDetail show={show} />}
+          />
+          <Route path="/club" element={<ClubDashboard show={show} />} />
+          <Route
+            path="/club/posts/:eventId/edit"
+            element={<PostEditor show={show} />}
+          />
+          <Route
+            path="/club/posts/:eventId"
+            element={<ManageEvent show={show} />}
+          />
+          <Route path="/book" element={<Book state={state} show={show} />} />
+          <Route
+            path="/book/:venueId/slot"
+            element={<Slot state={state} update={setState} show={show} />}
+          />
+          <Route path="/volunteer" element={<Volunteer show={show} />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+      {!slot && (
+        <Navigation
+          profile={() =>
+            show({
+              title: "Profile",
+              body: <p>Profile will be added in the next phase.</p>,
+              sheet: true,
+            })
+          }
+        />
+      )}{" "}
+      {overlay && (
+        <Modal
+          key={overlay.title}
+          overlay={overlay}
+          close={() => setOverlay(null)}
+        />
+      )}
+    </div>
+  );
+}
+export default function App() {
+  return (
+    <NavigationGuard>
+      <CommunityProvider>
+        <AppScreens />
+      </CommunityProvider>
+    </NavigationGuard>
+  );
+}
