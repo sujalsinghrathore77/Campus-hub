@@ -1,3 +1,4 @@
+import { sharedMode } from "../../services/shared/runtime";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import { PageHeader, type Show } from "../../components/communityUI";
@@ -6,6 +7,14 @@ import { historicalSrujana } from "../../data/communityFixtures";
 import { canManage, community } from "../../services/communityService";
 import { EventCard } from "./EventCard";
 export function HistoricalSample({ show }: { show: Show }) {
+  if (sharedMode)
+    return (
+      <div className="event-detail">
+        <PageHeader title="Historical sample" />
+        <p>Open the local demo to view sample artwork.</p>
+        <a href="/demo/sample/srujana">View demo sample</a>
+      </div>
+    );
   return (
     <div className="event-detail">
       <PageHeader
@@ -34,8 +43,9 @@ export function EventDetail({ show }: { show: Show }) {
         <Card className="empty-state">
           <p>{(e as Error).message}</p>
           <p className="muted">
-            Device-local posts and posters are available only in the browser
-            where they were created. A shared URL does not transfer that data.
+            {sharedMode
+              ? "This event may be private, archived or unavailable to your college account. Refresh to check current access."
+              : "Device-local posts and posters are available only in the browser where they were created. A shared URL does not transfer that data."}
           </p>
           <Link to="/">Back to feed</Link>
         </Card>

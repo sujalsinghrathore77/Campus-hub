@@ -1,0 +1,5 @@
+{
+ "extends":"./tsconfig.json",
+ "compilerOptions":{"types":["node"],"noUnusedLocals":true,"noUnusedParameters":true},
+ "include":["server","db","drizzle.config.ts","src/vite-env.d.ts"]
+}

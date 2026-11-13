@@ -1,0 +1,632 @@
+import {
+  sqliteTable,
+  text,
+  integer,
+  primaryKey,
+  foreignKey,
+  uniqueIndex,
+  index,
+} from "drizzle-orm/sqlite-core";
+export const colleges = sqliteTable("colleges", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  pilot: integer("pilot").notNull().default(1),
+  revision: integer("revision").notNull().default(0),
+});
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("users_email").on(t.email)],
+);
+export const collegeMemberships = sqliteTable(
+  "college_memberships",
+  {
+    collegeId: text("college_id")
+      .notNull()
+      .references(() => colleges.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    year: integer("year").notNull().default(0),
+    active: integer("active").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.collegeId, t.userId] })],
+);
+export const domains = sqliteTable(
+  "college_domains",
+  {
+    collegeId: text("college_id")
+      .notNull()
+      .references(() => colleges.id),
+    domain: text("domain").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.domain] }),
+    uniqueIndex("college_domain_unique").on(t.domain),
+  ],
+);
+export const invitations = sqliteTable(
+  "invitations",
+  {
+    collegeId: text("college_id")
+      .notNull()
+      .references(() => colleges.id),
+    email: text("email").notNull(),
+    year: integer("year").notNull().default(0),
+    expiresAt: text("expires_at"),
+  },
+  (t) => [primaryKey({ columns: [t.collegeId, t.email] })],
+);
+export const clubs = sqliteTable(
+  "clubs",
+  {
+    collegeId: text("college_id")
+      .notNull()
+      .references(() => colleges.id),
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    initials: text("initials").notNull(),
+    verified: integer("verified").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.collegeId, t.id] })],
+);
+export const clubMemberships = sqliteTable(
+  "club_memberships",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    clubId: text("club_id").notNull(),
+    userId: text("user_id").notNull(),
+    role: text("role", { enum: ["lead", "member"] }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    uniqueIndex("club_user_unique").on(t.collegeId, t.clubId, t.userId),
+    foreignKey({
+      columns: [t.collegeId, t.clubId],
+      foreignColumns: [clubs.collegeId, clubs.id],
+    }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+  ],
+);
+export const events = sqliteTable(
+  "events",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    clubId: text("club_id").notNull(),
+    authorId: text("author_id").notNull(),
+    status: text("status", {
+      enum: ["draft", "published", "cancelled", "archived"],
+    }).notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    index("event_feed").on(t.collegeId, t.status, t.createdAt, t.id),
+    foreignKey({
+      columns: [t.collegeId, t.clubId],
+      foreignColumns: [clubs.collegeId, clubs.id],
+    }),
+    foreignKey({
+      columns: [t.collegeId, t.authorId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+  ],
+);
+export const assets = sqliteTable(
+  "poster_assets",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    clubId: text("club_id").notNull(),
+    userId: text("user_id").notNull(),
+    objectKey: text("object_key").notNull(),
+    mime: text("mime").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    size: integer("size").notNull(),
+    createdAt: text("created_at").notNull(),
+    status: text("status", { enum: ["uploaded", "retired"] })
+      .notNull()
+      .default("uploaded"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.clubId],
+      foreignColumns: [clubs.collegeId, clubs.id],
+    }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("asset_cleanup").on(t.collegeId, t.status, t.createdAt),
+  ],
+);
+export const registration = sqliteTable(
+  "registrations",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    userId: text("user_id").notNull(),
+    queueOrder: integer("queue_order").notNull(),
+    status: text("status", {
+      enum: ["registered", "waitlisted", "cancelled", "event-cancelled"],
+    }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("registrations_event_page").on(
+      t.collegeId,
+      t.eventId,
+      t.createdAt,
+      t.id,
+    ),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("registrations_user_page").on(
+      t.collegeId,
+      t.userId,
+      t.createdAt,
+      t.id,
+    ),
+    uniqueIndex("registrations_one_per_user").on(
+      t.collegeId,
+      t.eventId,
+      t.userId,
+    ),
+  ],
+);
+export const interest = sqliteTable(
+  "interests",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    userId: text("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("interests_event_page").on(t.collegeId, t.eventId, t.createdAt, t.id),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("interests_user_page").on(t.collegeId, t.userId, t.createdAt, t.id),
+    uniqueIndex("interests_one_per_user").on(t.collegeId, t.eventId, t.userId),
+  ],
+);
+export const savedEvent = sqliteTable(
+  "saved_events",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    userId: text("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("saved_events_event_page").on(
+      t.collegeId,
+      t.eventId,
+      t.createdAt,
+      t.id,
+    ),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("saved_events_user_page").on(
+      t.collegeId,
+      t.userId,
+      t.createdAt,
+      t.id,
+    ),
+    uniqueIndex("saved_events_one_per_user").on(
+      t.collegeId,
+      t.eventId,
+      t.userId,
+    ),
+  ],
+);
+export const follow = sqliteTable(
+  "follows",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    userId: text("user_id").notNull(),
+    clubId: text("club_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("follows_user_page").on(t.collegeId, t.userId, t.createdAt, t.id),
+    foreignKey({
+      columns: [t.collegeId, t.clubId],
+      foreignColumns: [clubs.collegeId, clubs.id],
+    }),
+    uniqueIndex("follow_one_per_user").on(t.collegeId, t.clubId, t.userId),
+  ],
+);
+export const question = sqliteTable(
+  "questions",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    userId: text("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("questions_event_page").on(t.collegeId, t.eventId, t.createdAt, t.id),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("questions_user_page").on(t.collegeId, t.userId, t.createdAt, t.id),
+  ],
+);
+export const moderationReport = sqliteTable(
+  "moderation_reports",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    userId: text("user_id").notNull(),
+    questionId: text("question_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("moderation_reports_user_page").on(
+      t.collegeId,
+      t.userId,
+      t.createdAt,
+      t.id,
+    ),
+    foreignKey({
+      columns: [t.collegeId, t.questionId],
+      foreignColumns: [question.collegeId, question.id],
+    }),
+  ],
+);
+export const eventUpdate = sqliteTable(
+  "event_updates",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    clubId: text("club_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("event_updates_event_page").on(
+      t.collegeId,
+      t.eventId,
+      t.createdAt,
+      t.id,
+    ),
+    foreignKey({
+      columns: [t.collegeId, t.clubId],
+      foreignColumns: [clubs.collegeId, clubs.id],
+    }),
+  ],
+);
+export const notification = sqliteTable(
+  "notifications",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    userId: text("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("notifications_event_page").on(
+      t.collegeId,
+      t.eventId,
+      t.createdAt,
+      t.id,
+    ),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("notifications_user_page").on(
+      t.collegeId,
+      t.userId,
+      t.createdAt,
+      t.id,
+    ),
+  ],
+);
+export const companyOptIn = sqliteTable(
+  "company_opt_ins",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    userId: text("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("company_opt_ins_event_page").on(
+      t.collegeId,
+      t.eventId,
+      t.createdAt,
+      t.id,
+    ),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("company_opt_ins_user_page").on(
+      t.collegeId,
+      t.userId,
+      t.createdAt,
+      t.id,
+    ),
+    uniqueIndex("company_opt_ins_one_per_user").on(
+      t.collegeId,
+      t.eventId,
+      t.userId,
+    ),
+  ],
+);
+export const connectionRequest = sqliteTable(
+  "connection_requests",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    fromUserId: text("from_user_id").notNull(),
+    toUserId: text("to_user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("connection_requests_event_page").on(
+      t.collegeId,
+      t.eventId,
+      t.createdAt,
+      t.id,
+    ),
+    foreignKey({
+      columns: [t.collegeId, t.fromUserId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    foreignKey({
+      columns: [t.collegeId, t.toUserId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    uniqueIndex("connection_pair_unique").on(
+      t.collegeId,
+      t.eventId,
+      t.fromUserId,
+      t.toUserId,
+    ),
+  ],
+);
+export const userBlock = sqliteTable(
+  "user_blocks",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    userId: text("user_id").notNull(),
+    blockedUserId: text("blocked_user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("user_blocks_user_page").on(t.collegeId, t.userId, t.createdAt, t.id),
+    foreignKey({
+      columns: [t.collegeId, t.blockedUserId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+  ],
+);
+export const volunteerApplication = sqliteTable(
+  "volunteer_applications",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+    eventId: text("event_id").notNull(),
+    userId: text("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId],
+      foreignColumns: [events.collegeId, events.id],
+    }),
+    index("volunteer_applications_event_page").on(
+      t.collegeId,
+      t.eventId,
+      t.createdAt,
+      t.id,
+    ),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("volunteer_applications_user_page").on(
+      t.collegeId,
+      t.userId,
+      t.createdAt,
+      t.id,
+    ),
+    uniqueIndex("volunteer_applications_one_per_user").on(
+      t.collegeId,
+      t.eventId,
+      t.userId,
+    ),
+  ],
+);
+export const venues = sqliteTable(
+  "venue_resources",
+  {
+    collegeId: text("college_id")
+      .notNull()
+      .references(() => colleges.id),
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    data: text("data").notNull(),
+    opens: integer("opens_minutes").notNull(),
+    closes: integer("closes_minutes").notNull(),
+    increment: integer("increment_minutes").notNull(),
+    approvalChain: text("approval_chain").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.collegeId, t.id] })],
+);
+export const bookings = sqliteTable(
+  "booking_requests",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    userId: text("user_id").notNull(),
+    venueId: text("venue_id").notNull(),
+    date: text("date").notNull(),
+    start: integer("start_minutes").notNull(),
+    end: integer("end_minutes").notNull(),
+    status: text("status", { enum: ["pending", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    expiresAt: text("expires_at").notNull(),
+    data: text("data").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    foreignKey({
+      columns: [t.collegeId, t.venueId],
+      foreignColumns: [venues.collegeId, venues.id],
+    }),
+    index("booking_availability").on(
+      t.collegeId,
+      t.venueId,
+      t.date,
+      t.status,
+      t.expiresAt,
+      t.start,
+      t.end,
+    ),
+  ],
+);
+export const guards = sqliteTable("transaction_guards", {
+  id: text("id").primaryKey(),
+  collegeId: text("college_id")
+    .notNull()
+    .references(() => colleges.id),
+  expectedRevision: integer("expected_revision").notNull(),
+});
+export const mutations = sqliteTable(
+  "mutations",
+  {
+    collegeId: text("college_id").notNull(),
+    userId: text("user_id").notNull(),
+    id: text("id").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    result: text("result").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.userId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+  ],
+);
+export const audit = sqliteTable(
+  "audit_records",
+  {
+    id: text("id").primaryKey(),
+    collegeId: text("college_id")
+      .notNull()
+      .references(() => colleges.id),
+    userId: text("user_id").notNull(),
+    operation: text("operation").notNull(),
+    requestId: text("request_id").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("audit_trace").on(t.collegeId, t.requestId, t.createdAt)],
+);

@@ -1,3 +1,5 @@
+import { sharedMode } from "../../services/shared/runtime";
+import { SharedPaging } from "../../components/SharedPaging";
 import { useState } from "react";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import {
@@ -36,9 +38,9 @@ export function QuestionsSheet({
         <QuestionsSheet eventId={eventId} show={show} moderation={moderation} />
       ),
     });
-  const run = (action: () => void) => {
+  const run = async (action: () => unknown | Promise<unknown>) => {
     try {
-      action();
+      await action();
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -46,7 +48,10 @@ export function QuestionsSheet({
   };
   return (
     <div className="questions-sheet">
-      <p className="muted">{event.title} · device-local questions</p>
+      <p className="muted">
+        {event.title} ·{" "}
+        {sharedMode ? "college questions" : "device-local questions"}
+      </p>
       {questions.length === 0 && (
         <div className="small-empty">
           No questions yet. Start with a useful question for the club.
@@ -63,7 +68,9 @@ export function QuestionsSheet({
                 {demoUsers.find((u) => u.id === q.userId)?.name ??
                   "Demo student"}
               </strong>
-              <span className="muted">Demo student</span>
+              <span className="muted">
+                {sharedMode ? "Student" : "Demo student"}
+              </span>
               {event.details.pinnedQuestionId === q.id && <Badge>Pinned</Badge>}
             </div>
             <p className="user-copy">{q.text}</p>
@@ -83,7 +90,9 @@ export function QuestionsSheet({
               {q.userId === user.id && (
                 <button
                   className="text-button"
-                  onClick={() => run(() => community.deleteQuestion(q.id))}
+                  onClick={() =>
+                    run(async () => await community.deleteQuestion(q.id))
+                  }
                 >
                   Delete my question
                 </button>
@@ -100,8 +109,8 @@ export function QuestionsSheet({
                         submitLabel="Submit report"
                         min={5}
                         max={500}
-                        onSubmit={(reason) => {
-                          community.report(q.id, reason);
+                        onSubmit={async (reason) => {
+                          await community.report(q.id, reason);
                           reopen();
                         }}
                       />
@@ -127,8 +136,8 @@ export function QuestionsSheet({
                               initial={q.reply?.text ?? ""}
                               max={1000}
                               submitLabel="Save reply"
-                              onSubmit={(text) => {
-                                community.reply(q.id, text);
+                              onSubmit={async (text) => {
+                                await community.reply(q.id, text);
                                 reopen();
                               }}
                             />
@@ -143,13 +152,14 @@ export function QuestionsSheet({
                     <button
                       className="text-button"
                       onClick={() =>
-                        run(() =>
-                          community.pin(
-                            event.details.pinnedQuestionId === q.id
-                              ? null
-                              : q.id,
-                            eventId,
-                          ),
+                        run(
+                          async () =>
+                            await community.pin(
+                              event.details.pinnedQuestionId === q.id
+                                ? null
+                                : q.id,
+                              eventId,
+                            ),
                         )
                       }
                     >
@@ -170,8 +180,8 @@ export function QuestionsSheet({
                             submitLabel="Hide from public results"
                             min={5}
                             max={500}
-                            onSubmit={(reason) => {
-                              community.hide(q.id, reason);
+                            onSubmit={async (reason) => {
+                              await community.hide(q.id, reason);
                               reopen();
                             }}
                           />
@@ -195,17 +205,21 @@ export function QuestionsSheet({
           </article>
         ))}
       </div>
+      <SharedPaging details />
       <InlineError error={error} />
       {!moderation && event.details.status === "published" && (
         <TextActionForm
           label="Your question"
           submitLabel="Ask club"
-          onSubmit={(text) => community.ask(eventId, text)}
+          onSubmit={async (text) => await community.ask(eventId, text)}
         />
       )}
       <p className="demo-note">
-        Questions and replies are saved locally. Organisers cannot edit a
-        student's question. Never share sensitive contact information here.
+        {sharedMode
+          ? "Questions and replies are shared with your college."
+          : "Questions and replies are saved locally."}{" "}
+        Organisers cannot edit a student's question. Never share sensitive
+        contact information here.
       </p>
     </div>
   );

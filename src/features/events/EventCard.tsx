@@ -1,3 +1,4 @@
+import { sharedMode, modeBase } from "../../services/shared/runtime";
 import {
   ArrowRight,
   Bookmark,
@@ -90,9 +91,9 @@ export function EventCard({
     (q) =>
       q.id === d.pinnedQuestionId && q.reply && !q.deletedAt && !q.hiddenReason,
   );
-  const run = (fn: () => void) => {
+  const run = async (fn: () => unknown | Promise<unknown>) => {
     try {
-      fn();
+      await fn();
     } catch (e) {
       show({
         title: "Could not complete action",
@@ -128,8 +129,9 @@ export function EventCard({
               : "Free entry"}
           </p>
           <p className="demo-note">
-            Device-local demo. Interest is separate from registration. A
-            waitlist entry does not reserve a place.
+            {sharedMode
+              ? "Interest is separate from registration. A waitlist entry does not reserve a place."
+              : "Device-local demo. Interest is separate from registration. A waitlist entry does not reserve a place."}
           </p>
           <ConfirmationForm
             label={
@@ -137,8 +139,8 @@ export function EventCard({
                 ? "Confirm waitlist"
                 : "Confirm registration"
             }
-            onConfirm={(ack) => {
-              const r = community.register(event.id, ack);
+            onConfirm={async (ack) => {
+              const r = await community.register(event.id, ack);
               show({
                 title:
                   r.status === "waitlisted"
@@ -150,8 +152,9 @@ export function EventCard({
                     {r.status === "waitlisted"
                       ? "waitlist entry"
                       : "registration"}{" "}
-                    is saved for {user.name} on this device. No real venue or
-                    event place is reserved.
+                    {sharedMode
+                      ? `is saved to ${user.name}’s shared account.`
+                      : `is saved for ${user.name} on this device. No real venue or event place is reserved.`}
                   </p>
                 ),
               });
@@ -182,7 +185,11 @@ export function EventCard({
         <div className="social-club-copy">
           <h3>{club.name}</h3>
           <p className="muted">
-            {club.verified ? "Verified club (demo) · " : ""}
+            {club.verified
+              ? sharedMode
+                ? "Verified club · "
+                : "Verified club (demo) · "
+              : ""}
             {d.historicalDemo
               ? "Historical demo · October 2026"
               : postTime(d.publishedAt)}
@@ -192,7 +199,9 @@ export function EventCard({
           className="follow-button"
           disabled={preview}
           aria-pressed={followed}
-          onClick={() => run(() => community.setFollow(club.id, !followed))}
+          onClick={() =>
+            run(async () => await community.setFollow(club.id, !followed))
+          }
         >
           {followed ? "Following" : "Follow"}
         </button>
@@ -208,7 +217,11 @@ export function EventCard({
         <div className="event-cancellation" role="status">
           <strong>Event cancelled</strong>
           <p>{d.cancellationReason}</p>
-          <p>Registrations have been retained in your demo history.</p>
+          <p>
+            {sharedMode
+              ? "Registrations have been retained in your account history."
+              : "Registrations have been retained in your demo history."}
+          </p>
         </div>
       )}
       {d.status === "archived" && <Badge tone="amber">Archived event</Badge>}
@@ -373,7 +386,9 @@ export function EventCard({
             aria-pressed={interested}
             className={interested ? "is-active" : ""}
             onClick={() =>
-              run(() => community.setInterest(event.id, !interested))
+              run(
+                async () => await community.setInterest(event.id, !interested),
+              )
             }
           >
             <Heart size={17} fill={interested ? "currentColor" : "none"} />
@@ -387,7 +402,9 @@ export function EventCard({
             disabled={preview}
             aria-pressed={saved}
             className={saved ? "is-active" : ""}
-            onClick={() => run(() => community.setSaved(event.id, !saved))}
+            onClick={() =>
+              run(async () => await community.setSaved(event.id, !saved))
+            }
           >
             <Bookmark size={17} fill={saved ? "currentColor" : "none"} />
             {saved ? "Saved" : "Save"}
@@ -418,18 +435,24 @@ export function EventCard({
                       : "Cancel registration?",
                   body: (
                     <p>
-                      Your record will remain in local history. If registrations
-                      are open, the next eligible waitlisted student can receive
-                      the place.
+                      Your record will remain in account history. If
+                      registrations are open, the next eligible waitlisted
+                      student can receive the place.
                     </p>
                   ),
                   actionLabel: "Confirm cancellation",
                   action: () =>
-                    run(() => {
-                      community.cancelRegistration(event.id);
+                    run(async () => {
+                      await community.cancelRegistration(event.id);
                       show({
                         title: "Registration cancelled",
-                        body: <p>Your cancellation is saved on this device.</p>,
+                        body: (
+                          <p>
+                            {sharedMode
+                              ? "Your cancellation is saved to your account."
+                              : "Your cancellation is saved on this device."}
+                          </p>
+                        ),
                       });
                     }),
                 })
@@ -477,18 +500,24 @@ export function EventCard({
                         {d.volunteerRole} · {event.title}
                       </p>
                       <p>
-                        This saves a local application and does not award
-                        verified hours or a certificate.
+                        This saves an application and does not award verified
+                        hours or a certificate.
                       </p>
                     </>
                   ),
                   actionLabel: "Confirm application",
                   action: () =>
-                    run(() => {
-                      community.applyVolunteer(event.id);
+                    run(async () => {
+                      await community.applyVolunteer(event.id);
                       show({
                         title: "Application sent",
-                        body: <p>Your demo application is now Applied.</p>,
+                        body: (
+                          <p>
+                            {sharedMode
+                              ? "Your application is now Applied."
+                              : "Your demo application is now Applied."}
+                          </p>
+                        ),
                       });
                     }),
                 })
@@ -574,7 +603,7 @@ export function displayTimestamp(value: string) {
 function ShareEvent({ eventId, title }: { eventId: string; title: string }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const url = `${window.location.origin}/events/${encodeURIComponent(eventId)}`;
+  const url = `${window.location.origin}${modeBase}/events/${encodeURIComponent(eventId)}`;
   async function copy() {
     setBusy(true);
     try {
@@ -590,9 +619,9 @@ function ShareEvent({ eventId, title }: { eventId: string; title: string }) {
     <div className="share-event">
       <p>{title}</p>
       <p className="muted">
-        This link opens the event route. Device-local posts are available only
-        in the browser where they were published; it will not transmit a draft
-        or poster to another device.
+        {sharedMode
+          ? "This link opens the shared event. The recipient must sign in and have access to this college pilot."
+          : "This link opens the event route. Device-local posts are available only in the browser where they were published; it will not transmit a draft or poster to another device."}
       </p>
       {typeof navigator.share === "function" && (
         <Button

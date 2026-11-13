@@ -1,4 +1,3 @@
-import { demoUsers } from "../../data/communityFixtures";
 import { appError } from "../../lib/errors";
 import type { CommunityPort } from "../../services/communityPort";
 import { eventEnded } from "../events/eventQueries";
@@ -56,7 +55,7 @@ export function createCompanyOperations(ctx: CommunityPort) {
         .map((c) => ({
           userId: c.userId,
           name:
-            demoUsers.find((u) => u.id === c.userId)?.name ?? "Demo student",
+            ctx.users().find((u) => u.id === c.userId)?.name ?? "Demo student",
         }));
     },
     requestConnection(eventId: string, toUserId: string) {
@@ -172,7 +171,7 @@ export function createCompanyOperations(ctx: CommunityPort) {
     blockUser(otherId: string) {
       ctx.mutate((s) => {
         const userId = ctx.currentUser().id;
-        if (otherId === userId || !demoUsers.some((u) => u.id === otherId))
+        if (otherId === userId || !ctx.users().some((u) => u.id === otherId))
           throw appError(
             "VALIDATION",
             "Choose another demo user.",
@@ -224,7 +223,7 @@ export function createCompanyOperations(ctx: CommunityPort) {
         );
       const otherId = r.fromUserId === userId ? r.toUserId : r.fromUserId;
       const name =
-        demoUsers.find((u) => u.id === otherId)?.name ?? "Demo student";
+        ctx.users().find((u) => u.id === otherId)?.name ?? "Demo student";
       return `${name} · sample user. You both accepted an introduction for this event. Arrange a public meeting point in person; no phone or email is shared in this demo.`;
     },
   };

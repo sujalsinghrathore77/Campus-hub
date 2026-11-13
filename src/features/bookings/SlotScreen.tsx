@@ -1,3 +1,4 @@
+import { sharedMode, serverNow } from "../../services/shared/runtime";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
@@ -22,6 +23,7 @@ import {
   availableSlots,
   dayAvailability,
   findNextAvailable,
+  findNextShared,
   formatRange,
   formatTime,
   loadAvailability,
@@ -43,11 +45,11 @@ export function Slot({
   const { venueId = "" } = useParams(),
     navigate = useNavigate();
   const venue = venues.find((v) => v.id === venueId);
-  const [now, setNow] = useState(Date.now),
+  const [now, setNow] = useState(serverNow),
     [date, setDate] = useState(todayIST);
   const [start, setStart] = useState(16),
     [end, setEnd] = useState(20);
-  const [name, setName] = useState("TechFest Opening Night"),
+  const [name, setName] = useState(sharedMode ? "" : "TechFest Opening Night"),
     [recruit, setRecruit] = useState(true);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -58,7 +60,7 @@ export function Slot({
   const strip = useRef<HTMLDivElement>(null),
     key = `${venueId}:${date}`;
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000);
+    const timer = setInterval(() => setNow(serverNow()), 30000);
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
@@ -93,7 +95,7 @@ export function Slot({
     { min, max } = bookingWindow(now);
   const timeValidation = ready
     ? validateBooking(
-        { venueId, date, start, end, eventName: name },
+        { venueId, date, start, end, eventName: "Time selection" },
         loaded.bookings,
         now,
       )
@@ -132,18 +134,15 @@ export function Slot({
       ),
     });
   }
-  function suggest() {
+  async function suggest() {
     if (!validRange || !Number.isInteger((end - start) / increment)) {
       setError("Choose a valid duration before searching for a slot.");
       return;
     }
     try {
-      const suggestion = findNextAvailable(
-        venueId,
-        date,
-        end - start,
-        readState().bookings,
-      );
+      const suggestion = sharedMode
+        ? await findNextShared(venueId, date, end - start)
+        : findNextAvailable(venueId, date, end - start, readState().bookings);
       if (!suggestion) {
         show({
           title: "No matching slot found",
@@ -189,12 +188,12 @@ export function Slot({
       setLoadError((e as Error).message);
     }
   }
-  function submit() {
+  async function submit() {
     if (lock.current || !ready || validation || noRemaining) return;
     lock.current = true;
     setBusy(true);
     try {
-      const result = submitBooking({
+      const result = await submitBooking({
         venueId,
         date,
         start,
@@ -216,12 +215,14 @@ export function Slot({
               {formatBookingDate(date)} · {formatRange(start, end)}
             </p>
             <p>
-              Waiting on {venue!.approvals[0].toLowerCase()}. Approval chain:{" "}
-              {approvalText(venue!.approvals)}.
+              Waiting on{" "}
+              {venue!.approvals[0]?.toLowerCase() ?? "college review"}. Approval
+              chain: {approvalText(venue!.approvals)}.
             </p>
             <p>
-              This request is saved on this device for the demo; it does not
-              reserve a real venue across devices.
+              {sharedMode
+                ? "This pending hold is shared with your college. It expires automatically and is not a confirmed reservation."
+                : "This request is saved on this device for the demo; it does not reserve a real venue across devices."}
             </p>
             <p className="muted">
               {recruit
@@ -335,7 +336,9 @@ export function Slot({
                   ? "free"
                   : day.status === "Fully booked"
                     ? "full"
-                    : "partly"}
+                    : day.status === "Check dates"
+                      ? "check"
+                      : "partly"}
               </small>
             </button>
           );
@@ -529,7 +532,7 @@ export function Slot({
       </Card>
       <div className="slot-submit">
         <p className="muted approval-explanation">
-          {approvalText(venue.approvals)} · decision in about 2 days
+          {approvalText(venue.approvals)} · pending review
         </p>
         {error && (
           <p className="error" role="alert">
@@ -544,7 +547,9 @@ export function Slot({
           {busy ? "Saving request…" : "Hold slot and request"}
         </Button>
         <p className="muted booking-local-note">
-          Demo availability and pending holds stay on this device.
+          {sharedMode
+            ? "Pending holds are shared and expire automatically. Staff approval is not yet available."
+            : "Demo availability and pending holds stay on this device."}
         </p>
       </div>
     </div>
@@ -624,8 +629,8 @@ function TimePicker({
         </label>
       </div>
       <p className="muted">
-        Demo venue hours · {formatRange(opens, closes)}, in {increment * 60}{" "}
-        minute steps. IST.
+        Venue hours · {formatRange(opens, closes)}, in {increment * 60} minute
+        steps. IST.
       </p>
       {(invalid || error) && (
         <p className="error" role="alert">

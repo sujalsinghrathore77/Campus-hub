@@ -1,3 +1,4 @@
+import { sharedMode, request } from "../shared/runtime";
 import type { PosterAsset } from "../../data/models";
 import { appError } from "../../lib/errors";
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -109,6 +110,12 @@ export class PosterStore {
     });
   }
   async get(id: string) {
+    if (sharedMode) {
+      const response = await fetch(`/api/assets/${encodeURIComponent(id)}`);
+      if (!response.ok)
+        throw new Error("Poster unavailable. Sign in and refresh to retry.");
+      return { id, blob: await response.blob() } as PosterAsset;
+    }
     const asset = await this.transact<PosterAsset | undefined>(
       "readonly",
       (s) => s.get(id),
@@ -135,7 +142,19 @@ export class PosterStore {
   put(asset: PosterAsset) {
     return this.transact<IDBValidKey>("readwrite", (s) => s.put(asset));
   }
-  async upload(file: File): Promise<PosterAsset> {
+  async upload(file: File, eventId?: string): Promise<PosterAsset> {
+    if (sharedMode) {
+      validatePosterFile(file);
+      if (!eventId)
+        throw new Error("Save an event before uploading its poster.");
+      const data = new FormData();
+      data.set("eventId", eventId);
+      data.set("file", file);
+      return {
+        ...(await request<Omit<PosterAsset, "blob">>("/api/assets", data)),
+        blob: file,
+      };
+    }
     validatePosterFile(file);
     const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     const isPng = [137, 80, 78, 71, 13, 10, 26, 10].every(
@@ -194,6 +213,11 @@ export class PosterStore {
     id: string,
     referencedIds: () => Array<string | null>,
   ) {
+    if (sharedMode) {
+      if (!referencedIds().includes(id))
+        await request(`/api/assets/${encodeURIComponent(id)}`, {});
+      return;
+    }
     if (!referencedIds().includes(id))
       await this.transact<undefined>("readwrite", (s) => s.delete(id));
   }

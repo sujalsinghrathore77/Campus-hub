@@ -1,3 +1,4 @@
+import { sharedMode } from "../../services/shared/runtime";
 import { Badge, Button, Card, type Overlay } from "../../components/ui";
 import { certificates, volunteerSummary } from "../../data/fixtures";
 import type { Certificate } from "../../data/models";
@@ -24,6 +25,19 @@ export function Volunteer({ show }: { show: Show }) {
       ),
     });
   }
+  if (sharedMode)
+    return (
+      <div className="volunteer-screen">
+        <h1>Volunteering</h1>
+        <Card>
+          <h2>Your campus contribution</h2>
+          <p>
+            Volunteer calls are available in the feed. Verified hours,
+            attendance and certificates will be added in a later phase.
+          </p>
+        </Card>
+      </div>
+    );
   return (
     <div className="volunteer-screen">
       <header>

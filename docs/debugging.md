@@ -1,54 +1,44 @@
 # Running and debugging
 
-From the app checkout:
+Use Node 26 and `npm ci`. Run `npm run dev:server` and `npm run dev` in separate terminals. The frontend is `http://127.0.0.1:5180/`; the loopback API is port 8787. A second frontend bound to `::1` permits separate host cookies at `localhost:5180`. Do not expose the development API to the network: it deliberately offers simulated identities.
+
+`npm run db:local` applies only pending local migrations. Development startup also applies pending migrations and inserts isolated test seeds only when their test college is absent. Data and uploaded files persist in `.local-data/`. Nothing resets the existing browser demo. Do not delete local databases as routine debugging.
 
 ```sh
-npm install
-npm run dev -- --port 5180
 npm run typecheck
 npm test
 npm run build
+npm run test:worker
 ```
 
-Use Node 20.19+ or 22.12+. No environment variables or external credentials are needed. Open `http://127.0.0.1:5180/`. Static hosting must fall back to `index.html` for deep routes. Keep browser QA mutations on `http://localhost:5180` with labelled QA records; it has separate data from the normal preview and hosted site. Automated tests use memory storage and a separately named fake IndexedDB database.
+Automated integration tests use fresh in-memory SQLite databases with foreign keys and real transactions; an HTTP listener test exercises concurrent requests over fetch. Frontend tests retain the original browser-storage/IndexedDB coverage. Worker smoke executes the built ESM, covering asset routes, session projection, permission failure and a persistent write. None of these tests writes production records.
 
-## Where to investigate
+## Diagnostics
 
-| Symptom | First check |
+Local server output appears in its terminal. Hosted Worker logs are available through Sites. Error responses contain a safe code, message and `X-Request-ID`; copy the reference from the visible message and search logs for that exact ID. Logs include operation category, code, status and exception type without submitted text, account email, cookie, secret or poster contents. Validation/permission tests intentionally log failures.
+
+| Symptom | Check |
 | --- | --- |
-| Page unreachable | Vite is running, printed port is 5180, hostname resolves, port is not already occupied. Restart the dev process, never reset browser data to fix connectivity. |
-| Saved data needs attention | `services/persistence/communityStorage.ts`, `legacyStorage.ts`, `validation.ts`, `migrations.ts`. Retry first. Preserve/export the original localStorage string before any manual repair; the app offers no destructive reset action. |
-| Save fails or quota is full | `browserStorage.ts`, IndexedDB storage availability and browser quota. The form remains editable; retry the same action after resolving storage. Do not show success before the write resolves. |
-| Form changed in another tab | `communityService.saveDraft`, expected event revision. Preserve the visible unsaved text, then load the latest saved version and reconcile. |
-| Image missing after a shared link | `PosterImage.tsx` and IndexedDB on that origin. Custom records and blobs do not cross devices/origins. The bundled historical image is always available. |
-| Upload rejected | `posters.ts`: MIME, magic bytes, 8 MB, decode, 40 million pixels. Existing asset stays usable after failure; alt text is required before adding a poster to a published post. |
-| Wrong count / full event / waitlist | `features/events/eventQueries.ts`, service register/cancel/promote. Distinguish labelled seeded aggregates from local personal records. Check controlled test time and exact closing instant. |
-| Access denied | Current simulated user and seeded membership, then managed-operation checks. Hiding a button is not permission enforcement. Production requires backend enforcement. |
-| Wrong event time | IST parsing/formatting in event queries and `PostDetailsStep.tsx`; avoid the operating system timezone. |
-| Screen render failed | `app/ErrorBoundary.tsx`; Retry remounts the screen without deleting state. Development console provides a safe code/path. |
-| UI state not refreshing | Provider storage/custom-event listeners and 30-second refresh. Full reload can resolve development HMR problems; never clear saved data as a routine fix. |
+| 401 AUTH_REQUIRED | Use the top-level sign-in link; dispatch owns the hosted session. A service bypass token is not a visitor identity. |
+| 403 COLLEGE_ACCESS_REQUIRED | Real authenticated account must match an exact invitation or configured domain; check active membership. The configured college email may differ from the owner's ChatGPT account. Never substitute a typed email as identity. |
+| 403 PERMISSION | Check the authenticated Site-local ID and controlled club assignment. Role switching exists only in `/demo/`. |
+| 503 CONFIGURATION | Confirm D1/R2 bindings, migration deployment and server runtime variables. Shared failures do not fall back to demo. |
+| 409 RETRY_CONFLICT / SLOT_CONFLICT | Another account changed the record/slot. Refresh availability or reconcile the event revision. Retry uncertain writes with the original key. |
+| IDEMPOTENCY_CONFLICT | One request ID was reused for different input. Preserve keys for retries, generate a new key for a new intent. |
+| Poster missing | Check college/event visibility and R2 metadata/object. A draft image is private to its assigned leads. Shared uploads accept still images up to 8 MB/4 million pixels; local demo allows 40 million pixels. |
+| Invalid upload or storage failure | Original poster stays referenced until replacement saves. Failed metadata commits clean only the object staged by that request. Do not delete referenced assets. |
+| No venues | Real venue hours/capacity/approval chain have not been configured. Sample venues are not imported into the real college. |
+| Pending booking disappears | Check server `expires_at` or cancellation. Default hold lifetime is two hours. A hold is not a confirmed reservation. |
+| Another user's booking name is absent | Expected privacy: availability exposes anonymous pending intervals. Request lists are owner-only. |
+| Data appears stale | Refresh feed; polling is 30 seconds and on focus. Refresh restarts pagination. No push/live transport is claimed. |
+| Form revision conflict | Keep text, load/reconcile the latest event. Per-tab shared draft recovery retains editable input across authentication. Server still validates ownership. |
+| Vite websocket warning | A pre-start or restarted preview can leave an old HMR warning. Compare timestamps; reload the page. HTTP/API results and production bundle checks are separate. |
+| Existing demo data needs attention | Preserve the original bytes. Use `/demo/` retry and existing diagnostics; never overwrite with seeds or import privileges. |
 
-## Error contract and development failure checks
+## Migrations and recovery
 
-`AppError` contains `code`, safe `message`, and `{feature, operation}` context. Codes: `VALIDATION`, `PERMISSION`, `CONFLICT`, `NOT_FOUND`, `STORAGE_READ`, `STORAGE_WRITE`, `STORAGE_CORRUPT`, `UNEXPECTED`. Development diagnostics log only the code and code-path identifiers, including schema field names when helpful. They do not print entered text, storage contents, registration records, contact details or underlying browser exception messages.
+Change `db/schema.ts`, generate with `npm run db:generate`, inspect SQL and commit its journal/snapshot. Custom triggers require a separate schema-only migration and journal entry. Test on a fresh isolated database and an already-migrated local copy. Sites applies the packaged Drizzle migrations; a failed deployment may already have applied them. Read deployment status/database overview before retrying or editing history.
 
-In the Vite development build, open **Local demo → Development diagnostics**:
+No destructive migration or production purge is part of this release. Take a provider backup before later schema work. Recovery requires a reviewed restore/forward migration and reconciliation of DB/R2 references. Archived/cancelled events, cancelled registrations and audit records are retained; retiring an asset does not physically delete it. Expired bookings remain in storage but stop blocking availability. Establish retention with the college before broader use.
 
-1. **Fail next save** arms one in-memory write failure. Edit a draft, save, confirm the error and retained text, then retry successfully. Reload clears the simulation.
-2. **Fail next read** exercises the retry state. Loaded screens stay mounted with a last-loaded-data banner. Retry restores normal operation.
-3. **Test screen recovery** triggers a labelled render failure. The application boundary offers Retry without resetting and Home. The test does not change saved bytes.
-
-These controls are excluded from the production UI. Normal validation/conflict failures may deliberately create diagnostic console entries in development. Distinguish those expected failures from uncaught errors; compare timestamps after a clean reload.
-
-## Test map
-
-- `features/bookings/bookingCalendar.test.ts`: generated dates, IST/day boundaries, window, elapsed time, full/partial availability, next-slot search and storage failures.
-- `features/bookings/bookingService.test.ts`: original persistence, scoped conflicts, adjacent ranges and formatting.
-- `services/communityService.test.ts`: publishing, permissions, registration/window/capacity/waitlist transitions, moderation, notifications, consent and preserved history.
-- `features/events/eventQueries.test.ts`: strict IST date/time parsing and exact event-end boundaries.
-- `services/persistence/reliability.test.ts`: record shapes, duplicate records, non-destructive migrations, denied reads/writes and stable error codes.
-- `services/persistence/posters.test.ts`: uploads, decode/pixel/signature limits, blob/reference persistence, unavailable IndexedDB and damaged asset recovery.
-
-`CHECKLIST.md` distinguishes this audit's evidence from earlier browser journeys. Native OS sharing delivery, real authentication, cross-device capacity and external delivery are not claimed by these tests. Attendance and staff approval flows remain deferred.
-
-Booking UI and configuration details: [booking.md](booking.md). For stale/unavailable timetable reports, inspect `SlotScreen.tsx` key/cancellation guards and `loadAvailability`; the development-only Fail next availability load control exercises this error without changing saved records.
+See [pilot-setup.md](pilot-setup.md) for invitation and role configuration. Attendance, staff approval, payments and external message delivery are not implemented and cannot be debugged as if active.

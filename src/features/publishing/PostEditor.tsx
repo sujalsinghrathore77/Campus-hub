@@ -1,3 +1,4 @@
+import { sharedMode } from "../../services/shared/runtime";
 import { Check, ImagePlus, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
@@ -37,10 +38,32 @@ export function PostEditor({ show }: { show: Show }) {
   const [query, setQuery] = useSearchParams();
   const navigate = useNavigate();
   const event = state.events.find((e) => e.id === eventId);
-  const [values, setValues] = useState<PostInput>(() =>
-    event ? inputFromEvent(event) : blankInput(),
+  const recoveryKey = `campusevent.shared-draft:${community.currentUser().id}:${eventId}`;
+  function recovered() {
+    if (!sharedMode) return null;
+    try {
+      const value = JSON.parse(sessionStorage.getItem(recoveryKey) || "null");
+      if (!value || typeof value !== "object") return null;
+      const defaults = blankInput();
+      return Object.fromEntries(
+        Object.entries(defaults).map(([key, fallback]) => [
+          key,
+          key in value &&
+          (typeof value[key] === typeof fallback || fallback === null)
+            ? value[key]
+            : fallback,
+        ]),
+      ) as unknown as PostInput;
+    } catch {
+      return null;
+    }
+  }
+  const [values, setValues] = useState<PostInput>(
+    () => recovered() ?? (event ? inputFromEvent(event) : blankInput()),
   );
-  const [savedValues, setSavedValues] = useState(() => JSON.stringify(values));
+  const [savedValues, setSavedValues] = useState(() =>
+    JSON.stringify(event ? inputFromEvent(event) : blankInput()),
+  );
   const [revision, setRevision] = useState(event?.details.revision ?? 0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -57,13 +80,23 @@ export function PostEditor({ show }: { show: Show }) {
   useEffect(() => {
     const e = community.read().events.find((e) => e.id === eventId);
     if (e) {
-      setValues(inputFromEvent(e));
+      setValues(recovered() ?? inputFromEvent(e));
       setSavedValues(JSON.stringify(inputFromEvent(e)));
       setRevision(e.details.revision);
     }
     setError("");
     setNotice("");
-  }, [eventId]);
+  }, [eventId, event?.id]);
+  useEffect(() => {
+    if (!sharedMode) return;
+    try {
+      if (JSON.stringify(values) !== savedValues)
+        sessionStorage.setItem(recoveryKey, JSON.stringify(values));
+      else sessionStorage.removeItem(recoveryKey);
+    } catch {
+      /* The open form still retains its input if browser recovery storage is unavailable. */
+    }
+  }, [values, savedValues, recoveryKey]);
   useEffect(() => {
     const focus = query.get("focus");
     if (focus && step === "details")
@@ -92,24 +125,28 @@ export function PostEditor({ show }: { show: Show }) {
     setNotice("");
     setError("");
   };
-  function save(input = values) {
-    const result = community.saveDraft(event!.id, input, revision);
+  async function save(input = values) {
+    const result = await community.saveDraft(event!.id, input, revision);
     setRevision(result.details.revision);
     setSavedValues(JSON.stringify(input));
     setNotice(
       event!.details.status === "published"
-        ? "Published changes saved locally."
-        : "Draft saved on this device.",
+        ? sharedMode
+          ? "Published changes saved."
+          : "Published changes saved locally."
+        : sharedMode
+          ? "Draft saved to your account."
+          : "Draft saved on this device.",
     );
     setError("");
     return result;
   }
-  function saveAction(next?: (typeof steps)[number]) {
+  async function saveAction(next?: (typeof steps)[number]) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     try {
-      save();
+      await save();
       if (next) {
         setQuery({ step: next });
         document.querySelector(".screen-scroll")?.scrollTo(0, 0);
@@ -136,10 +173,10 @@ export function PostEditor({ show }: { show: Show }) {
     let newId: string | null = null;
     const old = values.posterId;
     try {
-      const asset = await posters.upload(file);
+      const asset = await posters.upload(file, event!.id);
       newId = asset.id;
       const next = { ...values, posterId: asset.id, posterSample: false };
-      save(next);
+      await save(next);
       setValues(next);
       if (old) {
         try {
@@ -176,7 +213,7 @@ export function PostEditor({ show }: { show: Show }) {
         posterAlt: "",
         posterSample: false,
       };
-      save(next);
+      await save(next);
       setValues(next);
       if (old) {
         try {
@@ -194,25 +231,30 @@ export function PostEditor({ show }: { show: Show }) {
       lock.current = false;
     }
   }
-  function publish() {
+  async function publish() {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     try {
-      const saved = save();
+      const saved = await save();
       const issues = community.validatePost(inputFromEvent(saved));
       if (issues.length) throw new Error(issues.join(" "));
-      community.publish(event!.id);
+      await community.publish(event!.id);
       show({
-        title: "Published to the demo feed",
+        title: sharedMode
+          ? "Published to the college feed"
+          : "Published to the demo feed",
         body: (
           <>
             <p>
-              Your event is now visible in the student panel in this browser.
+              {sharedMode
+                ? "Your event is now visible to students with access to this college pilot."
+                : "Your event is now visible in the student panel in this browser."}
             </p>
             <p className="muted">
-              This is device-local publishing. It is not a shared backend and
-              does not publish to other users' devices.
+              {sharedMode
+                ? "The feed refreshes every 30 seconds and when the app regains focus. Students can also refresh manually."
+                : "This is device-local publishing. It is not a shared backend and does not publish to other users' devices."}
             </p>
           </>
         ),
@@ -275,7 +317,9 @@ export function PostEditor({ show }: { show: Show }) {
             >
               {event.details.status === "published"
                 ? "Published · editing"
-                : "Draft · local only"}
+                : sharedMode
+                  ? "Draft · private to your club"
+                  : "Draft · local only"}
             </Badge>
             <button
               className="text-button"
@@ -392,6 +436,7 @@ export function PostEditor({ show }: { show: Show }) {
                           "srujana-historical-sample.jpeg",
                           { type: "image/jpeg" },
                         ),
+                        event!.id,
                       );
                       id = asset.id;
                       const old = values.posterId;
@@ -402,7 +447,7 @@ export function PostEditor({ show }: { show: Show }) {
                         posterAlt:
                           "Historical Srujana live music poster: band collage, Saturday 24 October, 3 PM. Demo sample artwork.",
                       };
-                      save(next);
+                      await save(next);
                       setValues(next);
                       if (old) await posters.removeIfUnreferenced(old, refs);
                     } catch (e) {
@@ -465,14 +510,16 @@ export function PostEditor({ show }: { show: Show }) {
                   <div className="publish-ready">
                     <Check size={18} />
                     <span>
-                      Structured details are ready for this local demo.
+                      {sharedMode
+                        ? "Structured details are ready to publish."
+                        : "Structured details are ready for this local demo."}
                     </span>
                   </div>
                 )}
                 <p className="demo-disclaimer">
-                  Publishing makes this post visible to demo students in this
-                  browser. It does not publish to a shared backend, reserve a
-                  venue, send messages or collect payments.
+                  {sharedMode
+                    ? "Publishing makes this post visible in your college feed. Pending venue requests still need staff approval. No payments or outbound messages are sent."
+                    : "Publishing makes this post visible to demo students in this browser. It does not publish to a shared backend, reserve a venue, send messages or collect payments."}
                 </p>
                 <p className="muted">
                   {values.venueMode === "tbc"
@@ -488,7 +535,9 @@ export function PostEditor({ show }: { show: Show }) {
                 >
                   {event.details.status === "published"
                     ? "Save published changes"
-                    : "Publish to demo feed"}
+                    : sharedMode
+                      ? "Publish to college feed"
+                      : "Publish to demo feed"}
                 </Button>
                 <button
                   className="text-button"
@@ -512,9 +561,9 @@ export function PostEditor({ show }: { show: Show }) {
             <Link
               className="text-button"
               to={`/events/${event.id}?preview=1`}
-              onClick={(e) => {
+              onClick={async (e) => {
                 try {
-                  save();
+                  await save();
                 } catch (err) {
                   e.preventDefault();
                   setError((err as Error).message);

@@ -37,7 +37,9 @@ function AppScreens() {
   useEffect(() => {
     const refresh = refreshBookings;
     window.addEventListener("storage", refresh);
+    window.addEventListener("campusevent:community-change", refresh);
     return () => window.removeEventListener("storage", refresh);
+    window.removeEventListener("campusevent:community-change", refresh);
   }, []);
   const show = (o: Overlay | null) => setOverlay(o);
   const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);

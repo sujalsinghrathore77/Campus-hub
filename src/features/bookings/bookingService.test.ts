@@ -45,14 +45,14 @@ describe("device-local demo actions", () => {
     expect(() => readState()).toThrow(/preserved/);
     expect(storage.get(STORAGE_KEY)).toBe("{broken");
   });
-  it("submits a pending request and rejects duplicate overlapping requests", () => {
-    const { booking } = submitBooking(input);
+  it("submits a pending request and rejects duplicate overlapping requests", async () => {
+    const { booking } = await submitBooking(input);
     expect(booking.status).toBe("pending");
     expect(readState().bookings.at(-1)?.eventName).toBe("TechFest");
     expect(() => submitBooking(input)).toThrow(/overlaps/);
   });
-  it("includes submitted requests only in the corresponding venue/date schedule", () => {
-    const { state } = submitBooking(input);
+  it("includes submitted requests only in the corresponding venue/date schedule", async () => {
+    const { state } = await submitBooking(input);
     expect(scheduleFor(input.venueId, input.date, state.bookings)).toHaveLength(
       3,
     );

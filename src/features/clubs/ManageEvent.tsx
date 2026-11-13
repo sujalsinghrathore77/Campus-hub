@@ -1,3 +1,5 @@
+import { SharedPaging } from "../../components/SharedPaging";
+import { sharedMode } from "../../services/shared/runtime";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
@@ -36,9 +38,9 @@ export function ManageEvent({ show }: { show: Show }) {
   } catch {
     return <AccessDenied />;
   }
-  const run = (fn: () => void) => {
+  const run = async (fn: () => unknown | Promise<unknown>) => {
     try {
-      fn();
+      await fn();
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -51,16 +53,17 @@ export function ManageEvent({ show }: { show: Show }) {
       body: (
         <>
           <p>
-            Registered and waitlisted students retain their records and receive
-            a local cancellation notice.
+            {sharedMode
+              ? "Registered and waitlisted students retain their records and receive an in-app cancellation notice."
+              : "Registered and waitlisted students retain their records and receive a local cancellation notice."}
           </p>
           <TextActionForm
             label="Cancellation reason"
             min={5}
             max={500}
             submitLabel="Confirm event cancellation"
-            onSubmit={(reason) => {
-              community.lifecycle(event!.id, "cancel", reason);
+            onSubmit={async (reason) => {
+              await community.lifecycle(event!.id, "cancel", reason);
               show({
                 title: "Event cancelled",
                 body: (
@@ -97,8 +100,9 @@ export function ManageEvent({ show }: { show: Show }) {
             <span>{counts.unanswered} questions awaiting reply</span>
           </div>
           <p className="demo-note">
-            Counts include clearly seeded demo totals where present.
-            Registration is not attendance.
+            {sharedMode
+              ? "Counts reflect shared records. Registration is not attendance."
+              : "Counts include clearly seeded demo totals where present. Registration is not attendance."}
           </p>
           <div className="compact-actions">
             {["draft", "published"].includes(event.details.status) && (
@@ -134,7 +138,7 @@ export function ManageEvent({ show }: { show: Show }) {
               <h2>Organiser updates</h2>
               <p className="muted">
                 Editing time, venue or registration deadline creates an update.
-                Registered students receive local notifications for time and
+                Registered students receive in-app notifications for time and
                 venue changes.
               </p>
               <div className="update-links">
@@ -171,8 +175,8 @@ export function ManageEvent({ show }: { show: Show }) {
                 }
                 max={1000}
                 submitLabel="Post update"
-                onSubmit={(text) =>
-                  community.postUpdate(event.id, updateKind, text)
+                onSubmit={async (text) =>
+                  await community.postUpdate(event.id, updateKind, text)
                 }
               />
             </Card>
@@ -181,7 +185,7 @@ export function ManageEvent({ show }: { show: Show }) {
                 className="secondary full"
                 disabled={event.details.registrationsClosed}
                 onClick={() =>
-                  run(() => community.lifecycle(event.id, "close"))
+                  run(async () => await community.lifecycle(event.id, "close"))
                 }
               >
                 {event.details.registrationsClosed
@@ -202,8 +206,8 @@ export function ManageEvent({ show }: { show: Show }) {
         <Card className="management-card registrants-card">
           <h2>Registration list</h2>
           <p className="muted">
-            Private to this club's demo leads. Only names and registration
-            status are shown.
+            Private to assigned club leads. Only names and registration status
+            are shown.
           </p>
           <label>
             Search registrants
@@ -229,15 +233,17 @@ export function ManageEvent({ show }: { show: Show }) {
           </label>
           {registrations.length === 0 ? (
             <p className="small-empty">
-              No matching local registrations. Seeded aggregate counts have no
-              personal records.
+              {sharedMode
+                ? "No matching registrations."
+                : "No matching local registrations. Seeded aggregate counts have no personal records."}
             </p>
           ) : (
             <ul className="registration-list">
               {registrations.map((r) => (
                 <li key={r.id}>
                   <strong>
-                    {r.name} <span className="muted">(demo)</span>
+                    {r.name}{" "}
+                    {!sharedMode && <span className="muted">(demo)</span>}
                   </strong>
                   <Badge tone={r.status === "registered" ? "green" : "amber"}>
                     {r.status}
@@ -261,8 +267,8 @@ export function ManageEvent({ show }: { show: Show }) {
                 ),
                 actionLabel: "Archive post",
                 action: () =>
-                  run(() => {
-                    community.lifecycle(event.id, "archive");
+                  run(async () => {
+                    await community.lifecycle(event.id, "archive");
                     show({
                       title: "Post archived",
                       body: <p>The post and its records have been retained.</p>,
@@ -274,10 +280,12 @@ export function ManageEvent({ show }: { show: Show }) {
             Archive post
           </button>
         )}
+        <SharedPaging details />
         <InlineError error={error} />
         <p className="demo-note">
-          All management actions are device-local. No emails, push messages or
-          attendance records are created.
+          {sharedMode
+            ? "Changes are saved to the shared account. Emails, push delivery and attendance remain deferred."
+            : "All management actions are device-local. No emails, push messages or attendance records are created."}
         </p>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { sharedMode } from "../../services/shared/runtime";
 import { Button, Card } from "../../components/ui";
 import { categories } from "../../data/communityFixtures";
 import type { PostInput } from "../../data/models";
@@ -176,7 +177,9 @@ export function PostDetailsStep({
               )
             }
           >
-            <option value="all-students">All demo students</option>
+            <option value="all-students">
+              {sharedMode ? "All college students" : "All demo students"}
+            </option>
             <option value="year-1">First-year students only</option>
             <option value="club-members">Organising club members only</option>
           </select>
@@ -243,7 +246,7 @@ export function PostDetailsStep({
         </Field>
         <Field
           label="Capacity (optional)"
-          hint="Leave blank for no local capacity limit."
+          hint="Leave blank for no capacity limit."
         >
           <input
             type="number"

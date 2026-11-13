@@ -1,3 +1,5 @@
+import { SharedPaging } from "../../components/SharedPaging";
+import { sharedMode } from "../../services/shared/runtime";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
@@ -14,9 +16,12 @@ export function NotificationsSheet() {
   return (
     <div className="notification-list">
       <p className="muted">
-        Local demo notifications · no email or push delivery
+        {sharedMode
+          ? "In-app notifications · no email or push delivery"
+          : "Local demo notifications · no email or push delivery"}
       </p>
-      {own.length === 0 && (
+      {sharedMode && own.length === 0 && <p>No notifications yet.</p>}
+      {!sharedMode && own.length === 0 && (
         <>
           <p>
             <strong>TechFest is coming up</strong>
@@ -37,9 +42,9 @@ export function NotificationsSheet() {
           {!n.read && (
             <button
               className="text-button"
-              onClick={() => {
+              onClick={async () => {
                 try {
-                  community.readNotification(n.id);
+                  await community.readNotification(n.id);
                 } catch (e) {
                   setError((e as Error).message);
                 }
@@ -50,6 +55,7 @@ export function NotificationsSheet() {
           )}
         </article>
       ))}
+      <SharedPaging details />
       <InlineError error={error} />
     </div>
   );

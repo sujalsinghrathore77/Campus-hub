@@ -1,3 +1,5 @@
+import { BookingRequests } from "./BookingRequests";
+import { sharedMode } from "../../services/shared/runtime";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Chips, type Overlay } from "../../components/ui";
@@ -28,6 +30,16 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
       : availability.get(id) === "Partly booked"
         ? "amber"
         : "green";
+  if (!main)
+    return (
+      <div className="book-screen">
+        <h1>Venues and facilities</h1>
+        <p className="empty-state">
+          College venues and opening hours have not been configured yet. Your
+          account has no booking requests.
+        </p>
+      </div>
+    );
   return (
     <div className="book-screen">
       <header className="section-header">
@@ -44,17 +56,20 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
         <button
           className="venue-feature plain"
           onClick={() => navigate(`/book/${main.id}/slot`)}
-          aria-label="Check dates for Main Auditorium"
+          aria-label={`Check dates for ${main.name}`}
         >
           <span className="feature-art" />
           <div className="feature-content">
             <Badge
               tone={tone(main.id) === "green" ? "dark-lime" : tone(main.id)}
             >
-              {availability.get(main.id)} today · demo
+              {availability.get(main.id)}
+              {sharedMode ? " · choose a date" : " today · demo"}
             </Badge>
-            <h2>Main Auditorium</h2>
-            <p>Faculty, then HOD, then Admin · 800 seats</p>
+            <h2>{main.name}</h2>
+            <p>
+              {main.approvals.join(", then ")} · {main.capacity} seats
+            </p>
             <span className="feature-cta">Check dates</span>
           </div>
         </button>
@@ -107,9 +122,15 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
           show({
             title: "Your booking requests",
             sheet: true,
-            body: (
+            body: sharedMode ? (
+              <BookingRequests />
+            ) : (
               <>
-                <p className="muted">Local demo requests · pending approval</p>
+                <p className="muted">
+                  {sharedMode
+                    ? "Your shared requests · pending approval"
+                    : "Local demo requests · pending approval"}
+                </p>
                 <div className="request-list">
                   {state.bookings
                     .slice()
@@ -127,7 +148,7 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
                           Waiting on{" "}
                           {venues
                             .find((v) => v.id === b.venueId)
-                            ?.approvals[0].toLowerCase()}
+                            ?.approvals[0]?.toLowerCase()}
                         </p>
                       </div>
                     ))}
@@ -140,7 +161,7 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
         <strong>Your request: {requested?.name ?? "No requests yet"}</strong>
         <p>
           {requested
-            ? `Waiting on ${requested.approvals[0].toLowerCase()}`
+            ? `Waiting on ${requested.approvals[0]?.toLowerCase() ?? "college review"}`
             : "Choose a venue to get started"}
         </p>
       </button>

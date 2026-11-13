@@ -22,6 +22,7 @@ export interface Venue {
   approvals: string[];
 }
 export interface Booking {
+  expiresAt?: string;
   id: string;
   venueId: string;
   eventName: string;
@@ -124,7 +125,15 @@ export interface EventDetails {
   revision: number;
   historicalDemo: boolean;
 }
-export type EventPost = CampusEvent & { details: EventDetails };
+export type EventPost = CampusEvent & {
+  details: EventDetails;
+  sharedCounts?: {
+    interested: number;
+    registered: number;
+    waitlisted: number;
+    unanswered: number;
+  };
+};
 export type PostInput = Pick<CampusEvent, "title"> &
   Pick<
     EventDetails,

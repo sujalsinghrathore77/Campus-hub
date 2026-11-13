@@ -1,3 +1,4 @@
+import { communityFacade, serverNow } from "./shared/runtime";
 import {
   blankDetails,
   blankInput,
@@ -8,6 +9,8 @@ import {
 } from "../data/communityFixtures";
 import type {
   CommunityState,
+  DemoUser,
+  Club,
   EventPost,
   Membership,
   PostInput,
@@ -43,6 +46,7 @@ type StorageLike = Pick<Storage, "getItem" | "setItem">;
 const clone = <T>(value: T): T => structuredClone(value);
 export class CommunityService {
   private readonly operationsContext: CommunityPort = {
+    users: () => this.directory?.users ?? demoUsers,
     read: () => this.read(),
     mutate: (fn) => this.mutate(fn),
     currentUser: () => this.currentUser(),
@@ -79,15 +83,34 @@ export class CommunityService {
     readonly key = COMMUNITY_KEY,
     private now: () => number = Date.now,
     private changed: () => void = () => {},
+    private directory?: {
+      users: DemoUser[];
+      clubs: Club[];
+      memberships: Membership[];
+    },
   ) {}
   currentUser() {
-    return (
-      demoUsers.find(
-        (u) => u.id === readStorage(this.storage, `${this.key}:user`),
-      ) ?? demoUsers.find((u) => u.id === defaultUserId)!
+    const list = this.directory?.users ?? demoUsers;
+    const selected = list.find(
+      (u) => u.id === readStorage(this.storage, `${this.key}:user`),
     );
+    if (this.directory && !selected)
+      throw appError(
+        "PERMISSION",
+        "The authenticated account is unavailable.",
+        "account",
+        "currentUser",
+      );
+    return selected ?? demoUsers.find((u) => u.id === defaultUserId)!;
   }
   switchUser(userId: string) {
+    if (this.directory)
+      throw appError(
+        "PERMISSION",
+        "Role switching is unavailable for shared accounts.",
+        "account",
+        "switchUser",
+      );
     if (!demoUsers.some((u) => u.id === userId))
       throw appError(
         "VALIDATION",
@@ -99,7 +122,7 @@ export class CommunityService {
     this.changed();
   }
   leadMemberships(): Membership[] {
-    return memberships.filter(
+    return (this.directory?.memberships ?? memberships).filter(
       (m) => m.userId === this.currentUser().id && m.role === "lead",
     );
   }
@@ -107,7 +130,7 @@ export class CommunityService {
     return new Date(this.now()).toISOString();
   }
   read(): CommunityState {
-    return readCommunity(this.storage, this.key);
+    return readCommunity(this.storage, this.key, !this.directory);
   }
   private writeRaw(key: string, value: string) {
     writeStorage(this.storage, key, value);
@@ -133,7 +156,7 @@ export class CommunityService {
   }
   private managed(state: CommunityState, eventId: string) {
     const e = this.find(state, eventId);
-    if (!canManage(e, this.currentUser().id))
+    if (!canManage(e, this.currentUser().id, this.directory?.memberships))
       throw appError(
         "PERMISSION",
         "Only an authorised lead for this club can manage this event.",
@@ -145,7 +168,11 @@ export class CommunityService {
   getEvent(eventId: string, preview = false) {
     const s = this.read();
     const e = this.find(s, eventId);
-    if (preview && canManage(e, this.currentUser().id)) return e;
+    if (
+      preview &&
+      canManage(e, this.currentUser().id, this.directory?.memberships)
+    )
+      return e;
     if (!publicEvents(s, this.currentUser().id).some((p) => p.id === eventId))
       throw appError(
         "NOT_FOUND",
@@ -176,7 +203,9 @@ export class CommunityService {
         this.managed(state, existing.id);
         return existing;
       }
-      const club = clubs.find((c) => c.id === membership.clubId)!;
+      const club = (this.directory?.clubs ?? clubs).find(
+        (c) => c.id === membership.clubId,
+      )!;
       const event: EventPost = {
         id: requestId,
         type: "event",
@@ -448,7 +477,7 @@ export class CommunityService {
   }
   setFollow(clubId: string, value: boolean) {
     this.mutate((state) => {
-      if (!clubs.some((c) => c.id === clubId))
+      if (!(this.directory?.clubs ?? clubs).some((c) => c.id === clubId))
         throw appError(
           "NOT_FOUND",
           "Club not found.",
@@ -471,7 +500,14 @@ export class CommunityService {
       );
       if (existing && ["registered", "waitlisted"].includes(existing.status))
         return existing;
-      const available = registrationAvailability(e, state, userId, this.now());
+      const available = registrationAvailability(
+        e,
+        state,
+        userId,
+        this.now(),
+        this.directory?.users,
+        this.directory?.memberships,
+      );
       if (!available.allowed)
         throw appError("CONFLICT", available.label, "community", "register");
       if (!acknowledgeRules)
@@ -526,7 +562,15 @@ export class CommunityService {
         eventCounts(e, state).registered >= e.details.capacity
       )
         break;
-      if (!eligible(e, r.userId)) continue;
+      if (
+        !eligible(
+          e,
+          r.userId,
+          this.directory?.users,
+          this.directory?.memberships,
+        )
+      )
+        continue;
       r.status = "registered";
       r.changedAt = this.stamp();
       this.notify(
@@ -545,7 +589,9 @@ export class CommunityService {
       .filter((r) => r.eventId === eventId)
       .map((r) => ({
         ...r,
-        name: demoUsers.find((u) => u.id === r.userId)?.name ?? "Demo student",
+        name:
+          (this.directory?.users ?? demoUsers).find((u) => u.id === r.userId)
+            ?.name ?? "Demo student",
       }))
       .filter((r) =>
         `${r.name} ${r.status}`.toLowerCase().includes(query.toLowerCase()),
@@ -653,9 +699,25 @@ export class CommunityService {
     });
   }
 }
-export const community = new CommunityService(
+const localCommunity = new CommunityService(
   browserStorage,
   COMMUNITY_KEY,
   Date.now,
   () => window.dispatchEvent(new Event(COMMUNITY_CHANGED)),
 );
+
+export const community = communityFacade(localCommunity, (session) => {
+  const key = "shared.cache";
+  const storage = {
+    getItem: (name: string) =>
+      name === `${key}:user` ? session.user.id : JSON.stringify(session.state),
+    setItem: () => {
+      throw new Error("Shared writes require the server.");
+    },
+  };
+  return new CommunityService(storage, key, serverNow, () => {}, {
+    users: session.users,
+    clubs: session.clubs,
+    memberships: session.memberships,
+  });
+});

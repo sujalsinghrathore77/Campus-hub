@@ -1,3 +1,5 @@
+import { sharedMode } from "../../services/shared/runtime";
+import { SharedPaging } from "../../components/SharedPaging";
 import { Bell, Bookmark, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -14,7 +16,7 @@ export function StudentFeed({
   show: Show;
   savedOnly?: boolean;
 }) {
-  const { state } = useCommunity();
+  const { state, refresh } = useCommunity();
   const user = community.currentUser();
   const [filter, setFilter] = useState("All");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -33,7 +35,11 @@ export function StudentFeed({
       {savedOnly ? (
         <PageHeader
           title="Saved events"
-          eyebrow="Your private demo collection"
+          eyebrow={
+            sharedMode
+              ? "Your private collection"
+              : "Your private demo collection"
+          }
         />
       ) : (
         <header className="home-header">
@@ -116,6 +122,11 @@ export function StudentFeed({
           label="Feed filters"
         />
       )}
+      {sharedMode && (
+        <button className="text-button" onClick={refresh}>
+          Refresh feed
+        </button>
+      )}
       <div className="feed">
         {events.map((e) => (
           <EventCard key={e.id} event={e} show={show} />
@@ -144,10 +155,11 @@ export function StudentFeed({
             )}
           </Card>
         )}
-        {events.length > 0 && <p className="feed-end">You're all caught up</p>}
+        <SharedPaging />
         <p className="demo-note">
-          Local demo · {user.name}'s actions stay on this device. Seeded posts
-          and totals are labelled demo content.
+          {sharedMode
+            ? "Shared college feed · refreshes every 30 seconds and when you return to the app."
+            : `Local demo · ${user.name}’s actions stay on this device. Seeded posts and totals are labelled demo content.`}
         </p>
       </div>
     </div>

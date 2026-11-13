@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1794473595982,
+      "tag": "0000_shared_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1794473624076,
+      "tag": "0001_concurrency_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794510363960,
+      "tag": "0002_membership_revisions",
+      "breakpoints": true
+    }
+  ]
+}

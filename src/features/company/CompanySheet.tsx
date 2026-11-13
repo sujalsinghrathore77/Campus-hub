@@ -1,3 +1,5 @@
+import { SharedPaging } from "../../components/SharedPaging";
+import { sharedMode } from "../../services/shared/runtime";
 import { useState } from "react";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import { InlineError } from "../../components/communityUI";
@@ -24,9 +26,9 @@ export function CompanySheet({ eventId }: { eventId: string }) {
       c.eventId === eventId &&
       (c.fromUserId === user.id || c.toUserId === user.id),
   );
-  const run = (fn: () => void) => {
+  const run = async (fn: () => unknown | Promise<unknown>) => {
     try {
-      fn();
+      await fn();
       setError("");
       setIntro("");
     } catch (e) {
@@ -37,15 +39,16 @@ export function CompanySheet({ eventId }: { eventId: string }) {
     <div className="company-sheet">
       <p>Find company is optional and separate from registration.</p>
       <p className="muted">
-        Only explicitly opted-in demo students appear. Your display name becomes
-        visible here after consent. No registration list, phone number or email
-        is shared.
+        {sharedMode
+          ? "Only students who opt in appear. Your display name becomes visible here after consent. Registration lists, phone numbers and email addresses are private."
+          : "Only explicitly opted-in demo students appear. Your display name becomes visible here after consent. No registration list, phone number or email is shared."}
       </p>
       {!opted ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (consent) run(() => community.setCompany(eventId, true));
+            if (consent)
+              run(async () => await community.setCompany(eventId, true));
           }}
         >
           <label className="check-label">
@@ -65,18 +68,25 @@ export function CompanySheet({ eventId }: { eventId: string }) {
       ) : (
         <>
           <div className="company-status">
-            <Badge tone="green">Your demo name is visible</Badge>
+            <Badge tone="green">
+              {sharedMode
+                ? "Your name is visible"
+                : "Your demo name is visible"}
+            </Badge>
             <button
               className="text-button"
-              onClick={() => run(() => community.setCompany(eventId, false))}
+              onClick={() =>
+                run(async () => await community.setCompany(eventId, false))
+              }
             >
               Leave list
             </button>
           </div>
           {people.length === 0 && (
             <div className="small-empty">
-              No other demo students have opted in yet. You can explore this
-              with another labelled demo user.
+              {sharedMode
+                ? "No other students have opted in yet."
+                : "No other demo students have opted in yet. You can explore this with another labelled demo user."}
             </div>
           )}
           {people.map((person) => {
@@ -92,8 +102,12 @@ export function CompanySheet({ eventId }: { eventId: string }) {
                 {!request ? (
                   <Button
                     onClick={() =>
-                      run(() =>
-                        community.requestConnection(eventId, person.userId),
+                      run(
+                        async () =>
+                          await community.requestConnection(
+                            eventId,
+                            person.userId,
+                          ),
                       )
                     }
                   >
@@ -124,7 +138,10 @@ export function CompanySheet({ eventId }: { eventId: string }) {
                   <div className="compact-actions">
                     <Button
                       onClick={() =>
-                        run(() => community.respondConnection(r.id, "accepted"))
+                        run(
+                          async () =>
+                            await community.respondConnection(r.id, "accepted"),
+                        )
                       }
                     >
                       Accept introduction
@@ -132,7 +149,10 @@ export function CompanySheet({ eventId }: { eventId: string }) {
                     <button
                       className="text-button"
                       onClick={() =>
-                        run(() => community.respondConnection(r.id, "declined"))
+                        run(
+                          async () =>
+                            await community.respondConnection(r.id, "declined"),
+                        )
                       }
                     >
                       Decline
@@ -140,7 +160,10 @@ export function CompanySheet({ eventId }: { eventId: string }) {
                     <button
                       className="text-button danger-text"
                       onClick={() =>
-                        run(() => community.respondConnection(r.id, "blocked"))
+                        run(
+                          async () =>
+                            await community.respondConnection(r.id, "blocked"),
+                        )
                       }
                     >
                       Block
@@ -150,9 +173,9 @@ export function CompanySheet({ eventId }: { eventId: string }) {
                   <>
                     <button
                       className="text-button"
-                      onClick={() => {
+                      onClick={async () => {
                         try {
-                          setIntro(community.connectionDetails(r.id));
+                          setIntro(await community.connectionDetails(r.id));
                           setError("");
                         } catch (e) {
                           setError((e as Error).message);
@@ -163,7 +186,9 @@ export function CompanySheet({ eventId }: { eventId: string }) {
                     </button>
                     <button
                       className="text-button danger-text"
-                      onClick={() => run(() => community.blockUser(other!.id))}
+                      onClick={() =>
+                        run(async () => await community.blockUser(other!.id))
+                      }
                     >
                       Block further requests
                     </button>
@@ -180,6 +205,7 @@ export function CompanySheet({ eventId }: { eventId: string }) {
           })}
         </>
       )}
+      <SharedPaging details />
       <InlineError error={error} />
       {intro && (
         <p className="introduction" role="status">

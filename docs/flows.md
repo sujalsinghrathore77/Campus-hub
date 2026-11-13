@@ -1,3 +1,5 @@
+> This document describes the preserved local demo under `/demo/`. For the shared-account implementation and current verification status, see [architecture.md](architecture.md), [pilot-setup.md](pilot-setup.md) and the latest CHECKLIST entry.
+
 # User flows and acceptance criteria
 
 All names/roles and seeded totals are demo data. The checklist records the checks actually run; this guide describes the final behaviour.

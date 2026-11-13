@@ -1,3 +1,10 @@
+import {
+  sharedMode,
+  session,
+  request,
+  refreshShared,
+  acknowledge,
+} from "../../services/shared/runtime";
 import { fixtureSchedule, venues } from "../../data/fixtures";
 import type { Booking, ScheduleBlock } from "../../data/models";
 import { appError } from "../../lib/errors";
@@ -14,7 +21,16 @@ import {
   timeOptions,
 } from "./bookingCalendar";
 export { STORAGE_KEY } from "../../services/persistence/legacyStorage";
-export const readState = readLegacy;
+export const readState = () =>
+  sharedMode
+    ? (session?.bookings ?? {
+        bookings: [],
+        registrations: [],
+        applications: [],
+      })
+    : readLegacy();
+const schedules = new Map<string, ScheduleBlock[]>();
+
 export function register(eventId: string) {
   const s = readState();
   if (!s.registrations.includes(eventId)) s.registrations.push(eventId);
@@ -31,6 +47,7 @@ export function scheduleFor(
   date: string,
   bookings: Booking[],
 ): ScheduleBlock[] {
+  if (sharedMode) return schedules.get(`${venueId}:${date}`) ?? [];
   return [
     ...fixtureSchedule(venueId, date),
     ...bookings
@@ -77,6 +94,17 @@ export function validateBooking(
 export function submitBooking(
   input: Omit<Booking, "id" | "status" | "createdAt">,
 ) {
+  if (sharedMode)
+    return (async () => {
+      const result = await request<{ booking: Booking }>(
+        "/api/bookings",
+        input,
+        true,
+      );
+      await refreshShared();
+      acknowledge("/api/bookings", input);
+      return { booking: result.booking, state: readState() };
+    })();
   const state = readState();
   const error = validateBooking(input, state.bookings);
   if (error)
@@ -146,6 +174,12 @@ export function dayAvailability(
   bookings: Booking[],
   _now = Date.now(),
 ) {
+  if (sharedMode && !schedules.has(`${venueId}:${date}`))
+    return {
+      blocks: [] as ScheduleBlock[],
+      status: "Check dates",
+      fullyBooked: false,
+    };
   const { opens, closes, increment } = hoursFor(venueId),
     blocks = scheduleFor(venueId, date, bookings);
   const free = timeOptions(venueId).filter(
@@ -171,6 +205,17 @@ export async function loadAvailability(
   date: string,
   now = Date.now(),
 ) {
+  if (sharedMode) {
+    const result = await request<{
+      blocks: ScheduleBlock[];
+      hours: { opens: number; closes: number; increment: number };
+    }>(`/api/bookings/availability?${new URLSearchParams({ venueId, date })}`);
+    schedules.set(`${venueId}:${date}`, result.blocks);
+    return {
+      ...dayAvailability(venueId, date, [], now),
+      bookings: readState().bookings,
+    };
+  }
   if (import.meta.env.DEV && failNextAvailability) {
     failNextAvailability = false;
     throw appError(
@@ -202,6 +247,20 @@ export function findNextAvailable(
     date = addDays(date, 1)
   ) {
     const slot = availableSlots(venueId, date, duration, bookings, now)[0];
+    if (slot) return slot;
+  }
+  return null;
+}
+
+export async function findNextShared(
+  venueId: string,
+  fromDate: string,
+  duration: number,
+) {
+  const { max } = bookingWindow();
+  for (let date = fromDate; date <= max; date = addDays(date, 1)) {
+    await loadAvailability(venueId, date);
+    const slot = availableSlots(venueId, date, duration, [])[0];
     if (slot) return slot;
   }
   return null;

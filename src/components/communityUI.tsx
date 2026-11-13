@@ -1,3 +1,4 @@
+import { sharedMode, session } from "../services/shared/runtime";
 import { ArrowLeft, ArrowRight, Bookmark, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -14,6 +15,23 @@ export function DemoToolbar({ show }: { show: Show }) {
   const user = community.currentUser();
   const navigate = useNavigate();
   const lead = community.leadMemberships().length > 0;
+  if (sharedMode)
+    return (
+      <div className="demo-toolbar">
+        <span>
+          {(session as { authMode?: string })?.authMode === "local-test"
+            ? "Local test sign-in · "
+            : ""}
+          {session?.college.name} · {user.name}
+        </span>
+        <Link to={lead ? "/club" : "/saved"}>
+          {lead ? "Club workspace" : "Saved"}
+        </Link>
+        <a href="/signout-with-chatgpt?return_to=/" target="_top">
+          Sign out
+        </a>
+      </div>
+    );
   return (
     <div className="demo-toolbar">
       <button
@@ -127,12 +145,12 @@ export function TextActionForm({
   max?: number;
   min?: number;
   initial?: string;
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string) => unknown | Promise<unknown>;
 }) {
   const [value, setValue] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
     if (value.trim().length < min) {
@@ -141,7 +159,7 @@ export function TextActionForm({
     }
     setBusy(true);
     try {
-      onSubmit(value.trim());
+      await onSubmit(value.trim());
       setValue("");
       setError("");
     } catch (err) {
@@ -177,7 +195,7 @@ export function ConfirmationForm({
   onConfirm,
 }: {
   label: string;
-  onConfirm: (ack: boolean) => void;
+  onConfirm: (ack: boolean) => unknown | Promise<unknown>;
 }) {
   const [ack, setAck] = useState(false);
   const [error, setError] = useState("");
@@ -185,12 +203,12 @@ export function ConfirmationForm({
   return (
     <form
       className="confirmation-form"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
         setBusy(true);
         try {
-          onConfirm(ack);
+          await onConfirm(ack);
         } catch (err) {
           setError((err as Error).message);
         } finally {

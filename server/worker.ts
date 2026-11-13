@@ -1,0 +1,28 @@
+import { api } from "./http/api";
+import type { Env } from "./types";
+import { assets } from "./generated-assets";
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/")) return api(request, env);
+    if (!["GET", "HEAD"].includes(request.method))
+      return new Response("Not found", { status: 404 });
+    const asset =
+      assets[url.pathname] ??
+      (!url.pathname.split("/").at(-1)?.includes(".")
+        ? assets["/index.html"]
+        : undefined);
+    if (!asset) return new Response("Not found", { status: 404 });
+    const bytes = Uint8Array.from(atob(asset.body), (c) => c.charCodeAt(0));
+    return new Response(request.method === "HEAD" ? null : bytes, {
+      headers: {
+        "Content-Type": asset.mime,
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "same-origin",
+        "Cache-Control": url.pathname.startsWith("/assets/")
+          ? "public, max-age=31536000, immutable"
+          : "no-cache",
+      },
+    });
+  },
+};

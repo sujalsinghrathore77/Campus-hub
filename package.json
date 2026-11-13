@@ -5,15 +5,23 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc -b && vite build",
-    "typecheck": "tsc -b",
-    "test": "vitest run"
+    "build": "tsc -b && tsc -p tsconfig.server.json --noEmit && vite build && node scripts/build-worker.mjs",
+    "typecheck": "tsc -b && tsc -p tsconfig.server.json --noEmit",
+    "test": "vitest run",
+    "dev:server": "node scripts/dev-server.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:local": "node scripts/operator.mjs migrate",
+    "test:worker": "node scripts/smoke-worker.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.9.6"
+    "react-router-dom": "^7.9.6",
+    "@stacksjs/ts-webp": "0.1.7",
+    "fast-png": "8.0.0",
+    "jpeg-js": "0.4.4",
+    "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
@@ -22,6 +30,9 @@
     "fake-indexeddb": "^6.2.4",
     "typescript": "~5.9.3",
     "vite": "^7.2.2",
-    "vitest": "^4.0.9"
+    "vitest": "^4.0.9",
+    "drizzle-kit": "0.31.11",
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2"
   }
 }

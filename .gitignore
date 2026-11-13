@@ -3,3 +3,11 @@ dist/
 *.tsbuildinfo
 playwright-report/
 test-results/
+.env*
+!.env.example
+.dev.vars*
+.local-data/
+.sites-runtime/
+.wrangler/
+
+server/generated-assets.ts

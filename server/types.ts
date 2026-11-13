@@ -1,0 +1,89 @@
+import type {
+  CommunityState,
+  DemoState,
+  DemoUser,
+  Club,
+  Membership,
+  Venue,
+} from "../src/data/models";
+export interface Result<T = Record<string, unknown>> {
+  success: boolean;
+  results: T[];
+  meta: { changes?: number };
+}
+export interface Statement {
+  bind(...values: unknown[]): Statement;
+  all<T = Record<string, unknown>>(): Promise<Result<T>>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  run(): Promise<Result>;
+}
+export interface Database {
+  prepare(sql: string): Statement;
+  batch<T = Record<string, unknown>>(
+    statements: Statement[],
+  ): Promise<Result<T>[]>;
+}
+export interface Bucket {
+  put(
+    key: string,
+    body: ArrayBuffer | Uint8Array,
+    options?: unknown,
+  ): Promise<unknown>;
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  delete(key: string): Promise<void>;
+}
+export interface Env {
+  DB?: Database;
+  BUCKET?: Bucket;
+  HOLD_TTL_MINUTES?: string;
+  CAMPUS_PILOT_CONFIG?: string;
+  CAMPUS_OPERATOR_CONFIG?: string;
+}
+export interface Identity {
+  id: string;
+  email: string;
+  name: string;
+}
+export interface Account extends Identity {
+  collegeId: string;
+  collegeName: string;
+  year: number;
+  pilot: boolean;
+}
+export interface Directory {
+  users: DemoUser[];
+  clubs: Club[];
+  memberships: Membership[];
+}
+export interface Snapshot {
+  collegeId: string;
+  revision: number;
+  state: CommunityState;
+  directory: Directory;
+  bookings: (DemoState["bookings"][number] & {
+    userId: string;
+    expiresAt: string;
+  })[];
+  venues: (Venue & {
+    opens: number;
+    closes: number;
+    increment: number;
+    approvalChain: string[];
+  })[];
+}
+export interface SharedSession {
+  user: DemoUser;
+  college: { id: string; name: string; pilot: boolean };
+  clubs: Club[];
+  memberships: Membership[];
+  users: DemoUser[];
+  venues: Snapshot["venues"];
+  state: CommunityState;
+  bookings: DemoState;
+  serverTime: string;
+  page: {
+    nextCursor: string | null;
+    limit: number;
+    nextDetailOffset: number | null;
+  };
+}

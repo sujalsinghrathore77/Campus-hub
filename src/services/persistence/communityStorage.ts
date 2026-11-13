@@ -12,6 +12,7 @@ export const COMMUNITY_KEY = "campusevent.community.v2";
 export function readCommunity(
   storage: StoragePort,
   key = COMMUNITY_KEY,
+  includeCatalog = true,
 ): CommunityState {
   const raw = readStorage(storage, key);
   if (raw === null) {
@@ -43,7 +44,8 @@ export function readCommunity(
   let issue = "json";
   try {
     const state: unknown = migrateOptionalV2Fields(JSON.parse(raw));
-    if (validCommunityState(state)) return includeFeedCatalog(state);
+    if (validCommunityState(state))
+      return includeCatalog ? includeFeedCatalog(state) : state;
     issue = communityIssue(state);
   } catch {
     /* Neither parse nor schema failure writes to storage. */

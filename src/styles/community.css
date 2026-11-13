@@ -1462,3 +1462,7 @@ figcaption {
   padding: 8px 0 max(4px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
+
+.community-feed > .text-button { margin: 0 18px 10px; }
+.shared-paging { padding: 12px 0; text-align: center; }
+.demo-toolbar { flex-wrap: wrap; gap: 8px; }

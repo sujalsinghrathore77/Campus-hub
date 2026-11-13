@@ -1,6 +1,6 @@
 # CampusEvent publishing phase — verification record
 
-**Latest verified result:** booking-calendar upgrade: **138/138 tests**, type check and production build passed. Next-week booking/refresh, date navigation, full-day prevention, error recovery and mobile/desktop browser checks passed. Existing design, storage schema and saved dates are preserved. Private publication is being prepared.
+**Latest verified result:** booking-calendar upgrade: **138/138 tests**, type check and production build passed. Next-week booking/refresh, date navigation, full-day prevention, error recovery and mobile/desktop browser checks passed. Existing design, storage schema and saved dates are preserved. The booking upgrade is deployed successfully to the existing private Site.
 
 The sections below retain earlier implementation evidence. The ordered maintenance audit at the end records the latest prompt and final module paths.
 
@@ -204,6 +204,33 @@ The data, permissions and acceptance states for every screen are in `docs/flows.
 - [x] Type check, production build and import-cycle/whitespace review completed. Original unknown-date test was updated to test an out-of-window date under the new rules; its assertion now checks the specific 90-day message. No assertions disabled.
 - [x] Documentation: new `docs/booking.md`; README, architecture, flows and debugging guide updated. Evidence: `booking-calendar-358.png`, `booking-fully-booked-358.png`, `booking-calendar-390.png`, `booking-calendar-desktop.png` in parent outputs.
 - [x] Clean normal-preview direct route/reload produced no new console errors. Local preview remains on port 5180. No attendance, staff panels or unrelated features added.
-- [ ] Privately deploy the exact checked booking snapshot; preserve existing owner-only access.
+- [x] Source helper pushed booking snapshot `f6225d0560988496888cfe2005eda11ff0565079` with its matching static build archive. Native private deployment returned **succeeded** at `https://campusevent-student-ssr.jovialpearl33.chatgpt.site`.
+- [x] Deployment `appgdep_6af5577a7a248191871eab689172a78b`; saved version `appgprj_6af4b83706388191b1d10c491244082f~appgver_83b44f40f9cc8191916ff0021301b6db`. Owner-only access/tunnel settings unchanged. This outcome note is recorded locally after the pushed implementation snapshot.
 
 Limit: local demo holds are not shared or atomic venue reservations across devices/tabs. A server-backed availability/booking operation remains a future integration boundary, not claimed by this change.
+
+
+## Shared-account pilot — 13 November 2026
+
+This entry supersedes the earlier local-only integration limits. Previous evidence and deployment notes remain intact.
+
+- [x] Audited the React/service/storage/deployment structure and existing 138-test baseline. Preserved original browser data and compact approved design.
+- [x] Inspected Sites runtime, storage and identity contracts; selected its supported Worker/D1/R2/ChatGPT sign-in architecture. No purchased service, second auth provider or audience change.
+- [x] Added college-scoped schema, foreign keys, indexes, schema-only versioned migrations, isolated seeds and guarded atomic writes with mutation receipts/audit records. No request-side DDL or destructive production migration.
+- [x] Integrated trusted Sites visitor headers, exact-invitation admission, student-only enrolment, disabled-member rejection and server-loaded club roles. Public self-promotion is unavailable. Controlled setup requires a known authenticated user ID/email and active college membership.
+- [x] Connected publishing, feeds/details, interests/saves/follows, registration/waitlisting, questions/replies/moderation, updates/notifications, registrant management, company consent/connections and booking operations to shared API adapters. Added timeout/error/retry handling, bounded pages, protected projections and per-tab editor recovery. No silent local fallback.
+- [x] Added R2 poster uploads/read/retirement with permission, MIME/decode/size/pixel checks, safe IDs, retry receipts and reference-race protection. Staged failures clean only their own object; uncertain orphans are retained for operator review.
+- [x] Concurrent final-place and overlap checks pass against real SQLite transactions. Cancellation/promotion and retry receipts share atomic commits. Capacity reductions below commitments are refused without removing registrations. Booking expiry/IST/server time/adjacency/ownership remain authoritative on the server; requests remain pending.
+- [x] `/demo/` preserves original localStorage/IndexedDB data, role switch, sample events, seeded hours/shift/certificates. No demo import or privilege migration is performed.
+- [x] Local browser, independent host cookies: lead created an event, uploaded the supplied image and published; student saw event/poster, followed, saved, registered and asked; lead saw registration/question and replied/posted an update; student saw reply/update and retained follow/save/registration after sign-out/sign-in. These are **simulated development identities**, not real provider verification.
+- [x] Local browser: student's pending hold appeared anonymously in the organiser session; overlap displayed an actionable error and disabled submission. Server tests cover conflicting concurrent submits, adjacency, expiry and another user's cancellation rejection.
+- [x] Mobile 390×844 and desktop 1280×900 preserved compact poster/details layout and navigation. Evidence in parent outputs: `campusevent-shared-mobile.jpg`, `campusevent-shared-desktop.jpg`. `/demo/` still displayed Asha and original labelled TechFest records. The one captured Vite websocket warning predated the restarted preview; no application crash was observed.
+- [x] 158 tests passed across 7 files, including 20 shared-server tests, an actual HTTP listener/SQLite test, original service/booking/IndexedDB tests, permissions, invitation/revocation, consent, uploads, failure rollback, capacity, waitlists and notifications. Type checks passed. Built Worker smoke checks passed for assets, routing, sessions, permissions and persistent writes. Final release checks are recorded below.
+- [x] README, architecture, debugging, controlled pilot setup, mode-specific older docs and safe environment example updated. Internal aggregate reads/college serialization are documented as a small-pilot scaling limitation.
+- [x] Production runtime configuration contains the supplied AIT invitation, The BigO, Sahitya, Nature watch and 120-minute pending hold expiry. No college domain, real lead, venue hours or verified academic year was guessed.
+- [ ] Real hosted sign-in and college-account admission: not yet verified.
+- [ ] Real two-user hosted flow: not yet verified. Existing Site audience is still owner-only; no second viewer or real lead assignment is provided.
+- [ ] Real-college booking verification: actual venue/resource configuration is missing.
+- [ ] Private release: source workflow and deployment pending; preserve same project and owner-only access. The initial expired source credential was renewed through the supported workflow; no credential expiry was altered and no bypass token was used.
+
+Deferred as requested: attendance, biometrics/QR, staff approval screens/decisions, payments, verified hours/credits/certificate issuance, emails and push delivery. Local browser checks and SQLite/bundle tests do not make the app production-ready or verify Cloudflare D1/R2.

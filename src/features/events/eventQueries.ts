@@ -54,6 +54,7 @@ export function inputFromEvent(event: EventPost): PostInput {
   };
 }
 export function eventCounts(event: EventPost, state: CommunityState) {
+  if (event.sharedCounts) return event.sharedCounts;
   return {
     interested:
       event.details.seedInterestedCount +
@@ -72,21 +73,30 @@ export function eventCounts(event: EventPost, state: CommunityState) {
     ).length,
   };
 }
-export function canManage(event: EventPost, userId: string) {
-  return memberships.some(
+export function canManage(
+  event: EventPost,
+  userId: string,
+  assigned = memberships,
+) {
+  return assigned.some(
     (m) =>
       m.userId === userId &&
       m.clubId === event.details.clubId &&
       m.role === "lead",
   );
 }
-export function eligible(event: EventPost, userId: string) {
-  const user = demoUsers.find((u) => u.id === userId);
+export function eligible(
+  event: EventPost,
+  userId: string,
+  users = demoUsers,
+  assigned = memberships,
+) {
+  const user = users.find((u) => u.id === userId);
   if (!user) return false;
   return event.details.eligibilityRule === "year-1"
     ? user.year === 1
     : event.details.eligibilityRule === "club-members"
-      ? memberships.some(
+      ? assigned.some(
           (m) => m.userId === userId && m.clubId === event.details.clubId,
         )
       : true;
@@ -96,6 +106,8 @@ export function registrationAvailability(
   state: CommunityState,
   userId: string,
   now = Date.now(),
+  users = demoUsers,
+  assigned = memberships,
 ): { label: string; allowed: boolean; waitlist: boolean } {
   const d = event.details;
   const own = state.registrations.find(
@@ -117,7 +129,7 @@ export function registrationAvailability(
     return { label: "Registration closed", allowed: false, waitlist: false };
   if (now < Date.parse(d.registrationOpensAt))
     return { label: "Opens soon", allowed: false, waitlist: false };
-  if (!eligible(event, userId))
+  if (!eligible(event, userId, users, assigned))
     return { label: "Not eligible", allowed: false, waitlist: false };
   if (d.capacity !== null && eventCounts(event, state).registered >= d.capacity)
     return {

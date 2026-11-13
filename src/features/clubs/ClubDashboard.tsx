@@ -1,3 +1,5 @@
+import { SharedPaging } from "../../components/SharedPaging";
+import { sharedMode } from "../../services/shared/runtime";
 import { ArrowRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -46,9 +48,9 @@ export function ClubDashboard({ show }: { show: Show }) {
               } as const
             )[tab as "Published"],
         );
-  function create() {
+  async function create() {
     try {
-      const e = community.createDraft(membershipId, requestId);
+      const e = await community.createDraft(membershipId, requestId);
       navigate(`/club/posts/${e.id}/edit`);
     } catch (e) {
       setError((e as Error).message);
@@ -61,10 +63,13 @@ export function ClubDashboard({ show }: { show: Show }) {
         eyebrow="Create something worth showing up for"
       />
       <div className="workspace-intro">
-        <Badge>Club lead · local demo</Badge>
+        <Badge>
+          {sharedMode ? "Assigned club lead" : "Club lead · local demo"}
+        </Badge>
         <p className="muted">
-          Manage posts for your authorised clubs. Role switching is a demo, not
-          secure authorisation.
+          {sharedMode
+            ? "Manage posts for the clubs assigned to your account."
+            : "Manage posts for your authorised clubs. Role switching is a demo, not secure authorisation."}
         </p>
         <Link className="text-button" to="/">
           Preview student panel <ArrowRight size={13} />
@@ -112,6 +117,7 @@ export function ClubDashboard({ show }: { show: Show }) {
         </Button>
         <button
           className="text-button"
+          hidden={sharedMode}
           onClick={() =>
             show({
               title: "Srujana sample · historical demo",
@@ -197,6 +203,7 @@ export function ClubDashboard({ show }: { show: Show }) {
               </Card>
             );
           })}
+        <SharedPaging />
         <p className="demo-note">
           Interest, registration and attendance are separate. Attendance remains
           deferred.

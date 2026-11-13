@@ -1,3 +1,5 @@
+> This document describes the preserved local demo under `/demo/`. For the shared-account implementation and current verification status, see [architecture.md](architecture.md), [pilot-setup.md](pilot-setup.md) and the latest CHECKLIST entry.
+
 # Booking calendar
 
 The booking screens retain the original visual design, pending-approval flow and `campusevent.demo.v1` records. No saved date is shifted or rewritten by this upgrade.

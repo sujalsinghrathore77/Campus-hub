@@ -4,6 +4,7 @@ export interface CommunityPort {
   read(): CommunityState;
   mutate<T>(operation: (state: CommunityState) => T): T;
   currentUser(): DemoUser;
+  users(): DemoUser[];
   stamp(): string;
   now(): number;
   assertPublic(state: CommunityState, eventId: string): EventPost;
