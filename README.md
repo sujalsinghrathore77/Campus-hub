@@ -46,3 +46,7 @@ See [pilot setup](docs/pilot-setup.md), [architecture](docs/architecture.md), [d
 - This is a small invitation-only pilot implementation. Aggregate reads and college-level optimistic serialization need a narrower transaction design and load testing before a wider campus rollout.
 
 Attendance, QR/biometrics, verified hours, credits, certificates, staff approval screens, payments, email and push delivery remain deferred. Seeded hours, shifts and certificates appear only in `/demo/`.
+
+## Verification on 13 November 2026
+
+Private deployment and all 26 D1 application tables verified. Real sign-out/sign-in through the supported provider returned the supplied college account to the AIT shared feed. The account is an active student with no lead assignment. Two-user hosted publishing, hosted poster transfer and real-college bookings remain unverified until initial leads, an authorised second viewer and actual venues are supplied. Detailed local two-session evidence and release IDs are in CHECKLIST.md.

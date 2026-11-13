@@ -1466,3 +1466,9 @@ figcaption {
 .community-feed > .text-button { margin: 0 18px 10px; }
 .shared-paging { padding: 12px 0; text-align: center; }
 .demo-toolbar { flex-wrap: wrap; gap: 8px; }
+
+.campus-clubs h2 { font-size: 18px; margin-bottom: 6px; }
+.campus-club { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line, #e8e7e2); }
+.campus-club:last-child { border-bottom: 0; }
+.campus-club strong { flex: 1; font-size: 13px; }
+.campus-club .avatar { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; background: #ece9ff; color: #3d2cda; font-size: 11px; font-weight: 700; }

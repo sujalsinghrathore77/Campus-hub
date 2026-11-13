@@ -4,6 +4,8 @@ import { assets } from "./generated-assets";
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/favicon.ico")
+      return Response.redirect(new URL("/favicon.svg", url).href, 308);
     if (url.pathname.startsWith("/api/")) return api(request, env);
     if (!["GET", "HEAD"].includes(request.method))
       return new Response("Not found", { status: 404 });

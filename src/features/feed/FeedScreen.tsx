@@ -1,3 +1,4 @@
+import { clubs } from "../../data/communityFixtures";
 import { sharedMode } from "../../services/shared/runtime";
 import { SharedPaging } from "../../components/SharedPaging";
 import { Bell, Bookmark, Search, X } from "lucide-react";
@@ -21,6 +22,8 @@ export function StudentFeed({
   const [filter, setFilter] = useState("All");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [clubError, setClubError] = useState("");
+  const [followingClub, setFollowingClub] = useState("");
   useEffect(() => {
     setFilter("All");
     setQuery("");
@@ -146,13 +149,57 @@ export function StudentFeed({
                 ? "Tap Save on an event to keep it here."
                 : filter === "Following"
                   ? "Follow a club from a post to see its events here."
-                  : "Try another title, club or venue."}
+                  : sharedMode && !query
+                    ? "Events will appear here when your club organisers publish."
+                    : "Try another title, club or venue."}
             </p>
             {filter === "Following" && (
               <button className="text-button" onClick={() => setFilter("All")}>
                 Explore all events
               </button>
             )}
+          </Card>
+        )}
+        {sharedMode && !savedOnly && events.length === 0 && !query && (
+          <Card className="campus-clubs">
+            <h2>Meet your campus clubs</h2>
+            <p className="muted">
+              Follow a club to find its events in Following.
+            </p>
+            {clubs.map((club) => {
+              const followed = state.follows.some(
+                (f) => f.userId === user.id && f.clubId === club.id,
+              );
+              return (
+                <div className="campus-club" key={club.id}>
+                  <span className="avatar">{club.initials}</span>
+                  <strong>{club.name}</strong>
+                  <button
+                    className="chip"
+                    disabled={!!followingClub}
+                    aria-pressed={followed}
+                    onClick={async () => {
+                      setFollowingClub(club.id);
+                      try {
+                        await community.setFollow(club.id, !followed);
+                        setClubError("");
+                      } catch (e) {
+                        setClubError((e as Error).message);
+                      } finally {
+                        setFollowingClub("");
+                      }
+                    }}
+                  >
+                    {followingClub === club.id
+                      ? "Saving…"
+                      : followed
+                        ? "Following"
+                        : "Follow"}
+                  </button>
+                </div>
+              );
+            })}
+            {clubError && <p role="alert">{clubError}</p>}
           </Card>
         )}
         <SharedPaging />
