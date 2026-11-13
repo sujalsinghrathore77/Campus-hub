@@ -238,3 +238,44 @@ Deferred as requested: attendance, biometrics/QR, staff approval screens/decisio
 - [x] Hosted-log review found repeated missing-favicon 404s. Added the app SVG icon and legacy icon redirect. Added the configured club list to the empty shared feed so an invited student can see/follow real clubs before the first publication; no sample events are imported. Release polish validation/publication recorded below.
 
 - [x] Added client request tests for uncertain writes retaining their original key, committed writes retaining keys until refresh acknowledgement, and expired HTML authentication gates becoming explicit recoverable sign-in state. All 161 tests and both type checks passed before final packaging.
+
+
+### Final private release and verified limits
+
+- [x] Final pushed source: `a8c19695ff7ba87036f779d6a942df4c48a7870b`. Matching Worker archive privately deployed successfully at `https://campusevent-student-ssr.jovialpearl33.chatgpt.site`.
+- [x] Deployment: `appgdep_6af6a3fa45648191afcd2c17a354c761`. Saved version: `appgprj_6af4b83706388191b1d10c491244082f~appgver_5e73e036df40819199e1461472aabb20`. Runtime revision 1, original owner-only audience preserved.
+- [x] Final 161 tests across 8 files passed; frontend/server type checks, production build, built Worker smoke and whitespace checks passed. Original 138 tests retained. Browser polish verified on the actual deployed release.
+- [x] Real provider sign-out/sign-in succeeded with the supplied account; server-scoped AIT college membership is active and the three clubs are present. Hosted club membership table has zero lead assignments, as intended.
+- [x] Real authenticated follow write succeeded and survived a full reload, exercising same-origin CSRF, server role context and guarded D1 commit. Restored the account's initial unfollowed preference through the UI. No sample events, real venue holds or destructive tests were created in production.
+- [x] Final mobile hosted screenshot: `campusevent-hosted-pilot.jpg` in parent outputs; earlier shared-event screenshots are explicitly local two-account test evidence. No local test sign-in controls are in the deployed Worker.
+- [ ] Full two-user **hosted** publishing/registration/poster transfer remains unverified: no initial real lead or second authorised Site viewer was supplied. Actual college venue configuration is also missing. These are setup/verification gates, not simulated as completed. R2 transfer across real accounts remains unverified.
+- [x] Source, migration/recovery/role setup instructions and environment example are reviewable. This post-deployment outcome note is local documentation following the pushed implementation snapshot; it is included in the final source ZIP.
+
+
+## Milestone A — UI freeze and gap audit (13 November 2026)
+
+- [x] Stopped at Milestone A; no Milestone B screen, role migration, approval decision or deployment started. Preserved existing uncommitted release notes.
+- [x] Captured all four original demo screens before edits at verified CSS/image sizes 358×844 and 390×844; used the same account/date/scroll positions for the eight post-documentation captures. Raw evidence: parent `milestone-a/baseline/` and `milestone-a/after/`.
+- [x] Re-ran typecheck (exit 0), production build (exit 0), 161 tests in 8 files (exit 0) and built Worker smoke (exit 0). Exact stdout/stderr is preserved in `milestone-a/*.log` and `milestone-a/REPORT.md`; the smoke's deliberate 403 is not suppressed.
+- [x] Extracted existing palette, font, radii, spacing, sizing and icon rules into `docs/ui-freeze.md`. No new visual language or product CSS/source was introduced. Hash check: 98 tracked product files, zero changes.
+- [x] Read hosted access and D1 evidence: one allowed account, one authenticated user/active college member; zero club memberships, real venues/bookings/events/assets. Existing hosted student feed loads at 390px. No audience, runtime configuration, role or data changes made.
+- [ ] Hosted two-user + poster journey remains **not run**: no named/assigned lead and no second independently authorised hosted account/session. Local simulations are not counted.
+- [x] Documented the supported server-controlled initial club-lead assignment and verification/revocation procedure. See `docs/staff-role-boundary.md` and `docs/pilot-setup.md`.
+- [ ] Working staff-role assignment remains unavailable: existing server/schema accept lead/member only. Documented the exact unsupported boundary and future controlled onboarding requirements without pretending staff grants work or implementing Milestone B.
+- [x] Read-only browser flows: four-screen navigation; Book/Slot/Volunteer direct link, refresh and Back to Home at 390px; no writes submitted. Captured local/hosted console queries returned no errors or warnings.
+- [x] Book's final request card is reachable above bottom navigation after scrolling: 11px clearance at 390px. No fix applied.
+- [x] Pixel-level comparison performed without masks/tolerance: seven pairs byte-identical; Home at 358px has 78 changed pixels out of 302152, maximum channel delta 17. Two repeated captures each have 123 changed pixels relative to the preserved baseline. Evidence and difference-detail image retained. Source hashes are unchanged; capture/rasterisation variance is only an inference.
+- [ ] Do not mark the entire eight-pair freeze as zero-diff: the Home 358px capture difference remains unresolved. No source/UI change exists to revert.
+- [x] Proposed visual changes are listed, not applied: disabled Event ended appearance; existing 40–41px controls versus desired 44px targets. Staff reference attachments were not applied to the student shell.
+
+Report, screenshots, exact command output, pixel comparison, viewport metadata and blockers: `outputs/milestone-a/REPORT.md`. The milestone ends here with the listed verification/setup gaps; do not begin Milestone B automatically.
+
+## Demo-first student review — 13 November 2026
+
+- [x] Explicit latest request supersedes Milestone A's visual freeze only for this demo-review change. Prior notes and evidence retained; staff panels remain out of scope.
+- [x] Single `src/config/reviewEntry.ts` setting redirects only bare GET/HEAD to `/demo/`, non-cacheable; Vite and deployed Worker use the same choice. API/auth/callback/shared deep links are excluded.
+- [x] Restored original compact TechFest/Robotics/E-Cell demo cards and compact demo label with existing tokens/classes. Historical Srujana remains available after the original posts; extended actions remain on event details. Book, 90-day calendar and Volunteer samples retained.
+- [x] Fresh demos receive usable relative dates and a sample hold once; existing demo bytes/edits/actions are preserved on refresh. Added storage-failure, corruption-preservation and year-boundary tests.
+- [x] 176 tests across 10 files, frontend/server typecheck, production build and built Worker smoke passed. Existing feed order assertions were updated to the requested original-posts-first ordering, with all filtering/history/action assertions retained.
+- [x] Separate fresh local origin at bare `http://127.0.0.1:5182/` redirected to populated `/demo/`. Registered TechFest, applied to Robotics, booked Main Auditorium next week (20 Nov 2026, 4–8 PM), opened Volunteer, refreshed and used Back. Home retained Registered/Applied and Book retained the request. No console errors/warnings in the captured query.
+- [ ] Final private deployment, hosted acceptance, shared-write comparison and 358/390 screenshots pending below.

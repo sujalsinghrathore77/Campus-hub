@@ -162,10 +162,10 @@ export function selectFeedEvents(
   // Saved is a personal collection, independent of the last Home filter.
   if (savedOnly) filter = "All";
   const builtinOrder = [
-    "srujana-historical-sample",
     "techfest",
     "robo",
     "alumni",
+    "srujana-historical-sample",
   ];
   const text = query.trim().toLowerCase();
   return publicEvents(state, userId)

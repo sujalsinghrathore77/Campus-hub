@@ -2,7 +2,7 @@
 
 CampusEvent keeps the compact student design and adds a shared-account application: publishing, server-assigned club roles, registration/waitlisting, posters, discussions, updates, consent-based introductions and pending venue holds.
 
-The shared app is `/`. The preserved browser-local demonstration is `/demo/`. Shared failures never fall back to local data. Switching modes does not upload or erase existing demo records. The original local version is described in [docs/local-demo.md](docs/local-demo.md).
+During student review, the bare site URL temporarily redirects to `/demo/`. This choice lives in `src/config/reviewEntry.ts`; set `REVIEW_ENTRY_PATH` to `null` to restore shared Home. Existing shared deep links, dispatch sign-in/callback routes and `/api/` routes remain unchanged. The preserved browser-local demonstration is `/demo/`. Shared failures never fall back to local data. Switching modes does not upload or erase existing demo records. The original local version is described in [docs/local-demo.md](docs/local-demo.md).
 
 ## Run locally
 
@@ -49,4 +49,11 @@ Attendance, QR/biometrics, verified hours, credits, certificates, staff approval
 
 ## Verification on 13 November 2026
 
-Private deployment and all 26 D1 application tables verified. Real sign-out/sign-in through the supported provider returned the supplied college account to the AIT shared feed. The account is an active student with no lead assignment. Two-user hosted publishing, hosted poster transfer and real-college bookings remain unverified until initial leads, an authorised second viewer and actual venues are supplied. Detailed local two-session evidence and release IDs are in CHECKLIST.md.
+Private deployment and all 26 D1 application tables verified. Real sign-out/sign-in through the supported provider returned the supplied college account to the AIT shared feed. A real follow write persisted after reload; its original preference was restored. The account is an active student with no lead assignment. Two-user hosted publishing, hosted poster transfer and real-college bookings remain unverified until initial leads, an authorised second viewer and actual venues are supplied. Detailed local two-session evidence and release IDs are in CHECKLIST.md.
+
+
+## Populated demo review entry
+
+Fresh demo storage is seeded once with TechFest, Robotics volunteering and E-Cell dates relative to the first visit, plus a sample pending hold. Initialisation persists only the existing demo keys. Existing event edits, actions and holds are never re-dated or reset on refresh; older edited demos may therefore retain their original dates. Historical Srujana remains available later in the feed and at its demo route. The original three sample cards use the approved compact Home layout; extended actions remain available through event details. Home, Book, Pick a slot and Volunteer navigation stays below `/demo`.
+
+The demo uses browser storage/IndexedDB only. Opening and using it does not enrol a shared account or send application mutations to D1/R2. Sites' existing owner-private sign-in gate still protects access. No staff panels are started by this change.

@@ -1,5 +1,7 @@
 # Invitation-only pilot setup
 
+Milestone A re-verification and the explicit unsupported staff-role boundary are documented in [staff-role-boundary.md](staff-role-boundary.md). Faculty/HOD/resource-admin/super-admin roles cannot currently be assigned by the existing lead/member configuration. The frozen student UI protocol and extracted existing tokens are in [ui-freeze.md](ui-freeze.md).
+
 The existing Site remains owner-private. Its audience allowlist and this application's college admission are separate gates. Do not change audience or grant additional viewers without the owner's instruction. A college invitation does not change Sites access.
 
 ## Runtime configuration

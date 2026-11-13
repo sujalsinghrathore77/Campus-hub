@@ -618,7 +618,7 @@ describe("completed student feed", () => {
   it("includes the original three posts plus the historical Srujana card", () => {
     expect(
       selectFeedEvents(api.read(), "student-asha").map((e) => e.id),
-    ).toEqual(["srujana-historical-sample", "techfest", "robo", "alumni"]);
+    ).toEqual(["techfest", "robo", "alumni", "srujana-historical-sample"]);
   });
   it("adds the historical card to existing storage without resetting data or rewriting on read", () => {
     const old = api.read();
@@ -664,7 +664,7 @@ describe("completed student feed", () => {
       selectFeedEvents(api.read(), "student-asha", "Club events").map(
         (e) => e.id,
       ),
-    ).toEqual(["srujana-historical-sample", "techfest", "alumni"]);
+    ).toEqual(["techfest", "alumni", "srujana-historical-sample"]);
     expect(
       selectFeedEvents(api.read(), "student-asha", "Volunteer calls").map(
         (e) => e.id,

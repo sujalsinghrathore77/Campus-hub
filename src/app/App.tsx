@@ -1,3 +1,4 @@
+import { sharedMode } from "../services/shared/runtime";
 import { useEffect, useState } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { DemoToolbar } from "../components/communityUI";
@@ -38,13 +39,17 @@ function AppScreens() {
     const refresh = refreshBookings;
     window.addEventListener("storage", refresh);
     window.addEventListener("campusevent:community-change", refresh);
-    return () => window.removeEventListener("storage", refresh);
-    window.removeEventListener("campusevent:community-change", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("campusevent:community-change", refresh);
+    };
   }, []);
   const show = (o: Overlay | null) => setOverlay(o);
   const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);
   return (
-    <div className={`app-surface ${slot ? "slot-surface" : ""}`}>
+    <div
+      className={`app-surface ${!sharedMode ? "demo-surface" : ""} ${slot ? "slot-surface" : ""}`}
+    >
       <main className="screen-scroll" id="main-content">
         <DemoToolbar show={show} />
         {bookingError && (

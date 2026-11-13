@@ -1,3 +1,4 @@
+import { initialiseDemoSession } from "../../services/persistence/demoSession";
 import {
   createContext,
   useContext,
@@ -24,6 +25,7 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
   async function refresh() {
     try {
       if (sharedMode) await refreshShared();
+      else initialiseDemoSession();
       setState(community.read());
       setError("");
       setStatus(0);

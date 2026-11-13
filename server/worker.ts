@@ -1,9 +1,16 @@
+import { reviewEntryLocation } from "../src/config/reviewEntry";
 import { api } from "./http/api";
 import type { Env } from "./types";
 import { assets } from "./generated-assets";
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const entry = reviewEntryLocation(url, request.method);
+    if (entry)
+      return new Response(null, {
+        status: 302,
+        headers: { Location: entry, "Cache-Control": "no-store" },
+      });
     if (url.pathname === "/favicon.ico")
       return Response.redirect(new URL("/favicon.svg", url).href, 308);
     if (url.pathname.startsWith("/api/")) return api(request, env);

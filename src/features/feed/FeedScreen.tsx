@@ -1,3 +1,4 @@
+import { DemoFeedCard } from "./DemoFeedCard";
 import { clubs } from "../../data/communityFixtures";
 import { sharedMode } from "../../services/shared/runtime";
 import { SharedPaging } from "../../components/SharedPaging";
@@ -131,9 +132,13 @@ export function StudentFeed({
         </button>
       )}
       <div className="feed">
-        {events.map((e) => (
-          <EventCard key={e.id} event={e} show={show} />
-        ))}
+        {events.map((e) =>
+          !sharedMode && ["techfest", "robo", "alumni"].includes(e.id) ? (
+            <DemoFeedCard key={e.id} event={e} show={show} />
+          ) : (
+            <EventCard key={e.id} event={e} show={show} />
+          ),
+        )}
         {events.length === 0 && (
           <Card className="empty-state">
             <Bookmark size={25} />

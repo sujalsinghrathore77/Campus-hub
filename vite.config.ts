@@ -1,7 +1,26 @@
+import { reviewEntryLocation } from "./src/config/reviewEntry";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "review-entry",
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const entry = reviewEntryLocation(
+            new URL(req.url ?? "/", "http://local.test"),
+            req.method ?? "GET",
+          );
+          if (!entry) return next();
+          res.statusCode = 302;
+          res.setHeader("Location", entry);
+          res.setHeader("Cache-Control", "no-store");
+          res.end();
+        });
+      },
+    },
+  ],
   server: {
     port: 5180,
     strictPort: true,

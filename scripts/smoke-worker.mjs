@@ -42,7 +42,35 @@ const call = (path, body, user = "student-a") =>
     env,
   );
 try {
-  assert.equal((await call("/")).status, 200);
+  const entry = await call("/");
+  assert.equal(entry.status, 302);
+  assert.equal(entry.headers.get("Location"), "/demo/");
+  for (const path of [
+    "/events/shared-deep-link",
+    "/book",
+    "/volunteer",
+    "/callback",
+    "/signin-with-chatgpt",
+    "/signout-with-chatgpt",
+  ]) {
+    const response = await call(path);
+    assert.notEqual(response.status, 302);
+  }
+  const demoBefore = db.connection
+    .prepare("SELECT COUNT(*) n FROM mutations")
+    .get().n;
+  for (const path of [
+    "/demo/",
+    "/demo/book",
+    "/demo/book/main-auditorium/slot",
+    "/demo/volunteer",
+  ]) {
+    assert.equal((await call(path)).status, 200);
+  }
+  assert.equal(
+    db.connection.prepare("SELECT COUNT(*) n FROM mutations").get().n,
+    demoBefore,
+  );
   assert.equal((await call("/demo/book")).status, 200);
   const denied = await call("/api/mutations", {
     operation: "createDraft",
