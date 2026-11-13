@@ -59,6 +59,20 @@ export async function request<T>(
             ? body
             : JSON.stringify(body),
     });
+    if (!response.headers.get("Content-Type")?.includes("application/json")) {
+      const auth =
+        response.status === 401 ||
+        response.status === 403 ||
+        response.headers.get("Content-Type")?.includes("text/html");
+      throw new ApiError(
+        auth
+          ? "Your sign-in session needs attention. Sign in again to continue; your editor text is kept."
+          : "The server returned an unexpected response. Retry with the original request.",
+        auth ? 401 : response.status,
+        "SESSION_RESPONSE",
+        response.headers.get("X-Request-ID") ?? "",
+      );
+    }
     const value = await response.json();
     if (!response.ok) {
       if (response.status < 500 && response.status !== 409)
