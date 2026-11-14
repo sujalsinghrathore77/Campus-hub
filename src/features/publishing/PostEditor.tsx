@@ -1,3 +1,5 @@
+import { readEditorRecovery, keepEditorRecovery } from "../../services/persistence/editorRecovery";
+import { samplePosterFile } from "../../services/samplePoster";
 import { sharedMode } from "../../services/shared/runtime";
 import { Check, ImagePlus, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
@@ -39,25 +41,7 @@ export function PostEditor({ show }: { show: Show }) {
   const navigate = useNavigate();
   const event = state.events.find((e) => e.id === eventId);
   const recoveryKey = `campusevent.shared-draft:${community.currentUser().id}:${eventId}`;
-  function recovered() {
-    if (!sharedMode) return null;
-    try {
-      const value = JSON.parse(sessionStorage.getItem(recoveryKey) || "null");
-      if (!value || typeof value !== "object") return null;
-      const defaults = blankInput();
-      return Object.fromEntries(
-        Object.entries(defaults).map(([key, fallback]) => [
-          key,
-          key in value &&
-          (typeof value[key] === typeof fallback || fallback === null)
-            ? value[key]
-            : fallback,
-        ]),
-      ) as unknown as PostInput;
-    } catch {
-      return null;
-    }
-  }
+  const recovered = () => readEditorRecovery(recoveryKey, sharedMode);
   const [values, setValues] = useState<PostInput>(
     () => recovered() ?? (event ? inputFromEvent(event) : blankInput()),
   );
@@ -88,14 +72,7 @@ export function PostEditor({ show }: { show: Show }) {
     setNotice("");
   }, [eventId, event?.id]);
   useEffect(() => {
-    if (!sharedMode) return;
-    try {
-      if (JSON.stringify(values) !== savedValues)
-        sessionStorage.setItem(recoveryKey, JSON.stringify(values));
-      else sessionStorage.removeItem(recoveryKey);
-    } catch {
-      /* The open form still retains its input if browser recovery storage is unavailable. */
-    }
+    keepEditorRecovery(recoveryKey, values, JSON.stringify(values) !== savedValues, sharedMode);
   }, [values, savedValues, recoveryKey]);
   useEffect(() => {
     const focus = query.get("focus");
@@ -425,19 +402,7 @@ export function PostEditor({ show }: { show: Show }) {
                     setBusy(true);
                     let id: string | null = null;
                     try {
-                      const response = await fetch(
-                        "/srujana-historical-sample.jpeg",
-                      );
-                      if (!response.ok)
-                        throw new Error("Sample poster is unavailable.");
-                      const asset = await posters.upload(
-                        new File(
-                          [await response.blob()],
-                          "srujana-historical-sample.jpeg",
-                          { type: "image/jpeg" },
-                        ),
-                        event!.id,
-                      );
+                      const asset = await posters.upload(await samplePosterFile(), event!.id);
                       id = asset.id;
                       const old = values.posterId;
                       const next = {

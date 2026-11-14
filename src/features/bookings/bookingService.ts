@@ -1,3 +1,4 @@
+import { createDemoAvailabilityAdapter, createSharedAvailabilityAdapter } from "../../services/availabilityAdapters";
 import {
   sharedMode,
   session,
@@ -206,10 +207,7 @@ export async function loadAvailability(
   now = Date.now(),
 ) {
   if (sharedMode) {
-    const result = await request<{
-      blocks: ScheduleBlock[];
-      hours: { opens: number; closes: number; increment: number };
-    }>(`/api/bookings/availability?${new URLSearchParams({ venueId, date })}`);
+    const result = await createSharedAvailabilityAdapter(request).load({venueId,date});
     schedules.set(`${venueId}:${date}`, result.blocks);
     return {
       ...dayAvailability(venueId, date, [], now),
@@ -225,9 +223,11 @@ export async function loadAvailability(
       "availability",
     );
   }
+  const result = await createDemoAvailabilityAdapter(() => readState().bookings, () => now).load({venueId,date});
   const state = readState();
   return {
     ...dayAvailability(venueId, date, state.bookings, now),
+    blocks: result.blocks,
     bookings: state.bookings,
   };
 }

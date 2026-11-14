@@ -1,3 +1,5 @@
+import { subscribeBookingRefresh } from "./bookingSubscriptions";
+import { DemoWorkspace, StaffPreview } from "../features/workspace/DemoWorkspace";
 import { sharedMode } from "../services/shared/runtime";
 import { useEffect, useState } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
@@ -36,13 +38,7 @@ function AppScreens() {
     document.querySelector(".screen-scroll")?.scrollTo(0, 0);
   }, [location.pathname]);
   useEffect(() => {
-    const refresh = refreshBookings;
-    window.addEventListener("storage", refresh);
-    window.addEventListener("campusevent:community-change", refresh);
-    return () => {
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("campusevent:community-change", refresh);
-    };
+    return subscribeBookingRefresh(window, refreshBookings);
   }, []);
   const show = (o: Overlay | null) => setOverlay(o);
   const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);
@@ -61,6 +57,8 @@ function AppScreens() {
           </div>
         )}
         <Routes>
+          {!sharedMode && <Route path="/workspace" element={<DemoWorkspace />} />}
+          {!sharedMode && <Route path="/workspace/:role" element={<StaffPreview />} />}
           <Route path="/" element={<StudentFeed show={show} />} />
           <Route
             path="/sample/srujana"

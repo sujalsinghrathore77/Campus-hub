@@ -1,3 +1,4 @@
+import { decodeDemoSession } from "./demo/workspaceSession";
 import { communityFacade, serverNow } from "./shared/runtime";
 import {
   blankDetails,
@@ -92,7 +93,7 @@ export class CommunityService {
   currentUser() {
     const list = this.directory?.users ?? demoUsers;
     const selected = list.find(
-      (u) => u.id === readStorage(this.storage, `${this.key}:user`),
+      (u) => u.id === (this.directory ? readStorage(this.storage, `${this.key}:user`) : decodeDemoSession(readStorage(this.storage, `${this.key}:user`)).userId),
     );
     if (this.directory && !selected)
       throw appError(

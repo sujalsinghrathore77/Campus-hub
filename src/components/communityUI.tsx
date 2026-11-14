@@ -1,19 +1,14 @@
 import { sharedMode, session } from "../services/shared/runtime";
 import { ArrowLeft, ArrowRight, Bookmark, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { DevelopmentDiagnostics } from "../app/DevelopmentDiagnostics";
-import { useCommunity } from "../app/providers/CommunityProvider";
+import { Link } from "react-router-dom";
 import { useNavigationGuard } from "../app/providers/NavigationGuard";
-import { demoUsers } from "../data/communityFixtures";
 import { community } from "../services/communityService";
-import { Badge, Button, type Overlay } from "./ui";
+import { Button, type Overlay } from "./ui";
 export type Show = (overlay: Overlay | null) => void;
-export function DemoToolbar({ show }: { show: Show }) {
-  const { refresh } = useCommunity();
+export function DemoToolbar({ show: _show }: { show: Show }) {
   const { unsaved } = useNavigationGuard();
   const user = community.currentUser();
-  const navigate = useNavigate();
   const lead = community.leadMemberships().length > 0;
   if (sharedMode)
     return (
@@ -34,59 +29,17 @@ export function DemoToolbar({ show }: { show: Show }) {
     );
   return (
     <div className="demo-toolbar">
-      <button
+      <Link
         className="plain demo-user"
-        disabled={unsaved}
-        title={
-          unsaved ? "Save your edits before switching demo roles" : undefined
-        }
-        onClick={() =>
-          show({
-            title: "Demo role switch",
-            sheet: true,
-            body: (
-              <>
-                <p className="demo-disclaimer">
-                  Device-local demo. Switching users is not secure
-                  authorisation. All sample users share this browser; nothing is
-                  published to other devices.
-                </p>
-                {import.meta.env.DEV && (
-                  <DevelopmentDiagnostics
-                    close={() => show(null)}
-                    refresh={refresh}
-                  />
-                )}
-                <div className="demo-user-list">
-                  {demoUsers.map((u) => (
-                    <button
-                      key={u.id}
-                      className={`card ${u.id === user.id ? "current-user" : ""}`}
-                      onClick={() => {
-                        try {
-                          community.switchUser(u.id);
-                          show(null);
-                          navigate("/");
-                        } catch (e) {
-                          show({
-                            title: "Could not switch",
-                            body: <p>{(e as Error).message}</p>,
-                          });
-                        }
-                      }}
-                    >
-                      <span>{u.label}</span>
-                      {u.id === user.id && <Badge>Current</Badge>}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ),
-          })
-        }
+        to="/workspace"
+        aria-label={`Local demo · ${user.name} · open demo workspace`}
+        aria-disabled={unsaved || undefined}
+        tabIndex={unsaved ? -1 : undefined}
+        title={unsaved ? "Save your edits before switching demo roles" : "Open demo workspace"}
+        onClick={e => { if (unsaved) e.preventDefault(); }}
       >
         <UsersRound size={13} /> Local demo · {user.name}
-      </button>
+      </Link>
       {lead ? (
         <Link to="/club" className="workspace-link">
           Club workspace <ArrowRight size={12} />
