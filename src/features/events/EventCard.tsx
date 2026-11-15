@@ -296,7 +296,6 @@ export function EventCard({
           <br />
           {event.venue}
         </p>
-        {d.linkedBookingId&&d.venueState==="changed"&&<div role="status"><Badge tone="amber">Venue changed</Badge><p className="user-copy">{d.venueChangedReason} New registrations are paused.</p></div>}
         <div className="entry-badges">
           {d.linkedBookingId&&d.venueState!=="changed"&&event.venueBooking?.status==="confirmed"&&<Badge tone="green">Venue confirmed</Badge>}
           <Badge tone={d.pricing === "paid" ? "amber" : "green"}>
@@ -308,7 +307,15 @@ export function EventCard({
           </Badge>
           <span>{d.eligibility}</span>
         </div>
-        <p className="user-copy event-caption">{d.caption}</p>
+        <p className={`user-copy event-caption${d.linkedBookingId && d.venueState === "changed" ? " has-venue-change" : ""}`}>
+          {d.linkedBookingId && d.venueState === "changed" && (
+            <span className="event-venue-notice" role="status">
+              <Badge tone="amber">Venue changed</Badge><br />
+              {d.venueChangedReason} New registrations are paused.
+            </span>
+          )}
+          {d.caption}
+        </p>
         {expanded && (
           <div className="expanded-details">
             <p className="user-copy">{d.description}</p>

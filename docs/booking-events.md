@@ -37,6 +37,8 @@ Demo mode is explicitly simulated. On the first linked transition, one authorita
 
 A linked hosting-platform cloud task should call the writer, then read back its run ID. A schedule being saved is not evidence it ran unattended; final CHECKLIST/report records that separate verification. The Worker’s scheduled hook also remains available to an operator-provided cron binding.
 
+Current hosted blocker: Sites reports MCP-ready, but this chat exposes neither reminder tool. The official connection helper reports the CampusEvent plugin is already installed. Reopen in a new chat or reconnect it under Plugins → Personal → Created by you → CampusEvent, then verify the authenticated writer and persisted readback before creating the linked schedule. No schedule or unattended execution is claimed for M3.
+
 Manual local job (existing migrated database, no implicit reset):
 
 ```sh

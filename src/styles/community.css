@@ -134,6 +134,18 @@ a {
   overflow: hidden;
   min-width: 0;
 }
+.event-venue-notice {
+  display: block;
+  margin-bottom: 8px;
+}
+.event-venue-notice > .badge {
+  margin-bottom: 4px;
+}
+.event-caption.has-venue-change {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
 .social-club-row {
   display: flex;
   align-items: center;
