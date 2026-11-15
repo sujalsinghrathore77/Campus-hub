@@ -99,6 +99,10 @@ try {
     ).status,
     200,
   );
+  const discovery=await worker.fetch(new Request("https://campus.test/mcp",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})}),env);
+  assert.equal((await discovery.json()).result.tools.length,2);
+  const job=await worker.fetch(new Request("https://campus.test/mcp",{method:"POST",headers:{"oai-authenticated-user-id":"student-a","oai-authenticated-user-email":"student-a@pilot.test"},body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"run_booking_reminders",arguments:{}}})}),{...env,CAMPUS_MAINTENANCE_USER_ID:"student-a"});
+  assert.equal(job.status,200);assert.equal(db.connection.prepare("SELECT COUNT(*) n FROM maintenance_runs").get().n,1);
   console.log(
     "Built Worker smoke: assets, demo routing, shared session, permissions and persistent write passed.",
   );

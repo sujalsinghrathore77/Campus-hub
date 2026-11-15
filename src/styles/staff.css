@@ -159,3 +159,11 @@
 .staff-week-picker[open] p {margin-bottom:10px;}
 .staff-demo-toolbar a {position:relative;}
 .staff-demo-toolbar a::before {content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%);}
+
+/* M3 explicit freeze exception: reason fields do not show a browser resize grip. */
+.staff-sheet textarea[aria-label="Decision reason (required to decline)"],.staff-sheet textarea[aria-label="Block / override reason"] {resize:none;}
+.linked-venue-block {border-radius:20px;}
+
+.linked-venue-block .badge {justify-self:start;}
+
+.linked-venue-block {min-width:0;overflow-wrap:anywhere;}

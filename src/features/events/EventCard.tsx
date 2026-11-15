@@ -296,7 +296,9 @@ export function EventCard({
           <br />
           {event.venue}
         </p>
+        {d.linkedBookingId&&d.venueState==="changed"&&<div role="status"><Badge tone="amber">Venue changed</Badge><p className="user-copy">{d.venueChangedReason} New registrations are paused.</p></div>}
         <div className="entry-badges">
+          {d.linkedBookingId&&d.venueState!=="changed"&&event.venueBooking?.status==="confirmed"&&<Badge tone="green">Venue confirmed</Badge>}
           <Badge tone={d.pricing === "paid" ? "amber" : "green"}>
             {d.historicalDemo
               ? "Historical sample"

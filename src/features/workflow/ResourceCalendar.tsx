@@ -62,8 +62,8 @@ function BlockForm({venue,date:initial,close}:{venue:WorkflowVenue;date:string;c
   async function submit(e:FormEvent){e.preventDefault();const id=await run({kind:"block",key:freshKey(),venueId:venue.id,date,...range,label,reason,override:affected.length>0,affected:affected.map(b=>b.id+"@"+b.revision)});if(id)close();}
   return <StaffSheet title="Priority override" close={close}><form className="workflow-form staff-block-form" onSubmit={submit}>
     <h2 tabIndex={-1}>Priority override</h2><p className="muted">{venue.name}</p>
-    <label>Block date<input type="date" value={date} min={view.window.min} max={view.window.max} onChange={e=>{setDate(e.target.value);setReviewed("");}} required/></label>
-    <div className="workflow-actions"><label>Block start<input type="time" step={1800} value={start} onChange={e=>{setStart(e.target.value);setReviewed("");}} required/></label><label>Block end<input type="time" step={1800} value={end} onChange={e=>{setEnd(e.target.value);setReviewed("");}} required/></label></div>
+    <label>Block date<input type="date" value={date} min={view.window.min} max={view.window.max} onInput={e=>{setDate(e.currentTarget.value);setReviewed("");}} required/></label>
+    <div className="workflow-actions"><label>Block start<input type="time" step={1800} value={start} onInput={e=>{setStart(e.currentTarget.value);setReviewed("");}} required/></label><label>Block end<input type="time" step={1800} value={end} onInput={e=>{setEnd(e.currentTarget.value);setReviewed("");}} required/></label></div>
     <div className="staff-reason-chips" role="group" aria-label="Official block reason">{["Semester exam","Official event","Maintenance"].map(value=><button className={label===value?"selected":""} aria-pressed={label===value} type="button" key={value} onClick={()=>setLabel(value)}>{value}</button>)}</div>
     <label>Block label<input value={label} onChange={e=>setLabel(e.target.value)} minLength={3} maxLength={100} required/></label>
     <label>Note to affected clubs · reason required<textarea aria-label="Block / override reason" value={reason} onChange={e=>setReason(e.target.value)} minLength={5} maxLength={600} required/></label>

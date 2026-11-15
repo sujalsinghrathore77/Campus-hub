@@ -4,6 +4,7 @@ export type BookingStatus = "pending" | "confirmed" | "declined" | "expired" | "
 export interface Actor { id:string; name:string; collegeId:string; role:StaffRole|"lead"|"student"|"system"; clubIds:string[]; departments:string[]; venueIds:string[] }
 export interface WorkflowVenue { id:string; name:string; department:string; capacity:number; version:number; steps:ApprovalStep[]; hours?:{opens:number;closes:number;increment:number} }
 export interface WorkflowBooking {
+  eventId?:string;
   id:string; venueId:string; eventName:string; purpose:string; attendees:number; clubId:string; clubName:string; department:string; ownerId:string;
   date:string; start:number; end:number; recruit:boolean; status:BookingStatus; createdAt:string; expiresAt:string;
   revision:number; chainVersion:number; chain:ApprovalStep[]; step:number;

@@ -1,3 +1,4 @@
+import {mcp} from "./http/mcp";
 import { sweepColleges } from "./services/workflow";
 import { reviewEntryLocation } from "../src/config/reviewEntry";
 import { api } from "./http/api";
@@ -7,6 +8,7 @@ export default {
   async scheduled(_event: unknown, env: Env) { if(env.DB)await sweepColleges(env.DB,env); },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if(url.pathname==="/mcp")return mcp(request,env);
     const entry = reviewEntryLocation(url, request.method);
     if (entry)
       return new Response(null, {

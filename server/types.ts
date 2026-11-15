@@ -33,6 +33,7 @@ export interface Bucket {
   delete(key: string): Promise<void>;
 }
 export interface Env {
+  CAMPUS_MAINTENANCE_USER_ID?:string;
   DB?: Database;
   BUCKET?: Bucket;
   HOLD_TTL_MINUTES?: string;

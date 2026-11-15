@@ -1,0 +1,22 @@
+import {it,expect,vi,afterEach} from "vitest";
+import {DemoDataStorage,DEMO_DATA_KEY} from "../persistence/demoData";
+import {DemoWorkflowAdapter,freshWorkflow,readWorkflow,WORKFLOW_KEY,demoReviewers} from "../workflow/demoStore";
+import {COMMUNITY_KEY,readCommunity} from "../persistence/communityStorage";
+import {initialCommunity} from "../../data/communityFixtures";
+import {CommunityService,inputFromEvent} from "../communityService";
+const now=Date.parse("2026-11-15T05:00:00Z");
+afterEach(()=>vi.restoreAllMocks());
+it("commits local confirmation and draft atomically, preserves backups and survives failed writes/retries",async()=>{
+ const bytes=new Map([[WORKFLOW_KEY,JSON.stringify(freshWorkflow(now))],[COMMUNITY_KEY,JSON.stringify(initialCommunity())],[COMMUNITY_KEY+":user","lead-ieee"]]);let fail=false;
+ const raw={getItem:(k:string)=>bytes.get(k)??null,setItem:(k:string,v:string)=>{if(fail&&k===DEMO_DATA_KEY)throw Error("quota");bytes.set(k,v);}},port=new DemoDataStorage(raw);let role=0;
+ const adapter=new DemoWorkflowAdapter(()=>demoReviewers()[role],port,()=>now),id=readWorkflow(port)!.requests[0].id;
+ const command=()=>{const b=readWorkflow(port)!.requests[0];return{kind:"decide" as const,key:crypto.randomUUID(),id,expectedRevision:b.revision,stepId:b.chain[b.step].id,decision:"approve" as const,reason:"Reviewed"};};
+ await adapter.command(command());role=1;await adapter.command(command());role=2;const c=command(),before=bytes.get(COMMUNITY_KEY);fail=true;await expect(adapter.command(c)).rejects.toMatchObject({code:"STORAGE_WRITE"});expect(readWorkflow(port)!.requests[0].status).toBe("pending");expect(readCommunity(port).events.filter(e=>e.details.linkedBookingId)).toEqual([]);
+ fail=false;await adapter.command(c);await adapter.command(c);expect(readWorkflow(port)!.requests[0].status).toBe("confirmed");expect(readCommunity(port).events.filter(e=>e.details.linkedBookingId===id)).toHaveLength(1);expect(bytes.get(COMMUNITY_KEY)).toBe(before);
+ const service=new CommunityService(port,COMMUNITY_KEY,()=>now,()=>{},undefined,()=>({bookings:readWorkflow(port)!.requests,venues:readWorkflow(port)!.venues}));
+ const e=service.read().events.find(e=>e.details.linkedBookingId===id)!;expect(e.venueBooking?.status).toBe("confirmed");
+ fail=true;const canonical=bytes.get(DEMO_DATA_KEY);expect(()=>service.saveDraft(e.id,{...inputFromEvent(e),caption:"Draft edit"},e.details.revision)).toThrow();expect(bytes.get(DEMO_DATA_KEY)).toBe(canonical);fail=false;
+ const saved=service.saveDraft(e.id,{...inputFromEvent(e),caption:"Join the discussion",description:"A student discussion and presentation event.",entryRules:"Bring a college ID.",contact:"Ask IEEE."},e.details.revision);service.publish(saved.id);expect(readWorkflow(port)!.audit.some(a=>a.action==="event-published")).toBe(true);
+ const b=readWorkflow(port)!.requests[0];const lead={id:"lead-ieee",name:"Isha",role:"lead" as const,collegeId:"demo",clubIds:["ieee"],venueIds:[],departments:[]};await new DemoWorkflowAdapter(()=>lead,port,()=>now).command({kind:"cancel",key:crypto.randomUUID(),id,expectedRevision:b.revision,reason:"Student event rescheduled"});
+ expect(service.read().events.find(e=>e.id===saved.id)!.details.venueState).toBe("changed");expect(service.read().events.find(e=>e.id==="techfest")!.details.status).toBe("published");
+});

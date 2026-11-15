@@ -54,3 +54,14 @@ See [pilot-setup.md](pilot-setup.md) for invitation and role configuration. Atte
 - The demo booking clock advances only workflow expiry. Resetting clock does not reactivate terminal requests. It does not redate student events or alter registrations/applications. Preserve `campusevent.booking-workflow.v1` when debugging; do not delete original student keys.
 - Check `HOLD_TTL_MINUTES` and optional descending reminder thresholds in `BOOKING_REMINDER_MINUTES`. Deadlines display IST. SQL clock filtering releases holds regardless of queue access; notices are caught up on session/availability/workflow maintenance. Worker scheduled sweep exists, but hosted cron wiring is not configured/verified. Do not claim unattended notifications are delivered.
 - New migration is 0003; never edit already-applied 0000–0002. Confirm deployment schema and backup/forward-repair before retrying an interrupted migration. M2 does not reset data or change private access.
+
+
+## M3 linked events
+
+- Missing draft: confirm the booking is actually confirmed, has a verified owning club/lead and expected attendee count. A pending/rejected/expired request creates no draft. Use its eventId or canonical linkedBookingId, never a title match.
+- Duplicate creation is guarded by deterministic IDs, CAS retry receipts and event_booking_unique. Do not delete a duplicate-looking legacy unlinked event or attach it automatically.
+- Capacity/time error: linked place/time is read-only; capacity cannot exceed stored venue capacity. Request a new booking for a changed period. Database guards reject direct changes too.
+- Venue changed: original registrations are retained. New registrations and publication are blocked; the reason is recorded and users receive one in-app notice. Check booking history and its event’s venueState rather than changing client flags.
+- Demo linked state uses campusevent.booking-events.atomic.v1. Original community/workflow keys are retained backups. Do not remove the envelope or overwrite it from a backup to resolve an error. A failed quota write must leave both aggregates unchanged.
+- Reminder job: use authenticated Site MCP tools as the configured principal, read back the latest run ID, and inspect maintenance_runs. No staff role is granted by this configuration. Manual local job and scheduler verification requirements are documented in booking-events.md.
+- Native date/time input values in the override form now use input events, matching the editor’s native-field handling; confirm the affected-booking preview before acknowledgement. Never submit a default range after an entered value failed to update.

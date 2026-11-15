@@ -1,3 +1,4 @@
+import {sql} from "drizzle-orm";
 import {
   sqliteTable,
   text,
@@ -113,6 +114,7 @@ export const events = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.collegeId, t.id] }),
     index("event_feed").on(t.collegeId, t.status, t.createdAt, t.id),
+    uniqueIndex("event_booking_unique").on(t.collegeId,sql`json_extract(data, '$.details.linkedBookingId')`).where(sql`json_extract(data, '$.details.linkedBookingId') IS NOT NULL`),
     foreignKey({
       columns: [t.collegeId, t.clubId],
       foreignColumns: [clubs.collegeId, clubs.id],
@@ -648,3 +650,11 @@ export const bookingAudit=sqliteTable("booking_audit", {
 export const bookingNotices=sqliteTable("booking_notices", {
   collegeId:text("college_id").notNull().references(()=>colleges.id),id:text("id").notNull(),clubId:text("club_id").notNull(),requestId:text("request_id").notNull(),createdAt:text("created_at").notNull(),data:text("data").notNull(),
 }, t=>[primaryKey({columns:[t.collegeId,t.id]})]);
+
+export const maintenanceRuns=sqliteTable("maintenance_runs",{
+ collegeId:text("college_id").notNull().references(()=>colleges.id),
+ id:text("id").primaryKey(),
+ actorId:text("actor_id").notNull(),
+ ranAt:text("ran_at").notNull(),
+ data:text("data").notNull(),
+});

@@ -1,3 +1,4 @@
+import {decorateBooking,type BookingSource} from "../../src/services/bookingEvents/domain";
 import type { Account, SharedSession, Snapshot } from "../types";
 import {
   canManage,
@@ -46,7 +47,7 @@ export function projectSession(
   const state = emptyState();
   state.revision = full.revision;
   state.events = events.map((e) => ({
-    ...structuredClone(e),
+    ...decorateBooking(e,{bookings:snapshot.bookings as unknown as BookingSource[],venues:snapshot.venues}),
     sharedCounts: eventCounts(e, full),
   }));
   const bounded = <T>(rows: T[]) => rows.slice(eventOffset, eventOffset + 100);

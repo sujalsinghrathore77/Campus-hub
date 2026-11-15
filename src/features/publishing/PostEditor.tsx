@@ -41,7 +41,7 @@ export function PostEditor({ show }: { show: Show }) {
   const navigate = useNavigate();
   const event = state.events.find((e) => e.id === eventId);
   const recoveryKey = `campusevent.shared-draft:${community.currentUser().id}:${eventId}`;
-  const recovered = () => readEditorRecovery(recoveryKey, sharedMode);
+  const recovered = () => readEditorRecovery(recoveryKey, true);
   const [values, setValues] = useState<PostInput>(
     () => recovered() ?? (event ? inputFromEvent(event) : blankInput()),
   );
@@ -72,7 +72,7 @@ export function PostEditor({ show }: { show: Show }) {
     setNotice("");
   }, [eventId, event?.id]);
   useEffect(() => {
-    keepEditorRecovery(recoveryKey, values, JSON.stringify(values) !== savedValues, sharedMode);
+    keepEditorRecovery(recoveryKey, values, JSON.stringify(values) !== savedValues, true);
   }, [values, savedValues, recoveryKey]);
   useEffect(() => {
     const focus = query.get("focus");
@@ -253,7 +253,7 @@ export function PostEditor({ show }: { show: Show }) {
       values.venueMode === "tbc"
         ? "Venue to be confirmed"
         : values.venueMode === "booking"
-          ? "Venue approval pending"
+          ? event.details.linkedBookingId?values.venueName:"Venue approval pending"
           : values.venueName,
     details: { ...event.details, ...values },
   };
@@ -323,6 +323,8 @@ export function PostEditor({ show }: { show: Show }) {
               set={set}
               busy={busy}
               clubName={club.name}
+              linkedVenue={event.venueBooking}
+              linkedBookingId={event.details.linkedBookingId}
               onNext={() => saveAction("poster")}
             />
           )}
@@ -490,7 +492,7 @@ export function PostEditor({ show }: { show: Show }) {
                   {values.venueMode === "tbc"
                     ? "Venue will clearly say “Venue to be confirmed”."
                     : values.venueMode === "booking"
-                      ? "Publication is blocked while venue approval is pending."
+                      ? event.details.venueState==="changed"?"Venue changed. Request a new booking before publishing.":event.details.linkedBookingId&&event.venueBooking?.status==="confirmed"?"Venue confirmed. Your booking must remain confirmed when you publish.":"Publication is blocked while venue approval is pending."
                       : `Off-campus / online venue: ${values.venueName}`}
                 </p>
                 <Button

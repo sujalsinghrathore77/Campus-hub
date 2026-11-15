@@ -67,6 +67,7 @@ export async function api(request: Request, env: Env): Promise<Response> {
       return reply(await workflowCommand(env.DB,account,env,body),traceId);
     }
     if(request.method === "GET" && ["/api/session","/api/bookings/availability"].includes(url.pathname))await maintainWorkflow(env.DB,account,env);
+    if(request.method==="POST"&&url.pathname==="/api/mutations")await maintainWorkflow(env.DB,account,env);
     if (url.pathname === "/api/session" && request.method === "GET") {
       const bookingRole=await env.DB.prepare("SELECT role FROM workflow_staff WHERE college_id=? AND user_id=?").bind(account.collegeId,account.id).first<{role:string}>();
       return reply({...projectSession(await loadSnapshot(env.DB,account,Date.now()),account,url.searchParams),bookingRole:bookingRole?.role},traceId);

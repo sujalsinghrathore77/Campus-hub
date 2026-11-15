@@ -113,6 +113,7 @@ export function registrationAvailability(
   const own = state.registrations.find(
     (r) => r.userId === userId && r.eventId === event.id,
   );
+  if(d.venueState==="changed"||(d.linkedBookingId&&event.venueBooking?.status!=="confirmed"&&!eventEnded(event,now)))return {label:"Venue changed",allowed:false,waitlist:false};
   if (d.status === "cancelled" || d.cancellationReason)
     return { label: "Event cancelled", allowed: false, waitlist: false };
   if (eventEnded(event, now))

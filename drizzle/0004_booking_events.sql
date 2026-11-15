@@ -1,0 +1,21 @@
+CREATE UNIQUE INDEX event_booking_unique ON events(college_id,json_extract(data, '$.details.linkedBookingId')) WHERE json_extract(data, '$.details.linkedBookingId') IS NOT NULL;
+--> statement-breakpoint
+CREATE TRIGGER event_booking_insert BEFORE INSERT ON events WHEN json_extract(NEW.data,'$.details.linkedBookingId') IS NOT NULL BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM booking_requests b JOIN venue_resources v ON v.college_id=b.college_id AND v.id=b.venue_id WHERE b.college_id=NEW.college_id AND b.id=json_extract(NEW.data,'$.details.linkedBookingId') AND json_extract(b.data,'$.clubId')=NEW.club_id AND json_extract(NEW.data,'$.details.bookingId')=b.id AND json_extract(NEW.data,'$.details.venueMode')='booking' AND json_extract(NEW.data,'$.details.eventDate')=b.date AND json_extract(NEW.data,'$.details.startTime')=printf('%02d:%02d',b.start_minutes/60,b.start_minutes%60) AND json_extract(NEW.data,'$.details.endTime')=printf('%02d:%02d',b.end_minutes/60,b.end_minutes%60) AND json_extract(NEW.data,'$.details.capacity') BETWEEN 1 AND json_extract(v.data,'$.capacity') AND (NEW.status!='published' OR b.status='confirmed' OR json_extract(NEW.data,'$.details.venueState')='changed')) THEN RAISE(ABORT,'EVENT_BOOKING_INVALID') END;
+END;
+--> statement-breakpoint
+CREATE TRIGGER event_booking_update BEFORE UPDATE ON events BEGIN
+ SELECT CASE WHEN json_extract(OLD.data,'$.details.linkedBookingId') IS NOT NULL AND (json_extract(NEW.data,'$.details.linkedBookingId') IS NOT json_extract(OLD.data,'$.details.linkedBookingId') OR NEW.club_id!=OLD.club_id) THEN RAISE(ABORT,'EVENT_BOOKING_IMMUTABLE') END;
+ SELECT CASE WHEN json_extract(NEW.data,'$.details.linkedBookingId') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM booking_requests b JOIN venue_resources v ON v.college_id=b.college_id AND v.id=b.venue_id WHERE b.college_id=NEW.college_id AND b.id=json_extract(NEW.data,'$.details.linkedBookingId') AND json_extract(b.data,'$.clubId')=NEW.club_id AND json_extract(NEW.data,'$.details.bookingId')=b.id AND json_extract(NEW.data,'$.details.venueMode')='booking' AND json_extract(NEW.data,'$.details.eventDate')=b.date AND json_extract(NEW.data,'$.details.startTime')=printf('%02d:%02d',b.start_minutes/60,b.start_minutes%60) AND json_extract(NEW.data,'$.details.endTime')=printf('%02d:%02d',b.end_minutes/60,b.end_minutes%60) AND json_extract(NEW.data,'$.details.capacity') BETWEEN 1 AND json_extract(v.data,'$.capacity') AND (NEW.status!='published' OR b.status='confirmed' OR json_extract(NEW.data,'$.details.venueState')='changed')) THEN RAISE(ABORT,'EVENT_BOOKING_INVALID') END;
+END;
+--> statement-breakpoint
+CREATE TRIGGER registration_booking_insert BEFORE INSERT ON registrations WHEN NEW.status IN ('registered','waitlisted') BEGIN
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM events e LEFT JOIN booking_requests b ON b.college_id=e.college_id AND b.id=json_extract(e.data,'$.details.linkedBookingId') WHERE e.college_id=NEW.college_id AND e.id=NEW.event_id AND json_extract(e.data,'$.details.linkedBookingId') IS NOT NULL AND (b.status IS NOT 'confirmed' OR json_extract(e.data,'$.details.venueState')='changed')) THEN RAISE(ABORT,'EVENT_VENUE_CHANGED') END;
+END;
+--> statement-breakpoint
+CREATE TRIGGER registration_booking_update BEFORE UPDATE ON registrations WHEN NEW.status IN ('registered','waitlisted') AND NEW.status IS NOT OLD.status BEGIN
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM events e LEFT JOIN booking_requests b ON b.college_id=e.college_id AND b.id=json_extract(e.data,'$.details.linkedBookingId') WHERE e.college_id=NEW.college_id AND e.id=NEW.event_id AND json_extract(e.data,'$.details.linkedBookingId') IS NOT NULL AND (b.status IS NOT 'confirmed' OR json_extract(e.data,'$.details.venueState')='changed')) THEN RAISE(ABORT,'EVENT_VENUE_CHANGED') END;
+END;
+
+--> statement-breakpoint
+CREATE TRIGGER linked_booking_period_immutable BEFORE UPDATE ON booking_requests WHEN EXISTS(SELECT 1 FROM events e WHERE e.college_id=OLD.college_id AND json_extract(e.data,'$.details.linkedBookingId')=OLD.id) AND (NEW.venue_id IS NOT OLD.venue_id OR NEW.date IS NOT OLD.date OR NEW.start_minutes IS NOT OLD.start_minutes OR NEW.end_minutes IS NOT OLD.end_minutes OR json_extract(NEW.data,'$.clubId') IS NOT json_extract(OLD.data,'$.clubId')) BEGIN SELECT RAISE(ABORT,'NEW_BOOKING_REQUIRED'); END;

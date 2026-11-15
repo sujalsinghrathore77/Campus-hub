@@ -85,6 +85,10 @@ export type UpdateKind =
   | "deadline"
   | "cancellation";
 export interface EventDetails {
+  linkedBookingId?: string;
+  venueState?: "changed";
+  venueChangedReason?: string;
+  venueChangedAt?: string;
   clubId: string;
   authorId: string;
   status: EventLifecycle;
@@ -127,6 +131,7 @@ export interface EventDetails {
 }
 export type EventPost = CampusEvent & {
   details: EventDetails;
+  venueBooking?: {id:string;clubId:string;venueId:string;venueName:string;capacity:number;status:Booking["status"];date:string;startTime:string;endTime:string};
   sharedCounts?: {
     interested: number;
     registered: number;

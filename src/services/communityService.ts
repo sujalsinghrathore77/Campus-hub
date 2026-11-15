@@ -1,3 +1,6 @@
+import {decorateBooking,linkedInputErrors,type BookingContext} from "./bookingEvents/domain";
+import {demoData} from "./persistence/demoData";
+import {readWorkflow} from "./workflow/demoStore";
 import { decodeDemoSession } from "./demo/workspaceSession";
 import { communityFacade, serverNow } from "./shared/runtime";
 import {
@@ -33,7 +36,6 @@ import { validatePostInput } from "../features/publishing/postValidation";
 import { appError } from "../lib/errors";
 import type { CommunityPort } from "./communityPort";
 import {
-  browserStorage,
   readStorage,
   writeStorage,
 } from "./persistence/browserStorage";
@@ -89,6 +91,7 @@ export class CommunityService {
       clubs: Club[];
       memberships: Membership[];
     },
+    private bookingContext?:()=>BookingContext,
   ) {}
   currentUser() {
     const list = this.directory?.users ?? demoUsers;
@@ -131,7 +134,9 @@ export class CommunityService {
     return new Date(this.now()).toISOString();
   }
   read(): CommunityState {
-    return readCommunity(this.storage, this.key, !this.directory);
+    const state=readCommunity(this.storage, this.key, !this.directory);
+    const context=this.bookingContext?.();if(context)state.events=state.events.map(e=>decorateBooking(e,context));
+    return state;
   }
   private writeRaw(key: string, value: string) {
     writeStorage(this.storage, key, value);
@@ -139,6 +144,7 @@ export class CommunityService {
   private mutate<T>(fn: (state: CommunityState) => T): T {
     const state = clone(this.read());
     const result = fn(state);
+    for(const e of state.events)delete e.venueBooking;
     state.revision += 1;
     this.writeRaw(this.key, JSON.stringify(state));
     this.changed();
@@ -188,6 +194,7 @@ export class CommunityService {
     e.details.revision += 1;
   }
   createDraft(membershipId: string, requestId: string) {
+    if(requestId.startsWith("booking-event-"))throw appError("VALIDATION","Booking event IDs are assigned by the server.","community","createDraft");
     return this.mutate((state) => {
       const membership = this.leadMemberships().find(
         (m) => m.id === membershipId,
@@ -227,7 +234,11 @@ export class CommunityService {
     state = this.read(),
     publishing = true,
   ): string[] {
-    return validatePostInput(input, state, publishing, this.now());
+    const linked=state.events.find(e=>e.details.linkedBookingId&&e.details.linkedBookingId===input?.bookingId);
+    const context=this.bookingContext?.();
+    const errors=validatePostInput(input,state,publishing,this.now(),!!linked&&!!context);
+    if(linked&&context)errors.push(...linkedInputErrors(linked,input,context,publishing));
+    return errors;
   }
   saveDraft(eventId: string, input: PostInput, expectedRevision: number) {
     if (!input || typeof input !== "object")
@@ -260,6 +271,7 @@ export class CommunityService {
           "community",
           "saveDraft",
         );
+      if(!event.details.linkedBookingId&&input.venueMode==="booking"&&event.details.status==="published")throw appError("VALIDATION","Campus booking approval is pending. Open the generated booking draft instead.","community","saveDraft");
       const errors = this.validatePost(
         input,
         state,
@@ -282,6 +294,11 @@ export class CommunityService {
           "community",
           "saveDraft",
         );
+      if(event.details.linkedBookingId){
+        const errors=linkedInputErrors(event,input,this.bookingContext?.()??{bookings:[],venues:[]},event.details.status==="published");
+        if(errors.length)throw appError("VALIDATION",errors.join(" "),"community","saveDraft");
+        const b=this.bookingContext?.().bookings.find(b=>b.id===event.details.linkedBookingId);input={...input,capacity:input.capacity??b?.attendees??event.details.capacity};
+      }
       const previous = clone(event);
       const { title, ...details } = input;
       Object.assign(event.details, details);
@@ -290,7 +307,7 @@ export class CommunityService {
         input.venueMode === "tbc"
           ? "Venue to be confirmed"
           : input.venueMode === "booking"
-            ? "Venue approval pending"
+            ? event.details.linkedBookingId?input.venueName:"Venue approval pending"
             : input.venueName.trim();
       event.date = input.eventDate;
       event.time = input.startTime;
@@ -337,6 +354,7 @@ export class CommunityService {
   publish(eventId: string) {
     return this.mutate((state) => {
       const e = this.managed(state, eventId);
+      if(e.details.linkedBookingId){const errors=linkedInputErrors(e,inputFromEvent(e),this.bookingContext?.()??{bookings:[],venues:[]},true);if(errors.length)throw appError("CONFLICT",errors.join(" "),"community","publish");}
       if (e.details.status === "published") return e;
       if (e.details.status !== "draft")
         throw appError(
@@ -345,6 +363,7 @@ export class CommunityService {
           "community",
           "publish",
         );
+      if(!e.details.linkedBookingId&&e.details.venueMode==="booking")throw appError("VALIDATION","Campus booking approval is pending. Open the generated booking draft instead.","community","publish");
       const errors = this.validatePost(inputFromEvent(e), state);
       if (errors.length)
         throw appError("VALIDATION", errors.join(" "), "community", "publish");
@@ -701,10 +720,12 @@ export class CommunityService {
   }
 }
 const localCommunity = new CommunityService(
-  browserStorage,
+  demoData,
   COMMUNITY_KEY,
   Date.now,
   () => window.dispatchEvent(new Event(COMMUNITY_CHANGED)),
+  undefined,
+  ()=>{const s=readWorkflow();return {bookings:s?.requests??[],venues:s?.venues??[]};},
 );
 
 export const community = communityFacade(localCommunity, (session) => {
@@ -720,5 +741,5 @@ export const community = communityFacade(localCommunity, (session) => {
     users: session.users,
     clubs: session.clubs,
     memberships: session.memberships,
-  });
+  },()=>({bookings:session.state.events.flatMap(e=>e.venueBooking?[{...e.venueBooking,start:Number(e.venueBooking.startTime.slice(0,2))+Number(e.venueBooking.startTime.slice(3))/60,end:Number(e.venueBooking.endTime.slice(0,2))+Number(e.venueBooking.endTime.slice(3))/60,attendees:e.details.capacity??1}]:[]),venues:session.venues}));
 });

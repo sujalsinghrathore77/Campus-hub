@@ -1,3 +1,4 @@
+import {exclusiveDemo} from "../persistence/demoData";
 import type { CommunityService } from "../communityService";
 import type { SharedSession } from "../../../server/types";
 import { clubs, demoUsers, memberships } from "../../data/communityFixtures";
@@ -243,6 +244,7 @@ export function communityFacade(
 ): Facade {
   return new Proxy(local, {
     get(target, key) {
+      if (!sharedMode && mutations.has(String(key)))return (...args:unknown[])=>exclusiveDemo(()=>Reflect.get(target,key,target).apply(target,args));
       if (!sharedMode)
         return Reflect.get(target, key, target) instanceof Function
           ? Reflect.get(target, key, target).bind(target)

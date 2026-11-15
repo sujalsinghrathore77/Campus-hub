@@ -1,3 +1,7 @@
+import {reconcileBookingEvents} from "../bookingEvents/domain";
+import {demoData,DemoDataStorage,exclusiveDemo} from "../persistence/demoData";
+import {readCommunity} from "../persistence/communityStorage";
+import {memberships} from "../../data/communityFixtures";
 import { venues } from "../../data/fixtures";
 import { clubs } from "../../data/communityFixtures";
 import { addDays,todayIST } from "../../features/bookings/bookingCalendar";
@@ -31,7 +35,7 @@ export function freshWorkflow(now:number):WorkflowState {
   }
   return s;
 }
-export function readWorkflow(storage:StoragePort=browserStorage):WorkflowState|null{
+export function readWorkflow(storage:StoragePort=demoData):WorkflowState|null{
   const raw=readStorage(storage,WORKFLOW_KEY);if(!raw)return null;
   try{const s=JSON.parse(raw);if(s.schemaVersion===1&&s.collegeId==="demo"&&Array.isArray(s.requests)&&Array.isArray(s.venues)&&Array.isArray(s.blocks)&&Array.isArray(s.audit)&&Array.isArray(s.notices)&&Array.isArray(s.reviewers)&&s.receipts&&Number.isFinite(s.ttlMinutes))return s;}catch{}
   throw new WorkflowError("STORAGE_CORRUPT","Saved booking workflow data is damaged and has been preserved. Do not reset other demo data.",503);
@@ -40,31 +44,35 @@ export function workflowOccupancy(venueId:string,date:string,now=demoBookingNow(
   const s=readWorkflow();if(!s)return [];
   return [...s.requests.filter(b=>b.venueId===venueId&&b.date===date&&live(b,now)).map(b=>({start:b.start,end:b.end,kind:b.status==="confirmed"?"booked" as const:"held" as const,label:`${b.status==="confirmed"?"Confirmed":"Held"} · ${b.eventName}`})),...s.blocks.filter(b=>b.venueId===venueId&&b.date===date).map(b=>({start:b.start,end:b.end,kind:"blocked" as const,label:"Blocked · "+b.label}))];
 }
-let queue=Promise.resolve();
-async function exclusive<T>(fn:()=>T|Promise<T>):Promise<T>{
-  if(typeof window!=="undefined"&&typeof navigator!=="undefined"&&navigator.locks)return navigator.locks.request(WORKFLOW_KEY,fn);
-  const next=queue.then(fn,fn);queue=next.then(()=>{},()=>{});return next;
+function persistWorkflow(storage:StoragePort,s:WorkflowState,now:number){
+  if(s.requests.some(b=>b.status==="confirmed"||b.eventId)){
+    const community=readCommunity(storage);if(reconcileBookingEvents(s,community,{clubs,memberships},now)){
+      if(!(storage instanceof DemoDataStorage))throw new WorkflowError("CONFIGURATION","Atomic linked demo storage is required.",503);
+      storage.pairCommit(JSON.stringify(s),JSON.stringify(community));return;
+    }
+  }
+  if(readStorage(storage,WORKFLOW_KEY)!==JSON.stringify(s))writeStorage(storage,WORKFLOW_KEY,JSON.stringify(s));
 }
 export class DemoWorkflowAdapter {
-  constructor(private actor:()=>Actor,private storage:StoragePort=browserStorage,private now=demoBookingNow){}
-  async load(){return exclusive(()=>{
+  constructor(private actor:()=>Actor,private storage:StoragePort=demoData,private now=demoBookingNow){}
+  async load(){return exclusiveDemo(()=>{
     const s=readWorkflow(this.storage)??freshWorkflow(this.now()),old=JSON.stringify(s);maintain(s,this.now());
-    const view=projectWorkflow(s,this.actor(),this.now());
-    if(!readStorage(this.storage,WORKFLOW_KEY)||old!==JSON.stringify(s))writeStorage(this.storage,WORKFLOW_KEY,JSON.stringify(s));
-    return view;
+    projectWorkflow(s,this.actor(),this.now());
+    void old;persistWorkflow(this.storage,s,this.now());
+    return projectWorkflow(s,this.actor(),this.now());
   });}
-  async command(c:WorkflowCommand){return exclusive(()=>{
+  async command(c:WorkflowCommand){return exclusiveDemo(()=>{
     const s=readWorkflow(this.storage)??freshWorkflow(this.now());maintain(s,this.now());
     // Persist automatic expiry even when the attempted stale decision must fail.
     const raw=readStorage(this.storage,WORKFLOW_KEY);
-    if(raw!==JSON.stringify(s))writeStorage(this.storage,WORKFLOW_KEY,JSON.stringify(s));
+    void raw;persistWorkflow(this.storage,s,this.now());
     const next=structuredClone(s),id=applyWorkflow(next,this.actor(),c,this.now());
     for(const b of next.requests)b.clubName=clubs.find(c=>c.id===b.clubId)?.name??b.clubName;
-    writeStorage(this.storage,WORKFLOW_KEY,JSON.stringify(next));
+    persistWorkflow(this.storage,next,this.now());
     if(typeof window!=="undefined")window.dispatchEvent(new Event("campusevent:workflow-change"));
     return {id,view:projectWorkflow(next,this.actor(),this.now())};
   });}
 }
-export async function maintainDemoWorkflow(){return exclusive(()=>{
-  const s=readWorkflow();if(!s)return;const old=JSON.stringify(s);maintain(s,demoBookingNow());if(old!==JSON.stringify(s))writeStorage(browserStorage,WORKFLOW_KEY,JSON.stringify(s));
+export async function maintainDemoWorkflow(){return exclusiveDemo(()=>{
+  const s=readWorkflow();if(!s)return;maintain(s,demoBookingNow());persistWorkflow(demoData,s,demoBookingNow());
 });}

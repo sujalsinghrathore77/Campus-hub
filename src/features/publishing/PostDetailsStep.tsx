@@ -1,7 +1,7 @@
 import { sharedMode } from "../../services/shared/runtime";
-import { Button, Card } from "../../components/ui";
+import { Badge, Button, Card } from "../../components/ui";
 import { categories } from "../../data/communityFixtures";
-import type { PostInput } from "../../data/models";
+import type { EventPost, PostInput } from "../../data/models";
 import { readState } from "../bookings/bookingService";
 import { Field } from "./EditorField";
 export function dateTimeInput(iso: string) {
@@ -27,12 +27,16 @@ export function PostDetailsStep({
   busy,
   clubName,
   onNext,
+  linkedVenue,
+  linkedBookingId,
 }: {
   values: PostInput;
   set: <K extends keyof PostInput>(key: K, value: PostInput[K]) => void;
   busy: boolean;
   clubName: string;
   onNext: () => void;
+  linkedVenue?:EventPost["venueBooking"];
+  linkedBookingId?:string;
 }) {
   const bookingState = readState();
   return (
@@ -89,7 +93,7 @@ export function PostDetailsStep({
           />
         </Field>
       </Card>
-      <Card className="editor-section">
+      {linkedBookingId?<Card className="editor-section linked-venue-block"><h2>Linked campus venue</h2><strong>{linkedVenue?.venueName??values.venueName}</strong><p>{values.eventDate} · {values.startTime}–{values.endTime} IST</p><p className="muted">Venue and time are read-only. Changing them requires a new booking request.</p><Badge tone={linkedVenue?.status==="confirmed"?"green":"amber"}>{linkedVenue?.status==="confirmed"?"Venue confirmed":"Venue changed · booking is no longer confirmed"}</Badge></Card>:<Card className="editor-section">
         <h2>When and where</h2>
         <p className="muted">
           All event and registration times use IST (Asia/Kolkata).
@@ -157,14 +161,14 @@ export function PostDetailsStep({
               </select>
             </Field>
             <p className="approval-pending" role="status">
-              All existing demo booking requests are pending. A linked request
-              cannot be advertised as a confirmed venue or published until
-              approved. Save a draft, or choose Venue to be confirmed. This
-              phase does not add approval controls.
+              Confirmed campus bookings create their own linked draft. Open that
+              draft from My club’s bookings. This unlinked request cannot be
+              advertised as a confirmed venue or published until approved.
+              Choose Venue to be confirmed to publish without a confirmed venue.
             </p>
           </>
         )}
-      </Card>
+      </Card>}
       <Card className="editor-section">
         <h2>Entry and registration</h2>
         <Field label="Eligibility rule">
@@ -246,12 +250,12 @@ export function PostDetailsStep({
         </Field>
         <Field
           label="Capacity (optional)"
-          hint="Leave blank for no capacity limit."
+          hint={linkedBookingId?`Blank uses the approved attendee count. Maximum ${linkedVenue?.capacity??"the venue capacity"}.`:"Leave blank for no capacity limit."}
         >
           <input
             type="number"
             min={1}
-            max={100000}
+            max={linkedVenue?.capacity??100000}
             step={1}
             value={values.capacity ?? ""}
             onChange={(e) =>

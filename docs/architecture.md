@@ -96,6 +96,17 @@ Maintenance uses server time and configured `HOLD_TTL_MINUTES`/`BOOKING_REMINDER
 
 M2 local browser evidence covers the full three-step auditorium chain, two-step seminar chain, rejection reason validation, cancellation, expiry mid-review, confirmation beyond original expiry, explicit priority override and chain versioning while old requests retain snapshots. Isolated SQLite/HTTP tests cover assignment/college/club boundaries, concurrent decisions/retries, overlap/adjacency, direct UPDATE protection and transactional rollback of audit/notice failures. Controlled student captures retain Registered/Applied state and fixed 15 Nov 2026 clock; all eight layout pairs at 358/390 are identical on the same free date. A separate occupied-date comparison records the intentional calendar label change from free to partly for the newly confirmed 22 Nov booking. Evidence is in parent `milestone-c/`.
 
-Event draft/publication linkage, attendance, credit review and outbound messages remain Milestone D or deferred. Confirmed venue bookings are retained for that work.
+At the historical M2 boundary, event draft/publication linkage was deferred. M3 below implements that linkage; attendance, credit review and outbound messages stay deferred.
 
 Post-publication M2: existing authenticated owner-private browser passed bare entry, lead submission, Faculty/HOD/Resource confirmation, tracker refresh, calendar/editor, direct link/Back and return to saved student action. All 26 original hosted table pages unchanged and five new tables empty. New named auditorium request left pending Faculty. No browser Network HAR captured; demo facade fetch-spy and shared-row comparison are the isolation evidence. Provider sign-in and hosted multi-staff accounts remain unverified.
+
+
+## M3 booking-to-event pipeline
+
+See [booking-events.md](booking-events.md) for contracts, state transitions and operator job instructions. A pure reconciliation function is shared by demo and server adapters. A confirmed booking creates one reserved-ID draft owned by its original club; a college-scoped database unique index prevents duplicate links. The existing college CAS transaction commits the booking, draft, rich audit and notifications together. Linked venue/time is immutable in the editor and service/database checks; capacity is bounded by the actual venue. Publication and receipt replay recheck current permissions and confirmation. Shared venue metadata is derived in projection from database columns, and never accepted as a client flag.
+
+Cancellation/override/expiry before event end sets the linked event’s venue state to changed, preserves all registrations, pauses new ones and notifies current leads/registrants once. The publication lifecycle remains separate, so a published changed event stays visible with its explanation. Unlinked events are not adopted by a matching name or client-supplied booking ID. Existing unlinked TBC posts and legacy demo publication state are retained.
+
+The demo uses an atomic two-aggregate envelope only after its first linked transition, preserving original keys as backups. Community/workflow operations share a Web Lock and storage adapter; failed writes leave no orphan event or half-advanced booking. These identities and persistence are simulated and never authorities for shared roles.
+
+Site MCP exposes a college-scoped reminder writer and readback. Its operator-pinned verified maintenance principal is distinct from staff approval roles. The new maintenance_runs table records successful calls. Platform scheduling and unattended execution require separate evidence; saving a cloud task alone is not treated as verification. No outbound delivery or attendance is added.

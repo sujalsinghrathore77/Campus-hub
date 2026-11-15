@@ -4,6 +4,7 @@ import { AppError } from "../../src/lib/errors";
 import { HttpError, assert } from "../http/errors";
 import type { Account, Database } from "../types";
 import { commit, loadSnapshot, priorMutation, stateDiff } from "../db/snapshot";
+import {canManage} from "../../src/features/events/eventQueries";
 import { inputFromEvent } from "../../src/features/events/eventQueries";
 export const mutationNames = [
   "createDraft",
@@ -99,9 +100,14 @@ export async function mutateCommunity(
   );
   const fingerprint = JSON.stringify([operation, args]);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const previous = await priorMutation(db, account, requestId, fingerprint);
-    if (previous) return previous.result;
     const snapshot = await loadSnapshot(db, account, Date.now());
+    assert(snapshot.directory.users.some(u=>u.id===account.id),403,"COLLEGE_ACCESS_REQUIRED","Your college access is no longer active.");
+    const previous = await priorMutation(db, account, requestId, fingerprint);
+    if(previous){
+      if(["saveDraft","publish","lifecycle"].includes(operation)){const e=snapshot.state.events.find(e=>e.id===args[0]);assert(e&&canManage(e,account.id,snapshot.directory.memberships),403,"PERMISSION","Only an authorised lead can retrieve this event operation.");if(operation==="publish"&&e.details.linkedBookingId)assert(e.details.venueState!=="changed"&&snapshot.bookings.some(b=>b.id===e.details.linkedBookingId&&b.status==="confirmed"),409,"CONFLICT","Venue changed: the linked booking is no longer confirmed.");}
+      if(operation==="createDraft")assert(snapshot.directory.memberships.some(m=>m.id===args[0]&&m.userId===account.id&&m.role==="lead"),403,"PERMISSION","The lead assignment is no longer active.");
+      return previous.result;
+    }
     const recent = await db
       .prepare(
         "SELECT COUNT(*) total FROM audit_records WHERE college_id=? AND user_id=? AND operation=? AND created_at>?",
@@ -145,6 +151,7 @@ export async function mutateCommunity(
       Date.now,
       () => {},
       snapshot.directory,
+      ()=>({bookings:snapshot.bookings as unknown as import("../../src/services/bookingEvents/domain").BookingSource[],venues:snapshot.venues}),
     );
     try {
       // These inputs come from a server whitelist; no identity, role or college is accepted from the caller.
@@ -232,6 +239,10 @@ export async function mutateCommunity(
           assert(!errors.length, 400, "VALIDATION", errors.join(" "));
         }
       }
+      const eventAudits=state.events.filter(e=>e.details.linkedBookingId&&JSON.stringify(e)!==JSON.stringify(snapshot.state.events.find(old=>old.id===e.id))).map(e=>{
+        const id=crypto.randomUUID(),createdAt=new Date().toISOString(),record={id,actorId:account.id,actorName:account.name,role:"club-lead",requestId:e.details.linkedBookingId!,action:"event-"+operation,previousState:snapshot.state.events.find(old=>old.id===e.id)?.details.status??"none",newState:e.details.status,occurredAt:createdAt,reason:e.details.cancellationReason||"Club lead saved event changes."};
+        return db.prepare("INSERT INTO booking_audit(college_id,id,actor_id,request_id,created_at,data) VALUES(?,?,?,?,?,?)").bind(account.collegeId,id,account.id,record.requestId,createdAt,JSON.stringify(record));
+      });
       await commit(
         db,
         snapshot,
@@ -239,7 +250,7 @@ export async function mutateCommunity(
         requestId,
         fingerprint,
         result,
-        stateDiff(db, snapshot, state),
+        [...stateDiff(db, snapshot, state),...eventAudits],
         operation,
       );
       return result;

@@ -1,15 +1,15 @@
+import {demoData} from "./demoData";
 import { addDays, todayIST } from "../../features/bookings/bookingCalendar";
 import { COMMUNITY_KEY, readCommunity } from "./communityStorage";
 import { STORAGE_KEY, readLegacy } from "./legacyStorage";
 import {
-  browserStorage,
   readStorage,
   writeStorage,
   type StoragePort,
 } from "./browserStorage";
 /** Explicit demo bootstrap only. Never imported by the shared request handler. Existing bytes are never replaced. */
 export function initialiseDemoSession(
-  storage: StoragePort = browserStorage,
+  storage: StoragePort = demoData,
   now = Date.now(),
 ) {
   const today = todayIST(now);

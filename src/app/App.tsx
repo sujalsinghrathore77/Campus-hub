@@ -12,7 +12,7 @@ import { ClubDashboard } from "../features/clubs/ClubDashboard";
 import { ManageEvent } from "../features/clubs/ManageEvent";
 import { EventDetail, HistoricalSample } from "../features/events/EventScreens";
 import { StudentFeed } from "../features/feed/FeedScreen";
-import { PostEditor } from "../features/publishing/PostEditor";
+const PostEditor=lazy(()=>import("../features/publishing/PostEditor").then(m=>({default:m.PostEditor})));
 import "../styles/base.css";
 import "../styles/community.css";
 import "../styles/staff.css";
@@ -81,7 +81,7 @@ function AppScreens() {
           <Route path="/club" element={<ClubDashboard show={show} />} />
           <Route
             path="/club/posts/:eventId/edit"
-            element={<PostEditor show={show} />}
+            element={<Suspense fallback={<p role="status">Loading post editor…</p>}><PostEditor show={show}/></Suspense>}
           />
           <Route
             path="/club/posts/:eventId"

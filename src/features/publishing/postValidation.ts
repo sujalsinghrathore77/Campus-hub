@@ -6,6 +6,7 @@ export function validatePostInput(
   state: CommunityState,
   publishing: boolean,
   now: number,
+  linkedBooking = false,
 ): string[] {
   if (!validPostInput(input))
     return [
@@ -109,7 +110,7 @@ export function validatePostInput(
     errors.push(
       "Campus spaces must be linked to an approved booking or shown as Venue to be confirmed.",
     );
-  if (input.venueMode === "booking")
+  if (input.venueMode === "booking" && !linkedBooking)
     errors.push(
       "Campus booking approval is pending in this demo. Choose Venue to be confirmed to publish without a confirmed venue.",
     );

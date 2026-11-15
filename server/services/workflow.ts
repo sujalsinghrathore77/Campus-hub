@@ -1,8 +1,11 @@
+import {AppError} from "../../src/lib/errors";
+import {reconcileBookingEvents as reconcileDomain} from "../../src/services/bookingEvents/domain";
 import type { Account,Database,Env,Statement } from "../types";
-import { loadSnapshot,commit,priorMutation } from "../db/snapshot";
+import { loadSnapshot,commit,priorMutation,stateDiff } from "../db/snapshot";
 import { HttpError,assert } from "../http/errors";
 import { applyWorkflow,maintain,projectWorkflow,WorkflowError,type Actor,type WorkflowState,type WorkflowCommand,type WorkflowBooking } from "../../src/services/workflow/engine";
 import type { ApprovalStep } from "../../src/services/contracts/staff";
+function reconcileBookingEvents(...args:Parameters<typeof reconcileDomain>){try{return reconcileDomain(...args);}catch(e){if(e instanceof AppError)throw new HttpError(e.code==="CONFLICT"?409:400,e.code,e.message);throw e;}}
 async function read(db:Database,account:Account,env:Env){
   const snapshot=await loadSnapshot(db,account,Date.now()),col=account.collegeId;
   const names=["workflow_staff","workflow_chains","booking_requests","resource_blocks","booking_audit","booking_notices"];
@@ -36,7 +39,7 @@ const conflict=(e:unknown)=>e instanceof Error&&/REVISION_CONFLICT|UNIQUE constr
 export async function maintainWorkflow(db:Database,account:Account,env:Env){
   for(let i=0;i<5;i++){const {s,snapshot,legacy}=await read(db,account,env),next=structuredClone(s);
     for(const id of legacy){const b=next.requests.find(b=>b.id===id)!;next.audit.push({id:crypto.randomUUID(),actorId:b.ownerId,actorName:snapshot.directory.users.find(u=>u.id===b.ownerId)?.name,role:"legacy-requester",requestId:id,action:"import",previousState:b.status,newState:b.status,occurredAt:b.createdAt,reason:"Existing hold preserved. Club details require operator verification before approval."});}
-    maintain(next,Date.now());const changes=writes(db,s,next,legacy);if(!changes.length)return;
+    maintain(next,Date.now());const community=structuredClone(snapshot.state);reconcileBookingEvents(next,community,snapshot.directory,Date.now());const changes=[...writes(db,s,next,legacy),...stateDiff(db,snapshot,community)];if(!changes.length)return;
     try{await commit(db,snapshot,account,crypto.randomUUID(),"workflow-maintenance",{},changes,"workflow-maintenance");return;}catch(e){if(conflict(e))continue;throw e;}
   }throw new HttpError(409,"REVISION_CONFLICT","Maintenance was interrupted; retry.");
 }
@@ -58,7 +61,8 @@ export async function workflowCommand(db:Database,account:Account,env:Env,input:
     try{
       const id=applyWorkflow(next,actor,input,Date.now());
       for(const b of next.requests)b.clubName=snapshot.directory.clubs.find(c=>c.id===b.clubId)?.name??b.clubName;
-      await commit(db,snapshot,account,input.key,fingerprint,{id},writes(db,s,next,legacy),"workflow-"+input.kind);
+      const community=structuredClone(snapshot.state);reconcileBookingEvents(next,community,snapshot.directory,Date.now());
+      await commit(db,snapshot,account,input.key,fingerprint,{id},[...writes(db,s,next,legacy),...stateDiff(db,snapshot,community)],"workflow-"+input.kind);
       return {id,view:projectWorkflow(next,actor,Date.now())};
     }catch(e){if(conflict(e))continue;if(e instanceof WorkflowError)throw new HttpError(e.status,e.code,e.message);if(e instanceof Error&&/SLOT_CONFLICT/.test(e.message))throw new HttpError(409,"SLOT_CONFLICT","Availability changed. Review the latest calendar.");throw e;}
   }throw new HttpError(409,"REVISION_CONFLICT","Another request changed the record. Refresh before retrying.");

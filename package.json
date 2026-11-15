@@ -11,7 +11,8 @@
     "dev:server": "node scripts/dev-server.mjs",
     "db:generate": "drizzle-kit generate",
     "db:local": "node scripts/operator.mjs migrate",
-    "test:worker": "node scripts/smoke-worker.mjs"
+    "test:worker": "node scripts/smoke-worker.mjs",
+    "reminders": "node scripts/reminders.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
