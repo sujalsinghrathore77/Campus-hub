@@ -30,7 +30,7 @@ export interface Booking {
   start: number;
   end: number;
   recruit: boolean;
-  status: "pending";
+  status: "pending" | "confirmed" | "declined" | "cancelled" | "expired" | "overridden";
   createdAt: string;
 }
 export interface VolunteerApplication {

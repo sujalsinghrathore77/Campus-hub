@@ -10,6 +10,12 @@ import type {
   VolunteerApplication,
 } from "./models";
 export const demoUsers: DemoUser[] = [
+  {id:"staff-faculty",name:"Prof. Kavya",year:0,label:"Faculty coordinator · demo"},
+  {id:"staff-hod",name:"Dr. Rao",year:0,label:"HOD · demo"},
+  {id:"staff-resource",name:"Kiran",year:0,label:"Resource admin · demo"},
+  {id:"staff-super",name:"Dr. Sen",year:0,label:"Super admin · demo"},
+  {id:"staff-department",name:"Dr. Meera",year:0,label:"Department reviewer · demo"},
+
   { id: "student-asha", name: "Asha", year: 2, label: "Asha · student (demo)" },
   { id: "student-ravi", name: "Ravi", year: 1, label: "Ravi · student (demo)" },
   {

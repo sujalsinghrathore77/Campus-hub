@@ -75,6 +75,10 @@ export function ClubDashboard({ show }: { show: Show }) {
           Preview student panel <ArrowRight size={13} />
         </Link>
       </div>
+      <div className="workflow-club-links">
+        <Link className="button link-button" to="/workflow/book">Book a venue</Link>
+        <Link className="button secondary link-button" to="/workflow/bookings">My club’s bookings</Link>
+      </div>
       <div className="workspace-summary">
         <div>
           <strong>

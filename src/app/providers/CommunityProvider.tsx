@@ -1,3 +1,4 @@
+import { maintainDemoWorkflow } from "../../services/workflow/demoStore";
 import { initialiseDemoSession } from "../../services/persistence/demoSession";
 import {
   createContext,
@@ -25,7 +26,7 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
   async function refresh() {
     try {
       if (sharedMode) await refreshShared();
-      else initialiseDemoSession();
+      else { initialiseDemoSession(); await maintainDemoWorkflow(); }
       setState(community.read());
       setError("");
       setStatus(0);

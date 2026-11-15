@@ -1,0 +1,31 @@
+import {readLegacy} from "../persistence/legacyStorage";
+import {fixtureSchedule} from "../../data/fixtures";
+import {overlaps,WorkflowError} from "./engine";
+import { community } from "../communityService";
+import { demoWorkspace } from "../demo/workspaceSession";
+import { sharedMode,request } from "../shared/runtime";
+import { demoReviewers,DemoWorkflowAdapter } from "./demoStore";
+import type {Actor,WorkflowCommand,WorkflowView} from "./engine";
+export function demoActor():Actor{
+  const session=demoWorkspace.read(),staff=demoReviewers().find(a=>a.id===session.userId);
+  return staff??{id:session.userId,name:community.currentUser().name,role:session.role==="lead"?"lead":"student",collegeId:"demo",clubIds:community.leadMemberships().map(m=>m.clubId),departments:[],venueIds:[]};
+}
+const local=new DemoWorkflowAdapter(demoActor);
+const uncertainKeys=new Map<string,string>();
+export const workflow = {
+  load:():Promise<WorkflowView>=>sharedMode?request("/api/workflow"):local.load(),
+  async command(c:WorkflowCommand):Promise<{id:string;view:WorkflowView}>{
+    const {key:requestedKey,...intent}=c, fingerprint=JSON.stringify(intent);
+    const key=uncertainKeys.get(fingerprint)??requestedKey; uncertainKeys.set(fingerprint,key);
+    if(!sharedMode&&c.kind==="submit"){
+      const old=[...fixtureSchedule(c.venueId,c.date),...readLegacy().bookings.filter(b=>b.venueId===c.venueId&&b.date===c.date)];
+      if(old.some(b=>overlaps(b,c)))throw new WorkflowError("SLOT_CONFLICT","This time overlaps an existing student demo hold or fixture.");
+    }
+    const result=await (sharedMode?request<{id:string;view:WorkflowView}>("/api/workflow",{...c,key}):local.command({...c,key}));
+    uncertainKeys.delete(fingerprint);return result;
+  },
+};
+export interface BookingIntent {clubId:string;venueId:string;eventName:string;purpose:string;attendees:number}
+const intentKey="campusevent.booking-intent.v1";
+export function saveBookingIntent(intent:BookingIntent){sessionStorage.setItem(intentKey,JSON.stringify(intent));}
+export function readBookingIntent():BookingIntent|null{try{const s=JSON.parse(sessionStorage.getItem(intentKey)||"null");return s&&typeof s.clubId==="string"&&typeof s.purpose==="string"&&Number.isInteger(s.attendees)?s:null;}catch{return null;}}

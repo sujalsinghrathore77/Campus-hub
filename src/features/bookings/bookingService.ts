@@ -1,3 +1,4 @@
+import { workflowOccupancy } from "../../services/workflow/demoStore";
 import { createDemoAvailabilityAdapter, createSharedAvailabilityAdapter } from "../../services/availabilityAdapters";
 import {
   sharedMode,
@@ -51,6 +52,7 @@ export function scheduleFor(
   if (sharedMode) return schedules.get(`${venueId}:${date}`) ?? [];
   return [
     ...fixtureSchedule(venueId, date),
+    ...workflowOccupancy(venueId,date),
     ...bookings
       .filter((b) => b.venueId === venueId && b.date === date)
       .map((b) => ({
@@ -223,7 +225,7 @@ export async function loadAvailability(
       "availability",
     );
   }
-  const result = await createDemoAvailabilityAdapter(() => readState().bookings, () => now).load({venueId,date});
+  const result = await createDemoAvailabilityAdapter(() => readState().bookings, () => now, (v,d) => workflowOccupancy(v,d)).load({venueId,date});
   const state = readState();
   return {
     ...dayAvailability(venueId, date, state.bookings, now),

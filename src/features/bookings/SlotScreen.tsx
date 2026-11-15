@@ -1,7 +1,8 @@
+import { workflow,readBookingIntent } from "../../services/workflow/client";
 import { sharedMode, serverNow } from "../../services/shared/runtime";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, type Overlay } from "../../components/ui";
 import { venues } from "../../data/fixtures";
 import type { DemoState } from "../../data/models";
@@ -44,12 +45,14 @@ export function Slot({
 }) {
   const { venueId = "" } = useParams(),
     navigate = useNavigate();
+  const [search] = useSearchParams(), clubMode = search.get("clubBooking") === "1";
+  const [clubDraft] = useState(() => clubMode ? readBookingIntent() : null);
   const venue = venues.find((v) => v.id === venueId);
   const [now, setNow] = useState(serverNow),
     [date, setDate] = useState(todayIST);
   const [start, setStart] = useState(16),
     [end, setEnd] = useState(20);
-  const [name, setName] = useState(sharedMode ? "" : "TechFest Opening Night"),
+  const [name, setName] = useState(clubDraft?.eventName ?? (sharedMode ? "" : "TechFest Opening Night")),
     [recruit, setRecruit] = useState(true);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -193,6 +196,11 @@ export function Slot({
     lock.current = true;
     setBusy(true);
     try {
+      if(clubMode){
+        if(!clubDraft)throw Error("Club booking details are missing. Return to the club workspace and choose Book a venue.");
+        const result=await workflow.command({kind:"submit",key:crypto.randomUUID(),clubId:clubDraft.clubId,venueId,date,start,end,eventName:name,purpose:clubDraft.purpose,attendees:clubDraft.attendees,recruit});
+        navigate("/workflow/requests/"+result.id);return;
+      }
       const result = await submitBooking({
         venueId,
         date,
@@ -250,7 +258,7 @@ export function Slot({
         <button
           className="icon-button"
           aria-label="Back to Book a space"
-          onClick={() => navigate("/book")}
+          onClick={() => navigate(clubMode ? "/workflow/book" : "/book")}
         >
           <ChevronLeft size={20} />
         </button>

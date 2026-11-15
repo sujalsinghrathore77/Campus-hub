@@ -1,3 +1,4 @@
+import { workflowCommand } from "./workflow";
 import type { Account, Database, Env } from "../types";
 import { HttpError, assert } from "../http/errors";
 import { commit, loadSnapshot, priorMutation } from "../db/snapshot";
@@ -26,6 +27,7 @@ export async function availability(
     "VENUE_NOT_FOUND",
     "This venue is not available to your college.",
   );
+  const official=await db.prepare("SELECT start_minutes,end_minutes FROM resource_blocks WHERE college_id=? AND venue_id=? AND date=?").bind(account.collegeId,venueId,date).all();
   return {
     date,
     venueId,
@@ -37,14 +39,14 @@ export async function availability(
       closes: venue.closes,
       increment: venue.increment,
     },
-    blocks: snapshot.bookings
+    blocks: [...official.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:"blocked",label:"Blocked · Official event"})), ...snapshot.bookings
       .filter((b) => b.venueId === venueId && b.date === date)
       .map((b) => ({
         start: b.start,
         end: b.end,
-        kind: "held",
-        label: "Pending hold",
-      })),
+        kind: b.status === "confirmed" ? "booked" : "held",
+        label: b.status === "confirmed" ? "Confirmed booking" : "Pending hold",
+      }))],
   };
 }
 export async function holdBooking(
@@ -219,6 +221,7 @@ export async function holdBooking(
         )
       )
         continue;
+      if(error instanceof Error && /SLOT_CONFLICT/.test(error.message))throw new HttpError(409,"SLOT_CONFLICT","This period is held, confirmed or blocked. Refresh availability.");
       throw error;
     }
   }
@@ -233,7 +236,10 @@ export async function cancelBooking(
   account: Account,
   bookingId: string,
   id: string,
+  env: Env = {},
 ) {
+  const workflowRow=await db.prepare("SELECT data FROM booking_requests WHERE college_id=? AND id=?").bind(account.collegeId,bookingId).first<{data:string}>();
+  if(workflowRow){const b=JSON.parse(workflowRow.data);if(b.chain && b.clubId){await workflowCommand(db,account,env, {kind:"cancel",id:bookingId,key:id,expectedRevision:b.revision,reason:"Cancelled by club lead"});return {cancelled:true};}}
   const fingerprint = JSON.stringify(["cancelBooking", bookingId]);
   for (let attempt = 0; attempt < 5; attempt++) {
     const previous = await priorMutation(db, account, id, fingerprint);

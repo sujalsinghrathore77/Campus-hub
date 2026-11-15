@@ -1,0 +1,2885 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "38d67367-94e3-488a-a162-33d779ed4ea1",
+  "prevId": "1f2cda64-c958-433b-8366-c173f814d0cd",
+  "tables": {
+    "poster_assets": {
+      "name": "poster_assets",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mime": {
+          "name": "mime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "width": {
+          "name": "width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "height": {
+          "name": "height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'uploaded'"
+        }
+      },
+      "indexes": {
+        "asset_cleanup": {
+          "name": "asset_cleanup",
+          "columns": [
+            "college_id",
+            "status",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "poster_assets_college_id_club_id_clubs_college_id_id_fk": {
+          "name": "poster_assets_college_id_club_id_clubs_college_id_id_fk",
+          "tableFrom": "poster_assets",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "college_id",
+            "club_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "poster_assets_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "poster_assets_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "poster_assets",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "poster_assets_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "poster_assets_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "audit_records": {
+      "name": "audit_records",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "operation": {
+          "name": "operation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "audit_trace": {
+          "name": "audit_trace",
+          "columns": [
+            "college_id",
+            "request_id",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "audit_records_college_id_colleges_id_fk": {
+          "name": "audit_records_college_id_colleges_id_fk",
+          "tableFrom": "audit_records",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "booking_audit": {
+      "name": "booking_audit",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "booking_audit_college_id_colleges_id_fk": {
+          "name": "booking_audit_college_id_colleges_id_fk",
+          "tableFrom": "booking_audit",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "booking_audit_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "booking_audit_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "booking_notices": {
+      "name": "booking_notices",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "booking_notices_college_id_colleges_id_fk": {
+          "name": "booking_notices_college_id_colleges_id_fk",
+          "tableFrom": "booking_notices",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "booking_notices_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "booking_notices_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "booking_requests": {
+      "name": "booking_requests",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "venue_id": {
+          "name": "venue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_minutes": {
+          "name": "start_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_minutes": {
+          "name": "end_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "booking_availability": {
+          "name": "booking_availability",
+          "columns": [
+            "college_id",
+            "venue_id",
+            "date",
+            "status",
+            "expires_at",
+            "start_minutes",
+            "end_minutes"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "booking_requests_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "booking_requests_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "booking_requests",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "booking_requests_college_id_venue_id_venue_resources_college_id_id_fk": {
+          "name": "booking_requests_college_id_venue_id_venue_resources_college_id_id_fk",
+          "tableFrom": "booking_requests",
+          "tableTo": "venue_resources",
+          "columnsFrom": [
+            "college_id",
+            "venue_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "booking_requests_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "booking_requests_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "club_memberships": {
+      "name": "club_memberships",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "club_user_unique": {
+          "name": "club_user_unique",
+          "columns": [
+            "college_id",
+            "club_id",
+            "user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "club_memberships_college_id_club_id_clubs_college_id_id_fk": {
+          "name": "club_memberships_college_id_club_id_clubs_college_id_id_fk",
+          "tableFrom": "club_memberships",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "college_id",
+            "club_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "club_memberships_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "club_memberships_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "club_memberships",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "club_memberships_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "club_memberships_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "clubs": {
+      "name": "clubs",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "initials": {
+          "name": "initials",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "verified": {
+          "name": "verified",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "clubs_college_id_colleges_id_fk": {
+          "name": "clubs_college_id_colleges_id_fk",
+          "tableFrom": "clubs",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "clubs_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "clubs_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "college_memberships": {
+      "name": "college_memberships",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "college_memberships_college_id_colleges_id_fk": {
+          "name": "college_memberships_college_id_colleges_id_fk",
+          "tableFrom": "college_memberships",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "college_memberships_user_id_users_id_fk": {
+          "name": "college_memberships_user_id_users_id_fk",
+          "tableFrom": "college_memberships",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "college_memberships_college_id_user_id_pk": {
+          "columns": [
+            "college_id",
+            "user_id"
+          ],
+          "name": "college_memberships_college_id_user_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "colleges": {
+      "name": "colleges",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pilot": {
+          "name": "pilot",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "company_opt_ins": {
+      "name": "company_opt_ins",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "company_opt_ins_event_page": {
+          "name": "company_opt_ins_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "company_opt_ins_user_page": {
+          "name": "company_opt_ins_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "company_opt_ins_one_per_user": {
+          "name": "company_opt_ins_one_per_user",
+          "columns": [
+            "college_id",
+            "event_id",
+            "user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "company_opt_ins_college_id_event_id_events_college_id_id_fk": {
+          "name": "company_opt_ins_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "company_opt_ins",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "company_opt_ins_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "company_opt_ins_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "company_opt_ins",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "company_opt_ins_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "company_opt_ins_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "connection_requests": {
+      "name": "connection_requests",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_user_id": {
+          "name": "from_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_user_id": {
+          "name": "to_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "connection_requests_event_page": {
+          "name": "connection_requests_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "connection_pair_unique": {
+          "name": "connection_pair_unique",
+          "columns": [
+            "college_id",
+            "event_id",
+            "from_user_id",
+            "to_user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "connection_requests_college_id_event_id_events_college_id_id_fk": {
+          "name": "connection_requests_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "connection_requests",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "connection_requests_college_id_from_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "connection_requests_college_id_from_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "connection_requests",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "from_user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "connection_requests_college_id_to_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "connection_requests_college_id_to_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "connection_requests",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "to_user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "connection_requests_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "connection_requests_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "college_domains": {
+      "name": "college_domains",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "domain": {
+          "name": "domain",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "college_domain_unique": {
+          "name": "college_domain_unique",
+          "columns": [
+            "domain"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "college_domains_college_id_colleges_id_fk": {
+          "name": "college_domains_college_id_colleges_id_fk",
+          "tableFrom": "college_domains",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "college_domains_college_id_domain_pk": {
+          "columns": [
+            "college_id",
+            "domain"
+          ],
+          "name": "college_domains_college_id_domain_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "event_updates": {
+      "name": "event_updates",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "event_updates_event_page": {
+          "name": "event_updates_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "event_updates_college_id_event_id_events_college_id_id_fk": {
+          "name": "event_updates_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "event_updates",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "event_updates_college_id_club_id_clubs_college_id_id_fk": {
+          "name": "event_updates_college_id_club_id_clubs_college_id_id_fk",
+          "tableFrom": "event_updates",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "college_id",
+            "club_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "event_updates_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "event_updates_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "events": {
+      "name": "events",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "event_feed": {
+          "name": "event_feed",
+          "columns": [
+            "college_id",
+            "status",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "events_college_id_club_id_clubs_college_id_id_fk": {
+          "name": "events_college_id_club_id_clubs_college_id_id_fk",
+          "tableFrom": "events",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "college_id",
+            "club_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "events_college_id_author_id_college_memberships_college_id_user_id_fk": {
+          "name": "events_college_id_author_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "events",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "author_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "events_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "events_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "follows": {
+      "name": "follows",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "club_id": {
+          "name": "club_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "follows_user_page": {
+          "name": "follows_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "follow_one_per_user": {
+          "name": "follow_one_per_user",
+          "columns": [
+            "college_id",
+            "club_id",
+            "user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "follows_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "follows_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "follows",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "follows_college_id_club_id_clubs_college_id_id_fk": {
+          "name": "follows_college_id_club_id_clubs_college_id_id_fk",
+          "tableFrom": "follows",
+          "tableTo": "clubs",
+          "columnsFrom": [
+            "college_id",
+            "club_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "follows_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "follows_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "transaction_guards": {
+      "name": "transaction_guards",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expected_revision": {
+          "name": "expected_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "transaction_guards_college_id_colleges_id_fk": {
+          "name": "transaction_guards_college_id_colleges_id_fk",
+          "tableFrom": "transaction_guards",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "interests": {
+      "name": "interests",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "interests_event_page": {
+          "name": "interests_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "interests_user_page": {
+          "name": "interests_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "interests_one_per_user": {
+          "name": "interests_one_per_user",
+          "columns": [
+            "college_id",
+            "event_id",
+            "user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "interests_college_id_event_id_events_college_id_id_fk": {
+          "name": "interests_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "interests",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "interests_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "interests_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "interests",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "interests_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "interests_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "invitations": {
+      "name": "invitations",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "invitations_college_id_colleges_id_fk": {
+          "name": "invitations_college_id_colleges_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "invitations_college_id_email_pk": {
+          "columns": [
+            "college_id",
+            "email"
+          ],
+          "name": "invitations_college_id_email_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "moderation_reports": {
+      "name": "moderation_reports",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "question_id": {
+          "name": "question_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "moderation_reports_user_page": {
+          "name": "moderation_reports_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "moderation_reports_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "moderation_reports_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "moderation_reports",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "moderation_reports_college_id_question_id_questions_college_id_id_fk": {
+          "name": "moderation_reports_college_id_question_id_questions_college_id_id_fk",
+          "tableFrom": "moderation_reports",
+          "tableTo": "questions",
+          "columnsFrom": [
+            "college_id",
+            "question_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "moderation_reports_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "moderation_reports_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "mutations": {
+      "name": "mutations",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "result": {
+          "name": "result",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "mutations_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "mutations_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "mutations",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "mutations_college_id_user_id_id_pk": {
+          "columns": [
+            "college_id",
+            "user_id",
+            "id"
+          ],
+          "name": "mutations_college_id_user_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "notifications": {
+      "name": "notifications",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "notifications_event_page": {
+          "name": "notifications_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "notifications_user_page": {
+          "name": "notifications_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "notifications_college_id_event_id_events_college_id_id_fk": {
+          "name": "notifications_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "notifications",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "notifications_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "notifications_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "notifications",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "notifications_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "notifications_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "questions": {
+      "name": "questions",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "questions_event_page": {
+          "name": "questions_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "questions_user_page": {
+          "name": "questions_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "questions_college_id_event_id_events_college_id_id_fk": {
+          "name": "questions_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "questions",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "questions_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "questions_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "questions",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "questions_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "questions_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "registrations": {
+      "name": "registrations",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "queue_order": {
+          "name": "queue_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "registrations_event_page": {
+          "name": "registrations_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "registrations_user_page": {
+          "name": "registrations_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "registrations_one_per_user": {
+          "name": "registrations_one_per_user",
+          "columns": [
+            "college_id",
+            "event_id",
+            "user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "registrations_college_id_event_id_events_college_id_id_fk": {
+          "name": "registrations_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "registrations",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "registrations_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "registrations_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "registrations",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "registrations_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "registrations_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "resource_blocks": {
+      "name": "resource_blocks",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "venue_id": {
+          "name": "venue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_minutes": {
+          "name": "start_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_minutes": {
+          "name": "end_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "resource_blocks_college_id_venue_id_venue_resources_college_id_id_fk": {
+          "name": "resource_blocks_college_id_venue_id_venue_resources_college_id_id_fk",
+          "tableFrom": "resource_blocks",
+          "tableTo": "venue_resources",
+          "columnsFrom": [
+            "college_id",
+            "venue_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "resource_blocks_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "resource_blocks_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "saved_events": {
+      "name": "saved_events",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "saved_events_event_page": {
+          "name": "saved_events_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "saved_events_user_page": {
+          "name": "saved_events_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "saved_events_one_per_user": {
+          "name": "saved_events_one_per_user",
+          "columns": [
+            "college_id",
+            "event_id",
+            "user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "saved_events_college_id_event_id_events_college_id_id_fk": {
+          "name": "saved_events_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "saved_events",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "saved_events_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "saved_events_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "saved_events",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "saved_events_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "saved_events_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "user_blocks": {
+      "name": "user_blocks",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "blocked_user_id": {
+          "name": "blocked_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "user_blocks_user_page": {
+          "name": "user_blocks_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "user_blocks_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "user_blocks_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "user_blocks",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "user_blocks_college_id_blocked_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "user_blocks_college_id_blocked_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "user_blocks",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "blocked_user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "user_blocks_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "user_blocks_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "users": {
+      "name": "users",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "users_email": {
+          "name": "users_email",
+          "columns": [
+            "email"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "venue_resources": {
+      "name": "venue_resources",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "opens_minutes": {
+          "name": "opens_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closes_minutes": {
+          "name": "closes_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "increment_minutes": {
+          "name": "increment_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "approval_chain": {
+          "name": "approval_chain",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "venue_resources_college_id_colleges_id_fk": {
+          "name": "venue_resources_college_id_colleges_id_fk",
+          "tableFrom": "venue_resources",
+          "tableTo": "colleges",
+          "columnsFrom": [
+            "college_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "venue_resources_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "venue_resources_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "volunteer_applications": {
+      "name": "volunteer_applications",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "volunteer_applications_event_page": {
+          "name": "volunteer_applications_event_page",
+          "columns": [
+            "college_id",
+            "event_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "volunteer_applications_user_page": {
+          "name": "volunteer_applications_user_page",
+          "columns": [
+            "college_id",
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "volunteer_applications_one_per_user": {
+          "name": "volunteer_applications_one_per_user",
+          "columns": [
+            "college_id",
+            "event_id",
+            "user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "volunteer_applications_college_id_event_id_events_college_id_id_fk": {
+          "name": "volunteer_applications_college_id_event_id_events_college_id_id_fk",
+          "tableFrom": "volunteer_applications",
+          "tableTo": "events",
+          "columnsFrom": [
+            "college_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "volunteer_applications_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "volunteer_applications_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "volunteer_applications",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "volunteer_applications_college_id_id_pk": {
+          "columns": [
+            "college_id",
+            "id"
+          ],
+          "name": "volunteer_applications_college_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "workflow_chains": {
+      "name": "workflow_chains",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "venue_id": {
+          "name": "venue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "steps": {
+          "name": "steps",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "workflow_chains_college_id_venue_id_venue_resources_college_id_id_fk": {
+          "name": "workflow_chains_college_id_venue_id_venue_resources_college_id_id_fk",
+          "tableFrom": "workflow_chains",
+          "tableTo": "venue_resources",
+          "columnsFrom": [
+            "college_id",
+            "venue_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "workflow_chains_college_id_venue_id_pk": {
+          "columns": [
+            "college_id",
+            "venue_id"
+          ],
+          "name": "workflow_chains_college_id_venue_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "workflow_staff": {
+      "name": "workflow_staff",
+      "columns": {
+        "college_id": {
+          "name": "college_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "departments": {
+          "name": "departments",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "venues": {
+          "name": "venues",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "clubs": {
+          "name": "clubs",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "workflow_staff_college_id_user_id_college_memberships_college_id_user_id_fk": {
+          "name": "workflow_staff_college_id_user_id_college_memberships_college_id_user_id_fk",
+          "tableFrom": "workflow_staff",
+          "tableTo": "college_memberships",
+          "columnsFrom": [
+            "college_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "college_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "workflow_staff_college_id_user_id_pk": {
+          "columns": [
+            "college_id",
+            "user_id"
+          ],
+          "name": "workflow_staff_college_id_user_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

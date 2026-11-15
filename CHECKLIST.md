@@ -304,6 +304,30 @@ Report, screenshots, exact command output, pixel comparison, viewport metadata a
 - [x] Final before/after pairs additionally use retained M0 and M1 compiled assets with identical current saved records (including the new draft), clock, Registered/Applied state, date selection, viewport and origin. All eight decoded comparisons are zero-diff. Historical Home 358px 78-pixel variation not reproduced, not claimed fixed. Initial pre-edit files also retained.
 - [x] Final 196 tests / 14 files, frontend/server typecheck, production build, Worker smoke and whitespace checks pass. No tests weakened. Initial contract fixture isolation and original storage-error-code regression were fixed before this result.
 - [x] `docs/architecture.md` updated and `docs/backend-must-enforce.md` added. Evidence: parent `milestone-b/`.
-- [ ] Private deployment and hosted workspace verification recorded after publication below.
+- [x] Private deployment succeeded: source `32a61ff74816901beaed5cdf2353f72a837495d0`, deployment `appgdep_6af8ac59248c819188abdc3e25dc09e5`, version `appgprj_6af4b83706388191b1d10c491244082f~appgver_f3c736438bc08191bfef130fedc03e3f`. One-account owner-private access and runtime revision 1 retained.
+- [x] Deployed bare URL landed at populated `/demo/`; toolbar opened `/demo/workspace`. In the existing authenticated browser, registered Alumni Talk as Asha, selected lead, created/saved/reloaded “M1 hosted demo review draft”, opened Faculty/HOD, refreshed/used Back and returned to Student. Alumni registration remained Registered after reload; selector remained Student. Console query returned no warnings/errors.
+- [x] All 26 hosted application tables compared row-for-row before deployment/journey and after; every complete page is identical, including mutations/audit, registrations, bookings and club assignments. Demo role actions produced no observed shared writes.
+- [x] Independent fresh demo storage at a second local origin also passed bare URL → Home/register → workspace → lead/existing editor → Faculty → HOD → Student/reload, with registration retained and clean console. New private-provider authentication was not repeated for M1; hosted verification reused the signed-in session.
+- [x] Three actual deployed 390×844 screenshots: parent `milestone-b/hosted/`. Controlled student before/after captures, zero-diff JSON, layout/keyboard evidence and full report are in parent `milestone-b/`. Outcome documentation was added locally after the pushed/deployed snapshot; product source did not change.
 
 M1 stops at reviewable simulation. Actual staff decisions, staff assignment, approval-chain edits, attendance/credit and hosted two-user publishing remain unimplemented/unverified for subsequent milestones.
+
+
+## Milestone C / M2 — booking approval journey
+
+- [x] Actual baseline: 196 tests / 14 files, typecheck, production build and Worker smoke passed before edits. M1 deployed source inspected; original migrations preserved.
+- [x] Club details → existing 90-day picker → held request with copied/versioned chain → tracker/details/history. Local roles are distinct people and retain actions across switches/refresh.
+- [x] Faculty/HOD assigned-step queues, decline reason validation, history, stale/repeated decisions and terminal expiry/cancellation. HOD never receives the two-step seminar chain.
+- [x] Assigned resource week calendar and mobile day list; final confirmation, official blocks, affected-booking disclosure and atomic priority override with reason/audit/club notice.
+- [x] Super chain editor: validation, reorder/add/remove, plain-language preview, versioned new requests; yesterday's request keeps original snapshot.
+- [x] Demo isolation, original student actions and published TechFest preserved. Separate workflow storage; zero HTTP calls in actual demo facade mutation test.
+- [x] Additive 0003 migration, server-derived actor/scopes, college CAS and stable retry receipts; INSERT/UPDATE overlap guards, confirmed lifetime, adjacent endpoints, immutable audits and atomic rollback tests.
+- [x] Local real HTTP/SQLite permission, concurrency, retry and failure-injection tests. Final 228 tests / 17 files; frontend/server typecheck, production build and Worker smoke passed. Worker smoke includes all new route assets and scheduled hook.
+- [x] Browser: full auditorium and seminar journeys, decline, expiry, cancellation, override and version edit exercised. Confirmed auditorium remains confirmed beyond original deadline. Evidence/screenshots in parent `milestone-c/`.
+- [x] Matched student layout at 358/390: all eight decoded screenshot pairs zero-diff on identical current data/action state/clock and free date 30 Nov. Separate 23 Nov comparison has 365 changed pixels per width because adjacent 22 Nov correctly changes free→partly after M2 confirmation. No student layout change applied; historical 358 Home variation not reproduced.
+- [x] Architecture, debugging guide and backend-enforcement register updated.
+- [ ] Hosted deployment/role journey and shared-table isolation comparison (release evidence follows).
+- [ ] Real staff/venue setup and hosted multi-account decisions: pending exact accounts and venue details. No live roles guessed.
+- [ ] Hosted cron wiring/unattended reminder creation: not configured or verified. SQL expiry releases capacity without queue access; read-time maintenance and scheduled handler tested.
+
+Stop at M2. Event draft/publication linkage and attendance remain deferred. Retain confirmed bookings for Milestone D.

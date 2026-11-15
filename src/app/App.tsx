@@ -1,7 +1,8 @@
+const WorkflowRoot = lazy(() => import("../features/workflow/WorkflowScreens").then(m => ({default:m.WorkflowRoot})));
 import { subscribeBookingRefresh } from "./bookingSubscriptions";
 import { DemoWorkspace, StaffPreview } from "../features/workspace/DemoWorkspace";
 import { sharedMode } from "../services/shared/runtime";
-import { useEffect, useState } from "react";
+import { useEffect, useState, lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { DemoToolbar } from "../components/communityUI";
 import { Modal, Navigation, type Overlay } from "../components/ui";
@@ -41,10 +42,12 @@ function AppScreens() {
     return subscribeBookingRefresh(window, refreshBookings);
   }, []);
   const show = (o: Overlay | null) => setOverlay(o);
+  const workflowPage = location.pathname.startsWith("/workflow/");
+  const wideWorkflow = /workflow\/(calendar|chains)/.test(location.pathname);
   const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);
   return (
     <div
-      className={`app-surface ${!sharedMode ? "demo-surface" : ""} ${slot ? "slot-surface" : ""}`}
+      className={`app-surface ${!sharedMode ? "demo-surface" : ""} ${slot ? "slot-surface" : ""} ${wideWorkflow ? "workflow-wide" : ""}`}
     >
       <main className="screen-scroll" id="main-content">
         <DemoToolbar show={show} />
@@ -57,6 +60,7 @@ function AppScreens() {
           </div>
         )}
         <Routes>
+          <Route path="/workflow/*" element={<Suspense fallback={<p role="status">Loading booking workspace…</p>}><WorkflowRoot /></Suspense>} />
           {!sharedMode && <Route path="/workspace" element={<DemoWorkspace />} />}
           {!sharedMode && <Route path="/workspace/:role" element={<StaffPreview />} />}
           <Route path="/" element={<StudentFeed show={show} />} />
@@ -90,7 +94,7 @@ function AppScreens() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      {!slot && (
+      {!slot && !workflowPage && (
         <Navigation
           profile={() =>
             show({

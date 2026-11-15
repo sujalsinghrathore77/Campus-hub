@@ -19,8 +19,8 @@ export function DemoToolbar({ show: _show }: { show: Show }) {
             : ""}
           {session?.college.name} · {user.name}
         </span>
-        <Link to={lead ? "/club" : "/saved"}>
-          {lead ? "Club workspace" : "Saved"}
+        <Link to={session?.bookingRole ? (session.bookingRole === "super-admin" ? "/workflow/chains" : session.bookingRole === "resource-admin" ? "/workflow/calendar" : "/workflow/queue") : lead ? "/club" : "/saved"}>
+          {session?.bookingRole ? "Booking workspace" : lead ? "Club workspace" : "Saved"}
         </Link>
         <a href="/signout-with-chatgpt?return_to=/" target="_top">
           Sign out

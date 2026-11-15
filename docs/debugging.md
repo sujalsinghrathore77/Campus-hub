@@ -41,4 +41,16 @@ Change `db/schema.ts`, generate with `npm run db:generate`, inspect SQL and comm
 
 No destructive migration or production purge is part of this release. Take a provider backup before later schema work. Recovery requires a reviewed restore/forward migration and reconciliation of DB/R2 references. Archived/cancelled events, cancelled registrations and audit records are retained; retiring an asset does not physically delete it. Expired bookings remain in storage but stop blocking availability. Establish retention with the college before broader use.
 
-See [pilot-setup.md](pilot-setup.md) for invitation and role configuration. Attendance, staff approval, payments and external message delivery are not implemented and cannot be debugged as if active.
+See [pilot-setup.md](pilot-setup.md) for invitation and role configuration. Attendance, payments and external message delivery are not implemented and cannot be debugged as if active.
+
+
+## M2 booking approvals
+
+- Open `/demo/workspace` for simulated roles. Faculty = Prof. Kavya, HOD = Dr. Rao, resource = Kiran, super = Dr. Sen. Switching never grants shared privileges. Shared `/workflow/*` requires operator-controlled server assignment.
+- A missing queue card can be expected: only the active assigned step appears. Seminar chains skip HOD. Check the lead tracker/history for terminal state, department, venue assignment and expiry. Do not recreate or auto-approve a request to resolve visibility.
+- `STALE_REVISION`, wrong step and expiry errors require loading the latest record. The UI refreshes on a failed decision and retains the explanation. Retry an uncertain transport result with its original key; changed input requires a new key.
+- `CONFIGURATION` on a legacy hold means a real chain/club/purpose/attendee value needs operator verification. Existing rows remain retained; no guessed club association or blanket seed import.
+- Official override requires a reason plus acknowledgement of the exact affected request revisions. If the affected list changes, preview and acknowledge again. Booking outcome, block, club notice and audit must all commit; any failure must leave all unchanged.
+- The demo booking clock advances only workflow expiry. Resetting clock does not reactivate terminal requests. It does not redate student events or alter registrations/applications. Preserve `campusevent.booking-workflow.v1` when debugging; do not delete original student keys.
+- Check `HOLD_TTL_MINUTES` and optional descending reminder thresholds in `BOOKING_REMINDER_MINUTES`. Deadlines display IST. SQL clock filtering releases holds regardless of queue access; notices are caught up on session/availability/workflow maintenance. Worker scheduled sweep exists, but hosted cron wiring is not configured/verified. Do not claim unattended notifications are delivered.
+- New migration is 0003; never edit already-applied 0000–0002. Confirm deployment schema and backup/forward-repair before retrying an interrupted migration. M2 does not reset data or change private access.

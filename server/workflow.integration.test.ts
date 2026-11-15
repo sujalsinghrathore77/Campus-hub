@@ -1,0 +1,163 @@
+import {createStaffService} from "../src/services/workflow/contractAdapter";
+import {beforeEach,afterEach,it,expect,vi} from "vitest";
+import {SqliteDatabase} from "./testing/sqlite";
+import {seedTestDatabase} from "./testing/seeds";
+import {workflowRead,workflowCommand,maintainWorkflow} from "./services/workflow";
+import {controlledStaffSetup} from "./services/staffSetup";
+import {availability} from "./services/bookings";
+import {api} from "./http/api";
+import {addDays,todayIST} from "../src/features/bookings/bookingCalendar";
+import type {Account,Env} from "./types";
+import type {WorkflowCommand,WorkflowBooking} from "../src/services/workflow/engine";
+let db:SqliteDatabase;let env:Env;
+const account=(id:string,collegeId="alpha"):Account=>({id,email:id+"@pilot.test",name:id,collegeId,collegeName:collegeId,year:1,pilot:false});
+const roles=["faculty","hod","resource-admin","super-admin"] as const;
+beforeEach(()=>{
+  db=new SqliteDatabase();db.migrate();seedTestDatabase(db);env={DB:db,HOLD_TTL_MINUTES:"120",BOOKING_REMINDER_MINUTES:"[60,15]"};
+  const c=db.connection;
+  for(const id of [...roles,"wrong-resource"]){c.prepare("INSERT INTO users VALUES(?,?,?,?)").run(id,id+"@pilot.test",id,new Date().toISOString());c.prepare("INSERT INTO college_memberships VALUES('alpha',?,1,1)").run(id);}
+  c.prepare("UPDATE venue_resources SET data=json_set(data,'$.department','CS') WHERE college_id='alpha'").run();
+  for(const id of ["main","mech"])c.prepare("INSERT INTO venue_resources VALUES(?,?,?,?,?,?,?,?)").run("alpha",id,id,JSON.stringify({id,name:id,department:"CS",capacity:800,location:"Test block",category:"Halls",approvals:["Faculty","HOD","Admin"],availability:"",tone:"green"}),540,1200,30,'[]');
+  for(const id of roles)c.prepare("INSERT INTO workflow_staff VALUES('alpha',?,?,?,?,?)").run(id,id,'["CS"]','["main","ana","mech"]','[]');
+  c.prepare("INSERT INTO workflow_staff VALUES(?,?,?,?,?,?)").run("alpha","wrong-resource","resource-admin","[]",JSON.stringify(["mech"]),"[]");
+  for(const id of ["main","ana","mech"]){const steps=(id==="main"?["faculty","hod","resource-admin"]:["faculty","resource-admin"]).map((role,position)=>({id:role,role,position,label:role==="resource-admin"&&id!=="main"?"Block in-charge":role}));c.prepare("INSERT INTO workflow_chains VALUES('alpha',?,1,?)").run(id,JSON.stringify(steps));}
+});
+afterEach(()=>{vi.restoreAllMocks();db.close();});
+async function submit(venueId="main",start=16,end=18){
+  const c:WorkflowCommand={kind:"submit",key:crypto.randomUUID(),clubId:"club-a",venueId,eventName:"Isolated booking journey",purpose:"A student discussion and learning session.",attendees:60,date:addDays(todayIST(),7),start,end,recruit:false};
+  return (await workflowCommand(db,account("lead-a"),env,c)).id;
+}
+async function booking(id:string){const row=await db.prepare("SELECT data FROM booking_requests WHERE id=?").bind(id).first<{data:string}>();return JSON.parse(row!.data) as WorkflowBooking;}
+async function decision(id:string,role:string,decision:"approve"|"decline"="approve",reason="Reviewed and suitable"){
+  const b=await booking(id),c:WorkflowCommand={kind:"decide",key:crypto.randomUUID(),id,expectedRevision:b.revision,stepId:b.chain[b.step]?.id,decision,reason};
+  return workflowCommand(db,account(role),env,c);
+}
+it("confirms the full auditorium journey with auditable actors and preserves confirmation after expiry",async()=>{
+  const id=await submit();for(const r of roles.slice(0,3))await decision(id,r);
+  expect((await booking(id)).status).toBe("confirmed");
+  const view=await workflowRead(db,account("lead-a"),env);
+  expect(view.audit.filter(e=>e.requestId===id&&e.action==="approve").map(e=>e.actorId).sort()).toEqual(["faculty","hod","resource-admin"]);
+  expect(view.notices.some(n=>n.requestId===id&&n.message.startsWith("Confirmed"))).toBe(true);
+  db.connection.prepare("UPDATE booking_requests SET expires_at=? WHERE id=?").run(new Date(Date.now()-60000).toISOString(),id);
+  const blocks=await availability(db,account("student-a"),"main",(await booking(id)).date);expect(blocks.blocks).toHaveLength(1);expect(blocks.blocks[0].kind).toBe("booked");
+});
+it("seminar chain skips HOD and final resource approval confirms it",async()=>{
+  const id=await submit("ana");await decision(id,"faculty");
+  await expect(decision(id,"hod")).rejects.toMatchObject({code:"PERMISSION"});
+  const hod=await workflowRead(db,account("hod"),env);expect(hod.requests.filter(b=>b.status==="pending"&&b.chain[b.step]?.role==="hod")).toEqual([]);
+  await decision(id,"resource-admin");expect((await booking(id)).status).toBe("confirmed");
+});
+it("decline needs a reason, releases availability, records history and notifies the club",async()=>{
+  const id=await submit();await expect(decision(id,"faculty","decline","")).rejects.toMatchObject({code:"VALIDATION"});
+  await decision(id,"faculty","decline","Attendance plan needs revision");
+  const view=await workflowRead(db,account("lead-a"),env);
+  expect(view.notices.at(-1)?.message).toContain("Attendance plan");expect(view.audit.some(e=>e.requestId===id&&e.reason==="Attendance plan needs revision")).toBe(true);
+  expect((await availability(db,account("student-a"),"main",(await booking(id)).date)).blocks).toEqual([]);
+});
+it("expires and reminds without opening a reviewer queue and never resurrects the request",async()=>{
+  const id=await submit(),b=await booking(id);const base=Date.now();vi.spyOn(Date,"now").mockReturnValue(base+110*60000);
+  await maintainWorkflow(db,account("student-a"),env);await maintainWorkflow(db,account("student-a"),env);
+  expect(db.connection.prepare("SELECT COUNT(*) n FROM booking_notices WHERE request_id=?").get(id)?.n).toBe(2);
+  vi.spyOn(Date,"now").mockReturnValue(base+121*60000);
+  await availability(db,account("student-a"),b.venueId,b.date); // SQL expiry protection is independent of a reviewer page.
+  await maintainWorkflow(db,account("student-a"),env);expect((await booking(id)).status).toBe("expired");
+  await expect(decision(id,"faculty")).rejects.toMatchObject({code:"EXPIRED"});
+});
+it("cancellation is atomic, terminal and visible in the club tracker",async()=>{
+  const id=await submit(),b=await booking(id);
+  await workflowCommand(db,account("lead-a"),env,{kind:"cancel",key:crypto.randomUUID(),id,expectedRevision:b.revision,reason:"Event rescheduled"});
+  expect((await booking(id)).status).toBe("cancelled");await expect(decision(id,"faculty")).rejects.toMatchObject({code:"TERMINAL"});
+  expect((await workflowRead(db,account("lead-a"),env)).notices.some(n=>n.message.startsWith("Booking cancelled"))).toBe(true);
+});
+it("commits an override, official block, audit and affected-club notice together",async()=>{
+  const id=await submit(),b=await booking(id);
+  const c:WorkflowCommand={kind:"block",key:crypto.randomUUID(),venueId:"main",date:b.date,start:16,end:18,label:"Official examination",reason:"Required examination timetable",override:true,affected:[id+"@1"]};
+  await workflowCommand(db,account("resource-admin"),env,c);
+  expect((await booking(id)).status).toBe("overridden");expect(db.connection.prepare("SELECT COUNT(*) n FROM resource_blocks").get()?.n).toBe(1);
+  const view=await workflowRead(db,account("lead-a"),env);expect(view.notices.some(n=>n.message.includes("examination timetable"))).toBe(true);
+  expect(view.audit.some(e=>e.action==="override"&&e.previousState==="pending"&&e.newState==="overridden")).toBe(true);
+  await expect(submit()).rejects.toMatchObject({code:"SLOT_CONFLICT"});
+});
+it("chain edits apply only to new requests and keep an older pending chain snapshot",async()=>{
+  const old=await submit(),admin=await workflowRead(db,account("super-admin"),env),v=admin.venues.find(v=>v.id==="main")!;
+  await workflowCommand(db,account("super-admin"),env,{kind:"chain",key:crypto.randomUUID(),venueId:"main",expectedVersion:1,steps:v.steps.filter(s=>s.role!=="hod")});
+  const next=await submit("main",18,20);
+  expect((await booking(old)).chain.map(s=>s.role)).toEqual(["faculty","hod","resource-admin"]);expect((await booking(next)).chain.map(s=>s.role)).toEqual(["faculty","resource-admin"]);expect((await booking(next)).chainVersion).toBe(2);
+});
+it.each(["student-a","lead-b","wrong-resource","hod"])("rejects an unassigned or wrong-step decision by %s",async actor=>{
+  const id=await submit();await expect(decision(id,actor)).rejects.toMatchObject({code:actor==="hod"?"WRONG_STEP":"PERMISSION"});expect((await booking(id)).step).toBe(0);
+});
+it("blocks wrong club, department, venue and cross-college access",async()=>{
+  const id=await submit();
+  expect((await workflowRead(db,account("lead-b"),env)).requests).toEqual([]);
+  expect((await workflowRead(db,account("wrong-resource"),env)).requests).toEqual([]);
+  db.connection.prepare("UPDATE workflow_staff SET departments=?,clubs='[]' WHERE user_id='faculty'").run(JSON.stringify(["ME"]));
+  expect((await workflowRead(db,account("faculty"),env)).requests).toEqual([]);
+  await expect(decision(id,"faculty")).rejects.toMatchObject({code:"PERMISSION"});
+  await expect(workflowRead(db,account("outsider","beta"),env)).rejects.toMatchObject({code:"PERMISSION"});
+});
+it("serializes simultaneous decisions and replays a committed key without advancing twice",async()=>{
+  const id=await submit(),c:WorkflowCommand={kind:"decide",id,key:crypto.randomUUID(),expectedRevision:1,stepId:"faculty",decision:"approve",reason:"Reviewed"};
+  const c2={...c,key:crypto.randomUUID()};
+  const results=await Promise.allSettled([workflowCommand(db,account("faculty"),env,c),workflowCommand(db,account("faculty"),env,c2)]);
+  expect(results.filter(r=>r.status==="fulfilled")).toHaveLength(1);expect((await booking(id)).step).toBe(1);
+  const successful=results[0].status==="fulfilled"?c:c2;
+  await workflowCommand(db,account("faculty"),env,successful);
+  expect((await booking(id)).step).toBe(1);expect(db.connection.prepare("SELECT COUNT(*) n FROM booking_audit WHERE json_extract(data,'$.action')='approve'").get()?.n).toBe(1);
+});
+it("rolls back booking, notice, audit and receipt if the final audit insert fails",async()=>{
+  const id=await submit("ana");await decision(id,"faculty");const b=await booking(id);
+  db.connection.exec("CREATE TRIGGER test_failure BEFORE INSERT ON booking_audit WHEN json_extract(NEW.data,'$.action')='approve' BEGIN SELECT RAISE(ABORT,'TEST_AUDIT_FAILURE'); END;");
+  const key=crypto.randomUUID();
+  await expect(workflowCommand(db,account("resource-admin"),env,{kind:"decide",key,id,expectedRevision:b.revision,stepId:"resource-admin",decision:"approve",reason:"Reviewed"})).rejects.toThrow("TEST_AUDIT_FAILURE");
+  expect((await booking(id)).status).toBe("pending");expect((await booking(id)).step).toBe(1);
+  expect(db.connection.prepare("SELECT COUNT(*) n FROM booking_notices").get()?.n).toBe(0);expect(db.connection.prepare("SELECT COUNT(*) n FROM mutations WHERE id=?").get(key)?.n).toBe(0);
+});
+it("database prevents insert and update overlaps with confirmations, permits adjacency, and protects immutable audit",async()=>{
+  const id=await submit("ana");await decision(id,"faculty");await decision(id,"resource-admin");
+  const adjacent=await submit("ana",18,20),b=await booking(id);
+  expect(()=>db.connection.prepare("UPDATE booking_requests SET start_minutes=1020 WHERE id=?").run(adjacent)).toThrow("SLOT_CONFLICT");
+  expect(()=>db.connection.prepare("INSERT INTO booking_requests VALUES(?,?,?,?,?,?,?,?,?,?)").run("alpha","rogue","lead-a","ana",b.date,960,1020,"pending",new Date(Date.now()+3600000).toISOString(),JSON.stringify(b))).toThrow("SLOT_CONFLICT");
+  expect(()=>db.connection.prepare("UPDATE booking_requests SET status='pending' WHERE id=?").run(id)).toThrow("TERMINAL_BOOKING");
+  expect(()=>db.connection.prepare("UPDATE booking_audit SET data='{}'").run()).toThrow("IMMUTABLE_AUDIT");
+});
+it("API rejects injected ownership/approval fields and operator setup never creates unknown accounts",async()=>{
+  const c={kind:"submit",key:crypto.randomUUID(),clubId:"club-a",venueId:"main",eventName:"Test event",purpose:"A campus discussion session",attendees:50,date:addDays(todayIST(),7),start:16,end:18,recruit:false,role:"super-admin",ownerId:"lead-a"};
+  const response=await api(new Request("https://campus.test/api/workflow",{method:"POST",headers:{"oai-authenticated-user-id":"student-a","oai-authenticated-user-email":"student-a@pilot.test","Origin":"https://campus.test","X-CampusEvent-CSRF":"same-origin","Content-Type":"application/json"},body:JSON.stringify(c)}),env);
+  expect(response.status).toBe(400);
+  await controlledStaffSetup(db,JSON.stringify({collegeId:"alpha",assignments:[{userId:"unknown",email:"unknown@pilot.test",role:"super-admin",departments:[],venues:[],clubs:[]}]}));
+  expect(db.connection.prepare("SELECT COUNT(*) n FROM users WHERE id='unknown'").get()?.n).toBe(0);
+});
+
+it("implements the M1 pending/details/history/decision contracts on the real service",async()=>{
+ const id=await submit("ana"),faculty=account("faculty"),service=createStaffService({load:()=>workflowRead(db,faculty,env),command:c=>workflowCommand(db,faculty,env,c)});
+ const queue=await service.pending({venueId:"ana"});expect(queue.items[0].purpose).toContain("student discussion");expect(queue.items[0].activeStepId).toBe("faculty");
+ const result=await service.decide({bookingId:id,stepId:"faculty",decision:"approve",reason:"Contract review",expectedRevision:1,idempotencyKey:crypto.randomUUID()});
+ expect(result.auditId).toBeTruthy();expect(result.details.chain.activeStepId).toBe("resource-admin");expect((await service.history({bookingId:id})).entries.some(e=>e.reason==="Contract review")).toBe(true);
+ await expect(service.details({bookingId:"not-authorized"})).rejects.toMatchObject({code:"NOT_FOUND"});
+});
+it("rolls an override back if its notification fails and protects updates against blocked periods",async()=>{
+ const id=await submit(),b=await booking(id),command:WorkflowCommand={kind:"block",key:crypto.randomUUID(),venueId:"main",date:b.date,start:16,end:18,label:"Exam",reason:"Official exam timetable",override:true,affected:[id+"@1"]};
+ db.connection.exec("CREATE TRIGGER fail_notice BEFORE INSERT ON booking_notices BEGIN SELECT RAISE(ABORT,'TEST_NOTICE_FAILURE'); END;");
+ await expect(workflowCommand(db,account("resource-admin"),env,command)).rejects.toThrow("TEST_NOTICE_FAILURE");
+ expect((await booking(id)).status).toBe("pending");expect(db.connection.prepare("SELECT COUNT(*) n FROM resource_blocks").get()?.n).toBe(0);
+ db.connection.exec("DROP TRIGGER fail_notice");await workflowCommand(db,account("resource-admin"),env,command);
+ const other=await submit("main",18,20);expect(()=>db.connection.prepare("UPDATE booking_requests SET start_minutes=1020 WHERE id=?").run(other)).toThrow("SLOT_CONFLICT");
+ expect(()=>db.connection.prepare("UPDATE resource_blocks SET end_minutes=1140").run()).toThrow("SLOT_CONFLICT");
+ expect((await availability(db,account("student-a"),"main",b.date)).blocks.some(x=>x.kind==="blocked")).toBe(true);
+});
+it("snapshots a legacy pending hold without resetting it when a chain changes",async()=>{
+ const date=addDays(todayIST(),8),old={id:"legacy-club-hold",venueId:"main",date,start:10,end:12,eventName:"Existing pending hold",recruit:false,status:"pending",createdAt:new Date(Date.now()-86400000).toISOString()};
+ db.connection.prepare("INSERT INTO booking_requests VALUES(?,?,?,?,?,?,?,?,?,?)").run("alpha",old.id,"lead-a","main",date,600,720,"pending",new Date(Date.now()+3600000).toISOString(),JSON.stringify(old));
+ await maintainWorkflow(db,account("student-a"),env);const imported=await booking(old.id);expect(imported.createdAt).toBe(old.createdAt);expect(imported.clubId).toBe("club-a");expect(imported.chain).toHaveLength(3);
+ const view=await workflowRead(db,account("super-admin"),env),venue=view.venues.find(v=>v.id==="main")!;
+ await workflowCommand(db,account("super-admin"),env,{kind:"chain",key:crypto.randomUUID(),venueId:"main",expectedVersion:1,steps:venue.steps.filter(s=>s.role!=="hod")});
+ expect((await booking(old.id)).chain).toHaveLength(3);expect((await booking(old.id)).status).toBe("pending");await expect(decision(old.id,"faculty")).rejects.toMatchObject({code:"CONFIGURATION"});
+});
+it("removes revoked staff access and refuses malformed commands without exposing cached records",async()=>{
+ const id=await submit();db.connection.prepare("DELETE FROM workflow_staff WHERE user_id='faculty'").run();
+ await expect(workflowRead(db,account("faculty"),env)).rejects.toMatchObject({code:"PERMISSION"});
+ for(const body of [{kind:"__proto__",key:crypto.randomUUID()},{kind:"decide",key:crypto.randomUUID(),id,expectedRevision:1,stepId:"faculty",decision:"approve",reason:7}]){
+  const r=await api(new Request("https://campus.test/api/workflow",{method:"POST",headers:{"oai-authenticated-user-id":"faculty","oai-authenticated-user-email":"faculty@pilot.test","Origin":"https://campus.test","X-CampusEvent-CSRF":"same-origin","Content-Type":"application/json"},body:JSON.stringify(body)}),env);expect([400,403]).toContain(r.status);
+ }
+});

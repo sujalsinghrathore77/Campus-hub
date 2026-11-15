@@ -1,8 +1,10 @@
+import { sweepColleges } from "./services/workflow";
 import { reviewEntryLocation } from "../src/config/reviewEntry";
 import { api } from "./http/api";
 import type { Env } from "./types";
 import { assets } from "./generated-assets";
 export default {
+  async scheduled(_event: unknown, env: Env) { if(env.DB)await sweepColleges(env.DB,env); },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const entry = reviewEntryLocation(url, request.method);

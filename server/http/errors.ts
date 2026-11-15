@@ -40,6 +40,7 @@ export function safeFailure(
           ? error.message
           : "The operation could not be completed. Your request was not reported as successful.",
         requestId,
+        retryable: status>=500 || ["REVISION_CONFLICT","SLOT_CONFLICT"].includes(code),
       },
     },
     {

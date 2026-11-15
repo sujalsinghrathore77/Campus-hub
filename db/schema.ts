@@ -564,7 +564,7 @@ export const bookings = sqliteTable(
     date: text("date").notNull(),
     start: integer("start_minutes").notNull(),
     end: integer("end_minutes").notNull(),
-    status: text("status", { enum: ["pending", "cancelled"] })
+    status: text("status", { enum: ["pending", "confirmed", "declined", "expired", "cancelled", "overridden"] })
       .notNull()
       .default("pending"),
     expiresAt: text("expires_at").notNull(),
@@ -630,3 +630,21 @@ export const audit = sqliteTable(
   },
   (t) => [index("audit_trace").on(t.collegeId, t.requestId, t.createdAt)],
 );
+
+// M2: booking workflow configuration and append-only evidence, scoped by college.
+export const workflowStaff = sqliteTable("workflow_staff", {
+  collegeId:text("college_id").notNull(), userId:text("user_id").notNull(), role:text("role").notNull(),
+  departments:text("departments").notNull(), venues:text("venues").notNull(), clubs:text("clubs").notNull(),
+}, t=>[primaryKey({columns:[t.collegeId,t.userId]}),foreignKey({columns:[t.collegeId,t.userId],foreignColumns:[collegeMemberships.collegeId,collegeMemberships.userId]})]);
+export const workflowChains=sqliteTable("workflow_chains", {
+  collegeId:text("college_id").notNull(),venueId:text("venue_id").notNull(),version:integer("version").notNull(),steps:text("steps").notNull(),
+}, t=>[primaryKey({columns:[t.collegeId,t.venueId]}),foreignKey({columns:[t.collegeId,t.venueId],foreignColumns:[venues.collegeId,venues.id]})]);
+export const resourceBlocks=sqliteTable("resource_blocks", {
+  collegeId:text("college_id").notNull(),id:text("id").notNull(),venueId:text("venue_id").notNull(),date:text("date").notNull(),start:integer("start_minutes").notNull(),end:integer("end_minutes").notNull(),data:text("data").notNull(),
+}, t=>[primaryKey({columns:[t.collegeId,t.id]}),foreignKey({columns:[t.collegeId,t.venueId],foreignColumns:[venues.collegeId,venues.id]})]);
+export const bookingAudit=sqliteTable("booking_audit", {
+  collegeId:text("college_id").notNull().references(()=>colleges.id),id:text("id").notNull(),actorId:text("actor_id").notNull(),requestId:text("request_id").notNull(),createdAt:text("created_at").notNull(),data:text("data").notNull(),
+}, t=>[primaryKey({columns:[t.collegeId,t.id]})]);
+export const bookingNotices=sqliteTable("booking_notices", {
+  collegeId:text("college_id").notNull().references(()=>colleges.id),id:text("id").notNull(),clubId:text("club_id").notNull(),requestId:text("request_id").notNull(),createdAt:text("created_at").notNull(),data:text("data").notNull(),
+}, t=>[primaryKey({columns:[t.collegeId,t.id]})]);

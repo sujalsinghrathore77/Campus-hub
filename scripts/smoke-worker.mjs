@@ -64,6 +64,10 @@ try {
     "/demo/book",
     "/demo/book/main-auditorium/slot",
     "/demo/volunteer",
+    "/demo/workspace",
+    "/demo/workflow/queue",
+    "/demo/workflow/calendar",
+    "/demo/workflow/chains",
   ]) {
     assert.equal((await call(path)).status, 200);
   }
@@ -72,6 +76,8 @@ try {
     demoBefore,
   );
   assert.equal((await call("/demo/book")).status, 200);
+  assert.equal(typeof worker.scheduled, "function");
+  await worker.scheduled({}, env);
   const denied = await call("/api/mutations", {
     operation: "createDraft",
     args: ["lead-membership-a", "forbidden-event"],

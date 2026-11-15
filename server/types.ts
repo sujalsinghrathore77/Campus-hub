@@ -38,6 +38,8 @@ export interface Env {
   HOLD_TTL_MINUTES?: string;
   CAMPUS_PILOT_CONFIG?: string;
   CAMPUS_OPERATOR_CONFIG?: string;
+  CAMPUS_STAFF_CONFIG?: string;
+  BOOKING_REMINDER_MINUTES?: string;
 }
 export interface Identity {
   id: string;
@@ -72,6 +74,7 @@ export interface Snapshot {
   })[];
 }
 export interface SharedSession {
+  bookingRole?: string;
   user: DemoUser;
   college: { id: string; name: string; pilot: boolean };
   clubs: Club[];

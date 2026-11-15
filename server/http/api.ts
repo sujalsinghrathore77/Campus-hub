@@ -1,3 +1,6 @@
+import { controlledStaffSetup } from "../services/staffSetup";
+import { maintainWorkflow,workflowRead,workflowCommand } from "../services/workflow";
+import { WorkflowError,type WorkflowCommand } from "../../src/services/workflow/engine";
 import { controlledSetup } from "../services/setup";
 import { introduction } from "../services/introduction";
 import type { Env } from "../types";
@@ -35,6 +38,7 @@ export async function api(request: Request, env: Env): Promise<Response> {
     await ensurePilot(env.DB, env.CAMPUS_PILOT_CONFIG);
     const account = await accountFor(env.DB, identity);
     await controlledSetup(env.DB, env.CAMPUS_OPERATOR_CONFIG);
+    await controlledStaffSetup(env.DB, env.CAMPUS_STAFF_CONFIG);
     if (request.method !== "GET") {
       assert(
         request.method === "POST",
@@ -56,15 +60,17 @@ export async function api(request: Request, env: Env): Promise<Response> {
         "This request is too large.",
       );
     }
-    if (url.pathname === "/api/session" && request.method === "GET")
-      return reply(
-        projectSession(
-          await loadSnapshot(env.DB, account, Date.now()),
-          account,
-          url.searchParams,
-        ),
-        traceId,
-      );
+    if(url.pathname === "/api/workflow"){
+      if(request.method === "GET")return reply(await workflowRead(env.DB,account,env),traceId);
+      let body:WorkflowCommand;
+      try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,32768)));}catch{throw new HttpError(400,"VALIDATION","Enter a valid booking operation.");}
+      return reply(await workflowCommand(env.DB,account,env,body),traceId);
+    }
+    if(request.method === "GET" && ["/api/session","/api/bookings/availability"].includes(url.pathname))await maintainWorkflow(env.DB,account,env);
+    if (url.pathname === "/api/session" && request.method === "GET") {
+      const bookingRole=await env.DB.prepare("SELECT role FROM workflow_staff WHERE college_id=? AND user_id=?").bind(account.collegeId,account.id).first<{role:string}>();
+      return reply({...projectSession(await loadSnapshot(env.DB,account,Date.now()),account,url.searchParams),bookingRole:bookingRole?.role},traceId);
+    }
     if (
       url.pathname === "/api/bookings/availability" &&
       request.method === "GET"
@@ -176,7 +182,7 @@ export async function api(request: Request, env: Env): Promise<Response> {
       return reply(await holdBooking(env.DB, account, body, id, env), traceId);
     if (url.pathname === "/api/bookings/cancel")
       return reply(
-        await cancelBooking(env.DB, account, String(body.bookingId), id),
+        await cancelBooking(env.DB, account, String(body.bookingId), id, env),
         traceId,
       );
     throw new HttpError(
@@ -186,7 +192,7 @@ export async function api(request: Request, env: Env): Promise<Response> {
     );
   } catch (error) {
     const response = safeFailure(
-      error,
+      error instanceof WorkflowError ? new HttpError(error.status,error.code,error.message) : error,
       traceId,
       url.pathname.startsWith("/api/assets")
         ? "assets"

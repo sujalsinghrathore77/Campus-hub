@@ -31,7 +31,7 @@ export async function loadSnapshot(
     db.prepare("SELECT * FROM venue_resources WHERE college_id=?").bind(col),
     db
       .prepare(
-        "SELECT data,user_id,expires_at FROM booking_requests WHERE college_id=? AND status='pending' AND expires_at>? ORDER BY id",
+        "SELECT data,user_id,expires_at FROM booking_requests WHERE college_id=? AND (status='confirmed' OR (status='pending' AND expires_at>?)) ORDER BY id",
       )
       .bind(col, new Date(now).toISOString()),
     ...collections.map((c) =>
