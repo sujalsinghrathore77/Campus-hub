@@ -1,3 +1,7 @@
+import {createPortal} from "react-dom";
+import {Plus} from "lucide-react";
+import {clubs} from "../../data/communityFixtures";
+import {StaffNavigation,StaffSheet,ChainProgress} from "./StaffChrome";
 import { changeDemoBookingClock } from "../../services/workflow/demoStore";
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode,type FormEvent} from "react";
 import {Link,Route,Routes,useLocation,useNavigate,useParams} from "react-router-dom";
@@ -35,28 +39,35 @@ function WorkflowProvider({children}:{children:ReactNode}){
   async function run(c:WorkflowCommand){if(lock.current)return null;lock.current=true;setBusy(true);try{const r=await workflow.command(c);setView(r.view);setError("");return r.id;}catch(e){try{setView(await workflow.load());}catch(loadError){if([401,403].includes((loadError as {status?:number}).status??0)||(loadError as {code?:string}).code==="PERMISSION")setView(null);}setError((e as Error).message);return null;}finally{lock.current=false;setBusy(false);}}
   return <Context.Provider value={{view,error,busy,reload,run}}>{children}</Context.Provider>;
 }
+function ClockDrawer(){
+  const{view,reload}=useWorkflow();const[target,setTarget]=useState<HTMLElement|null>(null);
+  useEffect(()=>setTarget(document.getElementById("staff-toolbar-actions")),[]);
+  if(sharedMode||!view||!target)return null;
+  return createPortal(<details className="staff-clock"><summary aria-label="Demo booking clock">Clock</summary><div><strong>Demo booking clock</strong><p>{ist(view.serverTime)}</p><p>Affects booking expiry only; student data stays saved.</p><button className="button secondary" onClick={()=>{changeDemoBookingClock(4320);void reload();}}>Advance booking clock 3 days</button><button className="button secondary" onClick={()=>{changeDemoBookingClock(null);void reload();}}>Reset booking clock</button></div></details>,target);
+}
 function Shell(){
   const{view,error,busy,reload}=useWorkflow(),location=useLocation();
-  const wide=/calendar|chains/.test(location.pathname);
-  return <div className={`workflow-page ${wide?"workflow-desktop":""}`}>
-    <header className="workflow-header"><div><p className="muted">{sharedMode?"Shared booking workspace":"Booking demo · device-local"}{view?" · "+view.actor.name:""}</p>{view&&<Badge>{view.actor.role==="faculty"?"Faculty coordinator":view.actor.role==="hod"?"HOD":view.actor.role.replaceAll("-"," ")}</Badge>}<h1>{location.pathname.includes("calendar")?"Resource calendar":location.pathname.includes("chains")?"Approval chains":location.pathname.includes("/book")&&!location.pathname.includes("/bookings")?"Book a venue":location.pathname.includes("/requests/")?"Booking details":location.pathname.includes("/queue")?"Approvals":"My club’s bookings"}</h1></div><Link className="button secondary link-button" to={sharedMode?"/":"/workspace"}>Switch workspace</Link></header>
+  const wide=/calendar|chains/.test(location.pathname),lead=view?.actor.role==="lead";
+  const title=location.pathname.includes("calendar")?(view?.venues[0]?.name??"Resource calendar"):location.pathname.includes("chains")?"College setup":location.pathname.includes("/book")&&!location.pathname.includes("/bookings")?"Book a venue":location.pathname.includes("/requests/")?"Booking details":location.pathname.includes("/queue")?"Approvals":"Your bookings";
+  const role=view?.actor.role==="faculty"?"Faculty coordinator":view?.actor.role==="hod"?"HOD":view?.actor.role==="resource-admin"?"Resource admin":view?.actor.role==="super-admin"?"Super admin":"Club lead";
+  return <div className={`workflow-page ${wide?"workflow-desktop":""} ${view?.actor.role==="super-admin"?"staff-super":""} ${location.pathname.includes("calendar")?"staff-resource-calendar":""}`}>
+    <ClockDrawer/>
+    <header className="workflow-header"><div><Badge>{role}</Badge><h1>{lead&&location.pathname.includes("bookings")?(view?.requests[0]?.clubName??"Your club"):title}</h1>{lead&&<p className="muted">Club lead · {view?.actor.name}</p>}</div>{view&&<span className="staff-avatar" aria-label={view.actor.name}>{view.actor.name.split(" ").map(n=>n[0]).slice(0,2).join("")}</span>}</header>
     {error&&<div className="recovery-banner" role="alert"><p>{error}</p><button className="button secondary" onClick={()=>void reload()}>Refresh records</button></div>}
     {!view&&!error&&<p className="workflow-body" role="status">Loading booking records…</p>}
-    {view&&!sharedMode&&<details className="workflow-clock"><summary>Demo booking clock</summary><p>{ist(view.serverTime)} · affects booking expiry only; student data stays saved.</p><button className="button secondary" onClick={()=>{changeDemoBookingClock(4320);void reload();}}>Advance booking clock 3 days</button><button className="button secondary" onClick={()=>{changeDemoBookingClock(null);void reload();}}>Reset booking clock</button></details>}
-    {view&&<><nav className="workflow-tabs" aria-label="Booking workspace">
-      {view.actor.role==="lead"?<><Link to="/workflow/bookings">My club’s bookings</Link><Link to="/workflow/book">Book a venue</Link></>:view.actor.role==="super-admin"?<Link to="/workflow/chains">Chain editor</Link>:<><Link to="/workflow/queue">Pending reviews</Link><Link to="/workflow/queue/history">History</Link>{view.actor.role==="resource-admin"&&<Link to="/workflow/calendar">Week calendar</Link>}</>}
-    </nav>{busy&&<p className="workflow-body" role="status">Saving…</p>}<Routes><Route path="bookings" element={<ClubBookings/>}/><Route path="book" element={<ClubBookingForm/>}/><Route path="requests/:id" element={<BookingDetail/>}/><Route path="queue" element={<ReviewQueue/>}/><Route path="queue/history" element={<ReviewQueue history/>}/><Route path="calendar" element={<CalendarPanel/>}/><Route path="chains" element={<ChainEditor/>}/><Route path="*" element={<p className="workflow-body">Choose a booking view above.</p>}/></Routes></>}
+    {view&&<>{busy&&<p className="workflow-body" role="status">Saving…</p>}<Routes><Route path="bookings" element={<ClubBookings/>}/><Route path="book" element={<ClubBookingForm/>}/><Route path="requests/:id" element={<BookingDetail/>}/><Route path="queue" element={<ReviewQueue/>}/><Route path="queue/history" element={<ReviewQueue history/>}/><Route path="calendar" element={<CalendarPanel/>}/><Route path="chains" element={<ChainEditor/>}/><Route path="*" element={<p className="workflow-body">Choose a booking view from navigation.</p>}/></Routes><StaffNavigation role={view.actor.role}/></>}
   </div>;
 }
 export function WorkflowRoot(){return <WorkflowProvider><Shell/></WorkflowProvider>;}
 export function ClubBookings(){
   const{view}=useWorkflow();if(!view)return null;
   if(view.actor.role!=="lead")return <p className="workflow-body" role="alert">Select Club lead in the demo workspace to see club bookings.</p>;
-  return <div className="workflow-body"><p className="muted">Request a venue and follow each required approval. Holds are temporary until confirmed.</p>
-    <Link className="button full link-button" to="/workflow/book">Book a venue</Link>
+  return <div className="workflow-body staff-club-bookings">
+    <div className="staff-quick-actions"><Link to="/workflow/book" className="dark"><Plus size={20}/><strong>Book a venue</strong></Link><Link to="/club"><Plus size={20}/><strong>Post event</strong></Link><Link to="/club" className="lime"><Plus size={20}/><strong>Volunteer call</strong></Link></div>
+    <h2>Your bookings</h2>
     {view.notices.length>0&&<details className="workflow-notices"><summary>Club updates ({view.notices.length}) · decisions and reasons</summary><Card className="workflow-card">{view.notices.slice(-6).reverse().map(n=><p key={n.id}><Link to={"/workflow/requests/"+n.requestId}>{n.message}</Link><br/><small>{ist(n.createdAt)}</small></p>)}</Card></details>}
     {!view.requests.length&&<Card className="workflow-card"><p>No requests yet. Book a venue to begin.</p></Card>}
-    {view.requests.slice().reverse().map(b=><Card className="workflow-card" key={b.id}><BookingSummary b={b}/><Link className="text-button" to={"/workflow/requests/"+b.id}>View chain and history →</Link></Card>)}
+    {view.requests.slice().reverse().map(b=><Card className="workflow-card staff-booking-card" key={b.id}><div className="workflow-card-top"><div><h2>{b.eventName}</h2><p className="muted">{view.venues.find(v=>v.id===b.venueId)?.name} · {formatBookingDate(b.date)}</p></div><Badge tone={b.status==="confirmed"?"green":b.status==="pending"?"amber":"red"}>{b.status==="pending"?"Waiting on "+(b.chain[b.step]?.label??"assignment"):b.status[0].toUpperCase()+b.status.slice(1)}</Badge></div><ChainProgress steps={b.chain.length} current={b.step} status={b.status}/><p className="muted">{formatRange(b.start,b.end)} IST · {deadline(b,view)}</p><Link className="text-button" to={"/workflow/requests/"+b.id}>View chain and history →</Link></Card>)}
   </div>;
 }
 export function ClubBookingForm(){
@@ -77,16 +88,35 @@ export function BookingDetail(){
   if(!view)return null;const b=view.requests.find(b=>b.id===id);if(!b)return <p className="workflow-body" role="alert">Request not available to this account.</p>;
   const canDecide=b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b);
   async function decide(decision:"approve"|"decline"){await run({kind:"decide",key:freshKey(),id:b!.id,expectedRevision:b!.revision,stepId:b!.chain[b!.step].id,decision,reason});}
-  return <div className="workflow-body"><Card className="workflow-card"><BookingSummary b={b}/><p className="muted">{b.status==="confirmed"?"Original hold deadline":"Hold deadline"}: {ist(b.expiresAt)} · chain version {b.chainVersion}</p>
-    <ol className="preview-chain">{b.chain.map((step,i)=><li key={step.id}>{step.label} · {i<b.step?"Done":i===b.step&&b.status==="pending"?"Current reviewer":"Waiting"}</li>)}</ol>
-    {canDecide&&<><label>Decision reason (required to decline)<textarea value={reason} onChange={e=>setReason(e.target.value)} maxLength={600} rows={3}/></label><div className="workflow-actions"><button className="button secondary" disabled={busy} onClick={()=>void decide("decline")}>Decline</button><button className="button" disabled={busy} onClick={()=>void decide("approve")}>Approve{b.step===b.chain.length-1?" and confirm":""}</button></div></>}
-    {view.actor.role==="lead"&&["pending","confirmed"].includes(b.status)&&<><label>Cancellation reason<input value={reason} onChange={e=>setReason(e.target.value)} maxLength={600}/></label><button className="button secondary" disabled={busy} onClick={()=>void run({kind:"cancel",key:freshKey(),id:b.id,expectedRevision:b.revision,reason})}>Cancel booking request</button></>}
-  </Card><Card className="workflow-card"><h2>Approval history</h2>{view.audit.filter(e=>e.requestId===b.id).map(e=><div className="workflow-history" key={e.id}><strong>{e.actorName??view.reviewers.find(r=>r.id===e.actorId)?.name??(e.actorId===view.actor.id?view.actor.name:e.actorId)} · {e.role}</strong><p>{e.action} · {e.previousState} → {e.newState}</p><p>{e.reason}</p><small>{ist(e.occurredAt)}</small></div>)}</Card></div>;
+  const venue=view.venues.find(v=>v.id===b.venueId),verified=clubs.find(c=>c.id===b.clubId)?.verified;
+  const clash=view.blocks.some(p=>p.venueId===b.venueId&&p.date===b.date&&overlaps(p,b))||view.requests.some(p=>p.id!==b.id&&p.venueId===b.venueId&&p.date===b.date&&live(p,Date.parse(view.serverTime))&&overlaps(p,b));
+  const summary=<><BookingSummary b={b}/><p className="muted">{b.status==="confirmed"?"Original hold deadline":"Hold deadline"}: {ist(b.expiresAt)} · chain version {b.chainVersion}</p><ol className="preview-chain">{b.chain.map((step,i)=><li key={step.id}>{step.label} · {i<b.step?"Done":i===b.step&&b.status==="pending"?"Current reviewer":"Waiting"}</li>)}</ol></>;
+  const history=<Card className="workflow-card"><h2>Approval history</h2>{view.audit.filter(e=>e.requestId===b.id).map(e=><div className="workflow-history" key={e.id}><strong>{e.actorName??view.reviewers.find(r=>r.id===e.actorId)?.name??(e.actorId===view.actor.id?view.actor.name:e.actorId)} · {e.role}</strong><p>{e.action} · {e.previousState} → {e.newState}</p><p>{e.reason}</p><small>{ist(e.occurredAt)}</small></div>)}</Card>;
+  return <div className="workflow-body"><Card className="workflow-card">{summary}{view.actor.role==="lead"&&["pending","confirmed"].includes(b.status)&&<><label>Cancellation reason<input value={reason} onChange={e=>setReason(e.target.value)} maxLength={600}/></label><button className="button secondary" disabled={busy} onClick={()=>void run({kind:"cancel",key:freshKey(),id:b.id,expectedRevision:b.revision,reason})}>Cancel booking request</button></>}</Card>{history}
+    {canDecide&&<DecisionSheet b={b} closeTo={view.actor.role==="resource-admin"?"/workflow/calendar":"/workflow/queue"}>
+      <div className="workflow-card-top"><h2 tabIndex={-1}>{b.eventName}</h2><Badge tone="amber">{deadline(b,view)}</Badge></div><p className="muted">{b.clubName} · by {view.audit.find(a=>a.requestId===b.id&&a.action==="submit")?.actorName??b.ownerId}</p>
+      <div className="workflow-venue"><strong>{venue?.name}</strong><p>{formatBookingDate(b.date)} · {formatRange(b.start,b.end)} IST · {b.attendees} attendees</p></div>
+      <div className="staff-check-rows"><p>Clash check<Badge tone={clash?"red":"green"}>{clash?"Clash detected":"No clashes"}</Badge></p><p>Club status<Badge tone={verified?"green":"amber"}>{verified?"Verified":"Not recorded as verified"}</Badge></p><p>Attendees vs capacity<Badge tone={venue&&b.attendees<=venue.capacity?"green":"amber"}>{b.attendees} of {venue?.capacity??"unknown"}</Badge></p></div>
+      <ChainProgress steps={b.chain.length} current={b.step} status={b.status}/><p className="muted">Your step: {b.step+1} of {b.chain.length}{b.chain.slice(b.step+1).length?" (then "+b.chain.slice(b.step+1).map(s=>s.label).join(", then ")+")":" · final approval"}</p>
+      <label>Reason (required to decline)<textarea aria-label="Decision reason (required to decline)" placeholder="Add a note for the club" value={reason} onChange={e=>setReason(e.target.value)} maxLength={600} rows={2}/></label>
+      <div className="workflow-actions"><button className="button secondary danger-text" disabled={busy} onClick={()=>void decide("decline")}>Decline</button><button className="button" disabled={busy} onClick={()=>void decide("approve")}>Approve{b.step===b.chain.length-1?" and confirm":""}</button></div>
+      <details className="staff-history-disclosure"><summary>Full request and history</summary><p>{b.purpose}</p>{history}</details>
+    </DecisionSheet>}
+  </div>;
 }
+function DecisionSheet({b,children,closeTo}:{b:WorkflowBooking;children:ReactNode;closeTo:string}){const navigate=useNavigate(),{error}=useWorkflow();return <StaffSheet title={"Review "+b.eventName} close={()=>navigate(closeTo)}>{children}{error&&<p className="error" role="alert">{error}</p>}</StaffSheet>;}
+
 export function ReviewQueue({history=false}:{history?:boolean}){
   const{view}=useWorkflow();if(!view)return null;
   const requests=view.requests.filter(b=>history?view.audit.some(e=>e.requestId===b.id&&e.actorId===view.actor.id&&["approve","decline","override"].includes(e.action)):b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b));
-  return <div className="workflow-body"><p className="muted">{history?"Your completed decisions, including reasons.":"Only requests at your assigned step appear here."}</p>{!requests.length&&<Card className="workflow-card"><h2>{history?"No decisions yet":"No requests awaiting you"}</h2><p>Refresh to check for new work.</p></Card>}
-    {requests.map(b=><Card className="workflow-card" key={b.id}><BookingSummary b={b}/><Badge tone={view.blocks.some(p=>p.venueId===b.venueId&&p.date===b.date&&overlaps(p,b))||view.requests.some(p=>p.id!==b.id&&p.venueId===b.venueId&&p.date===b.date&&live(p,Date.parse(view.serverTime))&&overlaps(p,b))?"red":"green"}>Clash check: {view.blocks.some(p=>p.venueId===b.venueId&&p.date===b.date&&overlaps(p,b))?"Blocked":"No clashes"}</Badge><Link className="button full link-button" to={"/workflow/requests/"+b.id}>{history?"View history":"Review · approve or decline"}</Link></Card>)}
+  const pending=view.requests.filter(b=>b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b)).length;
+  return <div className="workflow-body staff-review-queue"><div className="staff-filter-chips"><Link className={!history?"selected":""} to="/workflow/queue">Bookings {pending}</Link><button disabled title="Attendance remains deferred">Attendance</button><Link className={history?"selected":""} to="/workflow/queue/history">History</Link></div>
+    {!requests.length&&<Card className="workflow-card"><h2>{history?"No decisions yet":"No requests awaiting you"}</h2><p>Refresh to check for new work.</p></Card>}
+    {requests.map(b=>{const clash=view.blocks.some(p=>p.venueId===b.venueId&&p.date===b.date&&overlaps(p,b))||view.requests.some(p=>p.id!==b.id&&p.venueId===b.venueId&&p.date===b.date&&live(p,Date.parse(view.serverTime))&&overlaps(p,b));return <Card className="workflow-card staff-request-card" key={b.id}><div className="workflow-card-top"><div><h2>{b.eventName}</h2><p className="muted">{b.clubName} · by {view.audit.find(a=>a.requestId===b.id&&a.action==="submit")?.actorName??b.ownerId}</p></div><Badge tone={clash?"red":"green"}>{clash?"Clash detected":"No clashes"}</Badge></div>
+      <div className="workflow-venue"><strong>{view.venues.find(v=>v.id===b.venueId)?.name}</strong><p>{formatBookingDate(b.date)} · {formatRange(b.start,b.end)} IST · {b.attendees} attendees</p></div>
+      <div className="staff-request-meta"><p className="muted">{history?b.status:"You"+(b.chain.slice(b.step+1).length?", then "+b.chain.slice(b.step+1).map(s=>s.label).join(", then "):" · final step")}</p><Badge tone={b.status==="pending"?"amber":b.status==="confirmed"?"green":"red"}>{deadline(b,view)}</Badge></div>
+      {history?<Link className="text-button" to={"/workflow/requests/"+b.id}>View history</Link>:<div className="workflow-actions"><Link className="button secondary link-button" to={"/workflow/requests/"+b.id}>Decline</Link><Link className="button link-button" to={"/workflow/requests/"+b.id}>Approve</Link></div>}
+    </Card>;})}
+    {view.actor.role==="hod"&&<p className="muted staff-explainer">Only venues whose captured chain needs HOD sign-off appear here.</p>}
   </div>;
 }

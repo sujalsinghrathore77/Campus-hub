@@ -15,6 +15,7 @@ import { StudentFeed } from "../features/feed/FeedScreen";
 import { PostEditor } from "../features/publishing/PostEditor";
 import "../styles/base.css";
 import "../styles/community.css";
+import "../styles/staff.css";
 import { NotFound } from "./NotFound";
 import { CommunityProvider } from "./providers/CommunityProvider";
 import { NavigationGuard } from "./providers/NavigationGuard";
@@ -43,14 +44,15 @@ function AppScreens() {
   }, []);
   const show = (o: Overlay | null) => setOverlay(o);
   const workflowPage = location.pathname.startsWith("/workflow/");
+  const staffPage = workflowPage || location.pathname === "/workspace/department-reviewer";
   const wideWorkflow = /workflow\/(calendar|chains)/.test(location.pathname);
   const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);
   return (
     <div
-      className={`app-surface ${!sharedMode ? "demo-surface" : ""} ${slot ? "slot-surface" : ""} ${wideWorkflow ? "workflow-wide" : ""}`}
+      className={`app-surface ${!sharedMode ? "demo-surface" : ""} ${slot ? "slot-surface" : ""} ${wideWorkflow ? "workflow-wide" : ""} ${staffPage ? "staff-surface" : ""}`}
     >
       <main className="screen-scroll" id="main-content">
-        <DemoToolbar show={show} />
+        <DemoToolbar show={show} staff={staffPage} />
         {bookingError && (
           <div className="recovery-banner" role="alert">
             <p>{bookingError}</p>
@@ -94,7 +96,7 @@ function AppScreens() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      {!slot && !workflowPage && (
+      {!slot && !staffPage && (
         <Navigation
           profile={() =>
             show({

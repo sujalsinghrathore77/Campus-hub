@@ -326,8 +326,18 @@ M1 stops at reviewable simulation. Actual staff decisions, staff assignment, app
 - [x] Browser: full auditorium and seminar journeys, decline, expiry, cancellation, override and version edit exercised. Confirmed auditorium remains confirmed beyond original deadline. Evidence/screenshots in parent `milestone-c/`.
 - [x] Matched student layout at 358/390: all eight decoded screenshot pairs zero-diff on identical current data/action state/clock and free date 30 Nov. Separate 23 Nov comparison has 365 changed pixels per width because adjacent 22 Nov correctly changes free→partly after M2 confirmation. No student layout change applied; historical 358 Home variation not reproduced.
 - [x] Architecture, debugging guide and backend-enforcement register updated.
-- [ ] Hosted deployment/role journey and shared-table isolation comparison (release evidence follows).
+- [x] Private M2 deployment succeeded: source `6d206b6813b182f3e0aefe981a291d25c63a4493`, deployment `appgdep_6af95c0775e48191a193654c876d861f`, version `appgprj_6af4b83706388191b1d10c491244082f~appgver_521acd5ffba88191904a9fc8c5489a16`; audience and runtime revision 1 retained. Hosted bare URL, lead submission, Faculty/HOD/Resource confirmation, tracker reload, calendar/editor, direct link/Back, student Applied persistence and clean console exercised. All 26 previous hosted table pages unchanged; five new tables empty. A named auditorium request remains pending its first Faculty decision. Four actual deployed 390px captures plus wide calendar/editor are in parent `milestone-c/hosted/`. New private-provider sign-in not repeated. Adapter fetch-spy verifies zero demo HTTP; no separate hosted Network HAR captured.
 - [ ] Real staff/venue setup and hosted multi-account decisions: pending exact accounts and venue details. No live roles guessed.
 - [ ] Hosted cron wiring/unattended reminder creation: not configured or verified. SQL expiry releases capacity without queue access; read-time maintenance and scheduled handler tested.
 
 Stop at M2. Event draft/publication linkage and attendance remain deferred. Retain confirmed bookings for Milestone D.
+
+
+## Staff visual restyle (after M2)
+
+- [x] Read attached visual-only prompt; retained services, data fixtures, permissions, registered routes and all test sources unchanged. Student base/community styles untouched; new CSS is staff-scoped.
+- [x] Staff role bottom navigation, compact workspace link and floating demo-clock drawer; request cards and native modal decision sheet; venue/date chips and mobile timeline; override sheet; desktop/stacked chain editor. Existing controls/validation/command payloads retained.
+- [x] Department reviewer preview restyled with its existing unverified-evidence copy. No invented attendance scores, credit decisions, verification queue or new routes.
+- [x] Before/after staff captures at 358/390 plus Resource/Super at 1280; actual local approvals, validation, override, keyboard focus and chain preview exercised. Final 228 tests / 17 files, typecheck, build and Worker smoke pass. No test changed.
+- [x] Eight controlled student pairs are zero-diff. Original Home 358 comparison had 401 changed pixels; that exact difference reproduces between two unchanged M2 captures. A repeated unchanged M2 image matches the restyled image exactly. Original/repeated evidence retained; raster-capture cause not claimed fixed.
+- [ ] Private restyle release and deployed visual smoke verification (release evidence follows in parent staff-restyle/REPORT.md).

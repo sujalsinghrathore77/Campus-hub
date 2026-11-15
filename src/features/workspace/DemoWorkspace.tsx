@@ -1,3 +1,4 @@
+import {StaffNavigation} from "../workflow/StaffChrome";
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { InlineError, PageHeader } from "../../components/communityUI";
@@ -48,8 +49,8 @@ export function StaffPreview() {
   const preview = isSimulatedRole(role) ? staffPreviews[role] : undefined;
   if (!preview) return <div className="demo-workspace-body"><h1>Preview unavailable</h1><Link to="/workspace">Return to demo workspace</Link></div>;
   const label = simulatedRoles.find(r => r.id === role)?.label;
-  return <div className="community-page demo-workspace">
-    <PageHeader title={label + " preview"} eyebrow="Simulated role · sample only" back="/workspace" />
+  return <div className="workflow-page staff-reviewer-preview">
+    <header className="workflow-header"><div><Badge>{label}</Badge><h1>{preview.title}</h1><p className="muted">Illustrative sample · evidence not collected</p></div></header>
     <div className="demo-workspace-body">
       <p className="demo-disclaimer">Illustrative sample. No approval, verification or shared update can be made here.</p>
       <p className="muted">{preview.responsibility}</p>
@@ -61,6 +62,6 @@ export function StaffPreview() {
         <p className="muted">{preview.next}</p>
       </Card>
       <Link className="button full link-button" to="/workspace">Return to workspace · switch role</Link>
-    </div>
+    </div><StaffNavigation role="department-reviewer"/>
   </div>;
 }
