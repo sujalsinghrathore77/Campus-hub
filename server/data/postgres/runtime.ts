@@ -42,10 +42,7 @@ export function postgresRuntime(db: PostgresDatabase): HotData {
     availability: (a, v, d) => availability(db, a, v, d),
     register: (a, e, k, ack) => repo.register(a, e, k, ack),
     cancelRegistration: (a, e, k) => repo.cancelRegistration(a, e, k),
-    workflow: async (a, c, env) => ({
-      ...(await targetedWorkflow(db, a, c, env)),
-      view: await readWorkflow(db, a, env),
-    }),
+    workflow: (a, c, env) => targetedWorkflow(db, a, c, env),
     workflowRead: (a, e, k, t) => readWorkflow(db, a, e, k, t),
     maintain,
     feed: (a, c, n) => repo.feed(a, c, n),

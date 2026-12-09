@@ -1,3 +1,5 @@
+import {accountProfile,noticePage,markNotice,administrationPage,administrationCommand,deleteAccount,administrationAudit} from "../services/accounts";
+import type {AdminCommand} from "../../src/services/account/contracts";
 import { withVolunteerAdmission } from "./volunteerAdmission";
 import {
   volunteerRoles,
@@ -54,6 +56,11 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
         env,
         request.headers.get("CF-Connecting-IP"),
       );
+    if(url.pathname==='/api/auth/options'&&request.method==='GET'){
+      const path=env.CAMPUS_GOOGLE_SIGNIN_PATH??'';
+      const ready=/^\/signin-[a-z0-9-]+$/.test(path);
+      return reply({ready,path:ready?path:''},traceId);
+    }
     const identity = sitesIdentity(request);
     if (env.DB && request.method === "GET")
       await consumeRate(env.DB, "user:" + identity.id + ":read", 600);
@@ -77,6 +84,13 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       "The selected database adapter is not configured.",
     );
     await ensurePilot(env.DB, env.CAMPUS_PILOT_CONFIG);
+    if(url.pathname==='/api/account/delete'&&request.method==='POST'){
+      assert(request.headers.get('Origin')===url.origin&&request.headers.get('X-CampusEvent-CSRF')==='same-origin',403,'CSRF','Reload this page and try again.');
+      await consumeRate(env.DB,'account-deletion:'+identity.id,10);
+      let confirmation;try{confirmation=JSON.parse(new TextDecoder().decode(await boundedBody(request,1024)));}catch{throw new HttpError(400,'VALIDATION','Confirm that you want to delete your account.');}
+      assert(confirmation&&Object.keys(confirmation).length===1&&confirmation.confirm==='delete',400,'VALIDATION','Confirm that you want to delete your account.');
+      return reply(await deleteAccount(env.DB,identity,request.headers.get('Idempotency-Key')??'',env),traceId);
+    }
     const account = await accountFor(env.DB, identity);
     if (request.method !== "GET") {
       const upload = url.pathname === "/api/assets";
@@ -104,6 +118,15 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
         "REQUEST_SIZE",
         "This request is too large.",
       );
+    }
+    if(request.method==='GET'&&url.pathname==='/api/account/profile')return reply(await accountProfile(env.DB,account,env),traceId);
+    if(request.method==='GET'&&url.pathname==='/api/account/notifications')return reply(await noticePage(env.DB,account,url.searchParams),traceId);
+    if(request.method==='GET'&&url.pathname==='/api/admin/audit')return reply(await administrationAudit(env.DB,account,url.searchParams),traceId);
+    if(request.method==='GET'&&url.pathname==='/api/admin')return reply(await administrationPage(env.DB,account,url.searchParams),traceId);
+    if(request.method==='POST'&&['/api/account/read-notice','/api/admin'].includes(url.pathname)){
+      let body;try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,8192)));}catch{throw new HttpError(400,'VALIDATION','Enter a valid request.');}
+      if(url.pathname==='/api/admin')return reply(await administrationCommand(env.DB,account,body as AdminCommand,request.headers.get('Idempotency-Key')??'',env),traceId);
+      assert(body&&Object.keys(body).length===1&&typeof body.id==='string',400,'VALIDATION','Choose a notification.');return reply(await markNotice(env.DB,account,body.id),traceId);
     }
     if (url.pathname === "/api/volunteering" && request.method === "POST") {
       let body: VolunteerCommand;

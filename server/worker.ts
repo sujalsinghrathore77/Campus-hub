@@ -1,3 +1,5 @@
+import {finalizeDeletedAccounts} from "./jobs/accountFinalization";
+import {runBookingReminders} from "./jobs/bookingReminders";
 import {drainDeliveries} from './data/targeted/outbox';
 import {mcp} from "./http/mcp";
 import { sweepColleges } from "./services/workflow";
@@ -6,7 +8,7 @@ import { api } from "./http/api";
 import type { Env } from "./types";
 import { assets } from "./generated-assets";
 const worker = {
-  async scheduled(_event: unknown, env: Env) { if(env.DB){await sweepColleges(env.DB,env);await drainDeliveries(env.DB,100,1000);} },
+  async scheduled(_event: unknown, env: Env) { if(env.DB){await finalizeDeletedAccounts(env.DB);await runBookingReminders(env.DB);await sweepColleges(env.DB,env);await drainDeliveries(env.DB,100,1000);} },
   async route(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if(url.pathname==="/mcp")return mcp(request,env);

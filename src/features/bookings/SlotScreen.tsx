@@ -331,7 +331,8 @@ export function Slot({
               key={value}
               data-date={value}
               className={`date-card ${date === value ? "selected" : ""}`}
-              aria-label={`${formatBookingDate(value)}, ${day.status}`}
+              aria-label={sharedMode?undefined:`${formatBookingDate(value)}, ${day.status}`}
+              title={sharedMode?formatBookingDate(value):undefined}
               aria-pressed={date === value}
               disabled={!!dateError(value, now)}
               onClick={() => selectDate(value)}
@@ -360,7 +361,7 @@ export function Slot({
         <button
           className="plain"
           onClick={pickTimes}
-          aria-label="Edit start time"
+          aria-label={sharedMode?undefined:"Edit start time"} title={sharedMode?"Edit start time":undefined}
           aria-describedby={timeValidation ? "time-error" : undefined}
         >
           <span className="muted">Start</span>
@@ -369,7 +370,7 @@ export function Slot({
         <button
           className="plain"
           onClick={pickTimes}
-          aria-label="Edit end time"
+          aria-label={sharedMode?undefined:"Edit end time"} title={sharedMode?"Edit end time":undefined}
           aria-describedby={timeValidation ? "time-error" : undefined}
         >
           <span className="muted">End</span>
@@ -429,6 +430,7 @@ export function Slot({
             </div>
             <div
               className="schedule-track"
+              role={sharedMode?"group":undefined}
               style={{ height: (closes - opens + 1) * heightPerHour }}
               aria-label={`Schedule for ${formatBookingDate(date)}`}
             >

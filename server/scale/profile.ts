@@ -93,9 +93,9 @@ export async function installProfile(db: PostgresDatabase, data: HotData) {
     p.commandMs = performance.now() - t;
     p.stage = "projection";
     const v = performance.now();
-    const view = await readWorkflow(db, a, e);
+    if(process.env.CAMPUS_BENCH_WITH_PROJECTION==="1") await readWorkflow(db,a,e);
     p.projectionMs = performance.now() - v;
-    return { ...r, view };
+    return r;
   };
   return {
     run: async <T>(work: (p: Profile) => Promise<T>) => {

@@ -1,0 +1,348 @@
+/* M5 shared/public surfaces only; frozen demo selectors are untouched. */
+.m5-page,
+.m5-public {
+  padding: 18px;
+  font:
+    16px/1.5 "DM Sans",
+    sans-serif;
+  color: #101216;
+  overflow-wrap: anywhere;
+  --primary: #3730c9;
+  --line: #e7e5de;
+}
+.m5-page h1,
+.m5-public h1 {
+  font-size: 26px;
+  line-height: 1.18;
+  margin: 8px 0 20px;
+}
+.m5-page h2,
+.m5-public h2 {
+  font-size: 19px;
+  line-height: 1.3;
+  margin: 0 0 8px;
+}
+.m5-page p,
+.m5-public p {
+  margin: 10px 0;
+}
+.m5-page > .card,
+.m5-public .card {
+  margin: 16px 0;
+  padding: 18px;
+  border: 1px solid #e7e5de;
+  border-radius: 20px;
+  background: white;
+}
+.m5-card-top,
+.m5-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.m5-card-top h2 {
+  flex: 1;
+  min-width: 130px;
+}
+.m5-page a,
+.m5-public a,
+.m5-form button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.m5-page button,
+.m5-public button,
+.m5-form button {
+  min-height: 44px;
+}
+.m5-link-list,
+.m5-form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.m5-form {
+  font:
+    16px/1.5 "DM Sans",
+    sans-serif;
+  --primary: #3730c9;
+}
+.m5-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+}
+.m5-form input,
+.m5-form select,
+.m5-form textarea {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid #e7e5de;
+  border-radius: 12px;
+  color: #101216;
+  background: #fff;
+  box-sizing: border-box;
+}
+.m5-form textarea {
+  min-height: 90px;
+}
+.m5-form .m5-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.m5-checkbox input {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: none;
+}
+.m5-page dl {
+  display: grid;
+  gap: 6px;
+}
+.m5-page dt {
+  font-weight: 700;
+}
+.m5-page dd {
+  margin: 0 0 10px;
+}
+.m5-public {
+  background: #f4f3ef;
+  max-width: 600px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.m5-public > .button {
+  margin: 12px 12px 12px 0;
+}
+.m5-signin {
+  min-height: 100dvh;
+  max-width: 520px;
+  margin: auto;
+  padding: 40px 24px;
+  box-sizing: border-box;
+  background: #101216;
+  color: #fff;
+  font:
+    16px/1.5 "DM Sans",
+    sans-serif;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+}
+.m5-brand {
+  font-size: 20px;
+  font-weight: 800;
+}
+.m5-signin h1 {
+  font-size: 42px;
+  line-height: 1.08;
+  letter-spacing: -1.1px;
+  max-width: 430px;
+  margin: 30px 0;
+}
+.m5-signin p {
+  margin: 0;
+  color: #e7e5de;
+}
+.m5-signin .m5-google {
+  min-height: 52px;
+  background: #fff;
+  color: #101216;
+  border: 1px solid #e7e5de;
+  font-size: 16px;
+}
+.m5-signin a {
+  color: #fff;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: underline;
+}
+.m5-signin footer {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.m5-signin .m5-signin-error {
+  background: #fff1ee;
+  color: #741b1b;
+  border-radius: 16px;
+  padding: 16px;
+}
+.m5-synthetic {
+  font-size: 14px;
+}
+.m5-busy {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 12px 18px;
+  background: #ffe9b8;
+  color: #6b4400;
+  font-size: 16px;
+}
+.m5-page :focus-visible,
+.m5-public :focus-visible,
+.m5-form :focus-visible,
+.m5-signin :focus-visible {
+  outline: 3px solid #7069ef;
+  outline-offset: 3px;
+}
+.real-mode .bottom-nav a,
+.real-mode .bottom-nav button {
+  min-height: 44px;
+}
+.real-mode .button:disabled {
+  opacity: 1;
+  background: #e7e5de;
+  color: #4d5261;
+}
+.real-mode .icon-button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.real-mode .sheet::before {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 4px;
+  border-radius: 8px;
+  margin: 12px auto 0;
+  background: #d8d5cc;
+}
+.m5-page .danger,
+.m5-public .danger,
+.m5-form .danger {
+  background: #7b1c1c;
+  color: white;
+}
+.m5-admin {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  min-height: 100%;
+  font:
+    16px/1.5 "DM Sans",
+    sans-serif;
+}
+.m5-admin > aside {
+  background: #101216;
+  color: white;
+  padding: 24px 14px;
+}
+.m5-admin > aside .m5-brand {
+  padding: 4px 10px 24px;
+}
+.m5-admin nav {
+  display: grid;
+  gap: 8px;
+}
+.m5-admin nav a {
+  padding: 12px;
+  border-radius: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  color: #e7e5de;
+  text-decoration: none;
+}
+.m5-admin nav a.active {
+  background: #2c2f39;
+  color: white;
+  font-weight: 700;
+}
+.m5-admin .m5-page {
+  padding: 28px;
+  min-width: 0;
+}
+.m5-admin .m5-page > .card {
+  max-width: 850px;
+}
+.m5-admin .m5-form {
+  max-width: 680px;
+}
+.m5-admin :focus-visible {
+  outline: 3px solid #a49fff;
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .m5-admin {
+    display: block;
+  }
+  .m5-admin > aside {
+    padding: 12px 18px;
+  }
+  .m5-admin > aside .m5-brand {
+    padding: 0 0 10px;
+  }
+  .m5-admin nav {
+    display: flex;
+    overflow: auto;
+    max-width: 100%;
+    gap: 8px;
+  }
+  .m5-admin nav a {
+    white-space: nowrap;
+    flex: none;
+  }
+  .m5-admin .m5-page {
+    padding: 18px;
+  }
+}
+.real-mode .social-club-copy .real-club-heading {
+  font-size: 14px;
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#root:has(> .m5-signin) {
+  background: #101216;
+  min-height: 100dvh;
+}
+.real-mode button,
+.real-mode .button,
+.real-mode input:not([type="checkbox"]):not([type="radio"]),
+.real-mode select {
+  min-height: 44px;
+}
+.real-mode a:not(.poster-link) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+}
+.real-mode :focus-visible {
+  outline: 3px solid #7069ef;
+  outline-offset: 3px;
+}
+.real-mode button,
+.real-mode a,
+.m5-page button,
+.m5-public button,
+.m5-signin a {
+  min-width: 44px;
+}
+.real-mode .check-label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.app-surface.real-mode .screen-scroll :where(button, select, summary),
+.app-surface.real-mode .modal :where(button, select, summary) {
+  min-height: 44px;
+  min-width: 44px;
+}

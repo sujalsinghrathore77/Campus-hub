@@ -56,7 +56,7 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
         <button
           className="venue-feature plain"
           onClick={() => navigate(`/book/${main.id}/slot`)}
-          aria-label={`Check dates for ${main.name}`}
+          aria-label={sharedMode?undefined:`Check dates for ${main.name}`}
         >
           <span className="feature-art" />
           <div className="feature-content">

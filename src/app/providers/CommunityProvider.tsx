@@ -1,3 +1,4 @@
+import {SignIn} from "../../features/account/SignIn";
 import { maintainDemoWorkflow } from "../../services/workflow/demoStore";
 import { initialiseDemoSession } from "../../services/persistence/demoSession";
 import {
@@ -21,7 +22,7 @@ const Context = createContext<Value>(null);
 export function CommunityProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CommunityState | null>(null),
     [error, setError] = useState(""),
-    [status, setStatus] = useState(0);
+    [status, setStatus] = useState(0), [code,setCode]=useState("");
   const location = useLocation();
   async function refresh() {
     try {
@@ -32,7 +33,7 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
       setStatus(0);
     } catch (e) {
       setError((e as Error).message);
-      setStatus(e instanceof ApiError ? e.status : 0);
+      setStatus(e instanceof ApiError ? e.status : 0);setCode(e instanceof ApiError?e.code:"");
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         setState(null);
       }
@@ -59,6 +60,7 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
       clearInterval(timer);
     };
   }, []);
+  if(!state&&sharedMode&&(status===401||status===403))return <SignIn status={status} code={code}/>;
   if (!state)
     return (
       <div className="app-surface storage-error">

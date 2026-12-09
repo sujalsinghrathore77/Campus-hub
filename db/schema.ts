@@ -1012,3 +1012,174 @@ export const volunteerAudit = sqliteTable(
     index("volunteer_audit_role").on(t.collegeId, t.roleId, t.createdAt, t.id),
   ],
 );
+
+export const accountDeletions = sqliteTable(
+  "account_deletions",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => users.id),
+    requestedAt: text("requested_at").notNull(),
+    finalizeAt: text("finalize_at").notNull(),
+    graceHours: integer("grace_hours").notNull(),
+    state: text("state").notNull(),
+  },
+  (t) => [
+    index("account_deletion_finalize").on(t.state, t.finalizeAt, t.userId),
+  ],
+);
+export const memberProfiles = sqliteTable(
+  "member_profiles",
+  {
+    collegeId: text("college_id").notNull(),
+    userId: text("user_id").notNull(),
+    department: text("department").notNull().default(""),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.userId] }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+  ],
+);
+export const collegeSettings = sqliteTable("college_settings", {
+  collegeId: text("college_id")
+    .primaryKey()
+    .references(() => colleges.id),
+  revision: integer("revision").notNull().default(1),
+  expiryDays: integer("expiry_days").notNull().default(3),
+  reminderMinutes: text("reminder_minutes").notNull().default("[60,15]"),
+  legacyReminderMinutes: text("legacy_reminder_minutes")
+    .notNull()
+    .default("[60,15]"),
+  updatedAt: text("updated_at").notNull(),
+});
+export const clubReviews = sqliteTable(
+  "club_reviews",
+  {
+    collegeId: text("college_id").notNull(),
+    clubId: text("club_id").notNull(),
+    coordinatorId: text("coordinator_id"),
+    decision: text("decision").notNull(),
+    reason: text("reason").notNull(),
+    revision: integer("revision").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.clubId] }),
+    foreignKey({
+      columns: [t.collegeId, t.clubId],
+      foreignColumns: [clubs.collegeId, clubs.id],
+    }),
+  ],
+);
+export const adminRevisions = sqliteTable("admin_revisions", {
+  collegeId: text("college_id")
+    .primaryKey()
+    .references(() => colleges.id),
+  revision: integer("revision").notNull().default(0),
+});
+export const administrationAudit = sqliteTable(
+  "administration_audit",
+  {
+    collegeId: text("college_id")
+      .notNull()
+      .references(() => colleges.id),
+    id: text("id").notNull(),
+    actorId: text("actor_id").notNull(),
+    subjectId: text("subject_id").notNull(),
+    operation: text("operation").notNull(),
+    reason: text("reason").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    index("administration_audit_page").on(t.collegeId, t.createdAt, t.id),
+  ],
+);
+export const systemNotifications = sqliteTable(
+  "system_notifications",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    userId: text("user_id").notNull(),
+    createdAt: text("created_at").notNull(),
+    data: text("data").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("system_notifications_user").on(
+      t.collegeId,
+      t.userId,
+      t.createdAt,
+      t.id,
+    ),
+  ],
+);
+export const noticeReads = sqliteTable(
+  "notice_reads",
+  {
+    collegeId: text("college_id").notNull(),
+    userId: text("user_id").notNull(),
+    noticeId: text("notice_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.userId, t.noticeId] }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+  ],
+);
+
+export const bookingReminderSchedule = sqliteTable(
+  "booking_reminder_schedule",
+  {
+    collegeId: text("college_id").notNull(),
+    bookingId: text("booking_id").notNull(),
+    threshold: integer("threshold").notNull(),
+    dueAt: text("due_at").notNull(),
+    done: integer("done").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.bookingId, t.threshold] }),
+    foreignKey({
+      columns: [t.collegeId, t.bookingId],
+      foreignColumns: [bookings.collegeId, bookings.id],
+    }).onDelete("cascade"),
+    index("booking_reminder_due").on(
+      t.done,
+      t.dueAt,
+      t.collegeId,
+      t.bookingId,
+      t.threshold,
+    ),
+  ],
+);
+
+export const administrationOutbox = sqliteTable(
+  "administration_outbox",
+  {
+    id: text("id").primaryKey(),
+    collegeId: text("college_id").notNull(),
+    clubId: text("club_id").notNull(),
+    title: text("title").notNull(),
+    message: text("message").notNull(),
+    createdAt: text("created_at").notNull(),
+    audienceCutoff: integer("audience_cutoff").notNull(),
+    cursorOrder: integer("cursor_order").notNull().default(-1),
+    done: integer("done").notNull().default(0),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.collegeId, t.clubId],
+      foreignColumns: [clubs.collegeId, clubs.id],
+    }),
+    index("administration_delivery").on(t.done, t.createdAt, t.id),
+  ],
+);

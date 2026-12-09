@@ -18,6 +18,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "26"
@@ -37,3 +39,19 @@ jobs:
         run: node scripts/scale/run.mjs correctness
         env:
           CAMPUS_TEST_POSTGRES_URL: postgres://campus_test:isolated-ci-only@127.0.0.1:55432/campus_test
+
+      - name: Install Chromium for native PNG and accessibility journeys
+        run: npx playwright install --with-deps chromium
+      - name: Playwright journeys, native PNG freeze and axe
+        run: npm run test:e2e
+        env:
+          CAMPUS_EVIDENCE_DIR: evidence/playwright
+      - name: Preserve browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence
+          path: |
+            evidence/playwright
+            playwright-report
+            test-results

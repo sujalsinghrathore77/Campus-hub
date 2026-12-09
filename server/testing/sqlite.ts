@@ -25,6 +25,7 @@ export class SqliteDatabase implements Database {
           (this.connection as unknown as PostgresSyncConnection).schema +
           ",public",
       });
+    if(this.nativePostgres)this.withAccountWrite=this.nativePostgres.withAccountWrite.bind(this.nativePostgres);
     if (this.nativePostgres)
       this.withCommunityWrite = this.nativePostgres.withCommunityWrite.bind(
         this.nativePostgres,
@@ -38,6 +39,7 @@ export class SqliteDatabase implements Database {
     return this.nativePostgres?.scopedCommunityWrite ?? false;
   }
   withCommunityWrite?: Database["withCommunityWrite"];
+  withAccountWrite?: Database["withAccountWrite"];
   get dialect() {
     return this.postgres ? ("postgres" as const) : ("sqlite" as const);
   }

@@ -1,3 +1,4 @@
+import type {WorkflowCommitted} from "../../src/services/workflow/committed";
 import type { Account, Env, SharedSession } from "../types";
 import type {
   WorkflowCommand,
@@ -18,7 +19,7 @@ export interface HotData {
     a: Account,
     c: WorkflowCommand,
     env: Env,
-  ): Promise<{ id: string; view: WorkflowView }>;
+  ): Promise<WorkflowCommitted>;
   hold(
     a: Account,
     input: Record<string, unknown>,

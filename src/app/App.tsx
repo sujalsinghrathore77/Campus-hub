@@ -1,7 +1,36 @@
-import {VolunteerLead} from '../features/volunteering/RealVolunteering';
-const WorkflowRoot = lazy(() => import("../features/workflow/WorkflowScreens").then(m => ({default:m.WorkflowRoot})));
+const Administration = lazy(() =>
+  import("../features/account/AdminScreens").then((m) => ({
+    default: m.Administration,
+  })),
+);
+import { SignIn } from "../features/account/SignIn";
+const Profile = lazy(() =>
+  import("../features/account/AccountScreens").then((m) => ({
+    default: m.Profile,
+  })),
+);
+const NotificationsCentre = lazy(() =>
+  import("../features/account/AccountScreens").then((m) => ({
+    default: m.NotificationsCentre,
+  })),
+);
+const PublicAccountPage = lazy(() =>
+  import("../features/account/AccountScreens").then((m) => ({
+    default: m.PublicAccountPage,
+  })),
+);
+import { BusyStatus } from "../components/BusyStatus";
+import { VolunteerLead } from "../features/volunteering/RealVolunteering";
+const WorkflowRoot = lazy(() =>
+  import("../features/workflow/WorkflowScreens").then((m) => ({
+    default: m.WorkflowRoot,
+  })),
+);
 import { subscribeBookingRefresh } from "./bookingSubscriptions";
-import { DemoWorkspace, StaffPreview } from "../features/workspace/DemoWorkspace";
+import {
+  DemoWorkspace,
+  StaffPreview,
+} from "../features/workspace/DemoWorkspace";
 import { sharedMode } from "../services/shared/runtime";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
@@ -13,7 +42,11 @@ import { ClubDashboard } from "../features/clubs/ClubDashboard";
 import { ManageEvent } from "../features/clubs/ManageEvent";
 import { EventDetail, HistoricalSample } from "../features/events/EventScreens";
 import { StudentFeed } from "../features/feed/FeedScreen";
-const PostEditor=lazy(()=>import("../features/publishing/PostEditor").then(m=>({default:m.PostEditor})));
+const PostEditor = lazy(() =>
+  import("../features/publishing/PostEditor").then((m) => ({
+    default: m.PostEditor,
+  })),
+);
 import "../styles/base.css";
 import "../styles/community.css";
 import "../styles/staff.css";
@@ -45,15 +78,49 @@ function AppScreens() {
   }, []);
   const show = (o: Overlay | null) => setOverlay(o);
   const workflowPage = location.pathname.startsWith("/workflow/");
-  const staffPage = workflowPage || location.pathname === "/workspace/department-reviewer";
-  const wideWorkflow = /workflow\/(calendar|chains)/.test(location.pathname);
+  const staffPage =
+    workflowPage ||
+    location.pathname.startsWith("/admin") ||
+    location.pathname === "/workspace/department-reviewer";
+  const wideWorkflow =
+    /workflow\/(calendar|chains)/.test(location.pathname) ||
+    location.pathname.startsWith("/admin");
   const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);
   return (
     <div
-      className={`app-surface ${!sharedMode ? "demo-surface" : ""} ${slot ? "slot-surface" : ""} ${wideWorkflow ? "workflow-wide" : ""} ${staffPage ? "staff-surface" : ""}`}
+      className={`app-surface ${sharedMode ? "real-mode" : ""} ${!sharedMode ? "demo-surface" : ""} ${slot ? "slot-surface" : ""} ${wideWorkflow ? "workflow-wide" : ""} ${staffPage ? "staff-surface" : ""}`}
     >
-      <main className="screen-scroll" id="main-content">
+      <main
+        className="screen-scroll"
+        id="main-content"
+        onFocusCapture={
+          sharedMode
+            ? (event) => {
+                const target = event.target;
+                if (
+                  !(target instanceof HTMLElement) ||
+                  target.closest('dialog,[role="dialog"]')
+                )
+                  return;
+                const host = event.currentTarget,
+                  box = host.getBoundingClientRect(),
+                  rect = target.getBoundingClientRect(),
+                  nav = document
+                    .querySelector(".bottom-nav")
+                    ?.getBoundingClientRect(),
+                  bottom = nav?.height
+                    ? Math.min(box.bottom, nav.top)
+                    : box.bottom;
+                if (rect.bottom > bottom - 12)
+                  host.scrollTop += rect.bottom - bottom + 12;
+                else if (rect.top < box.top + 12)
+                  host.scrollTop -= box.top + 12 - rect.top;
+              }
+            : undefined
+        }
+      >
         <DemoToolbar show={show} staff={staffPage} />
+        {sharedMode && <BusyStatus />}
         {bookingError && (
           <div className="recovery-banner" role="alert">
             <p>{bookingError}</p>
@@ -62,43 +129,81 @@ function AppScreens() {
             </button>
           </div>
         )}
-        <Routes>
-          <Route path="/workflow/*" element={<Suspense fallback={<p role="status">Loading booking workspace…</p>}><WorkflowRoot /></Suspense>} />
-          {!sharedMode && <Route path="/workspace" element={<DemoWorkspace />} />}
-          {!sharedMode && <Route path="/workspace/:role" element={<StaffPreview />} />}
-          <Route path="/" element={<StudentFeed show={show} />} />
-          {sharedMode&&<Route path="/home" element={<StudentFeed show={show}/>} />}
-          <Route
-            path="/sample/srujana"
-            element={<HistoricalSample show={show} />}
-          />
-          <Route
-            path="/saved"
-            element={<StudentFeed show={show} savedOnly />}
-          />
-          <Route
-            path="/events/:eventId"
-            element={<EventDetail show={show} />}
-          />
-          {sharedMode&&<Route path="/club/volunteering" element={<VolunteerLead show={show}/>} />}
-          {sharedMode&&<Route path="/club/volunteering/:roleId" element={<VolunteerLead show={show}/>} />}
-          <Route path="/club" element={<ClubDashboard show={show} />} />
-          <Route
-            path="/club/posts/:eventId/edit"
-            element={<Suspense fallback={<p role="status">Loading post editor…</p>}><PostEditor show={show}/></Suspense>}
-          />
-          <Route
-            path="/club/posts/:eventId"
-            element={<ManageEvent show={show} />}
-          />
-          <Route path="/book" element={<Book state={state} show={show} />} />
-          <Route
-            path="/book/:venueId/slot"
-            element={<Slot state={state} update={setState} show={show} />}
-          />
-          <Route path="/volunteer" element={<Volunteer show={show} />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <Suspense fallback={<p role="status">Loading this page…</p>}>
+          <Routes>
+            {sharedMode && (
+              <Route path="/admin/*" element={<Administration />} />
+            )}
+            {sharedMode && <Route path="/profile" element={<Profile />} />}
+            {sharedMode && (
+              <Route path="/notifications" element={<NotificationsCentre />} />
+            )}
+            <Route
+              path="/workflow/*"
+              element={
+                <Suspense
+                  fallback={<p role="status">Loading booking workspace…</p>}
+                >
+                  <WorkflowRoot />
+                </Suspense>
+              }
+            />
+            {!sharedMode && (
+              <Route path="/workspace" element={<DemoWorkspace />} />
+            )}
+            {!sharedMode && (
+              <Route path="/workspace/:role" element={<StaffPreview />} />
+            )}
+            <Route path="/" element={<StudentFeed show={show} />} />
+            {sharedMode && (
+              <Route path="/home" element={<StudentFeed show={show} />} />
+            )}
+            <Route
+              path="/sample/srujana"
+              element={<HistoricalSample show={show} />}
+            />
+            <Route
+              path="/saved"
+              element={<StudentFeed show={show} savedOnly />}
+            />
+            <Route
+              path="/events/:eventId"
+              element={<EventDetail show={show} />}
+            />
+            {sharedMode && (
+              <Route
+                path="/club/volunteering"
+                element={<VolunteerLead show={show} />}
+              />
+            )}
+            {sharedMode && (
+              <Route
+                path="/club/volunteering/:roleId"
+                element={<VolunteerLead show={show} />}
+              />
+            )}
+            <Route path="/club" element={<ClubDashboard show={show} />} />
+            <Route
+              path="/club/posts/:eventId/edit"
+              element={
+                <Suspense fallback={<p role="status">Loading post editor…</p>}>
+                  <PostEditor show={show} />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/club/posts/:eventId"
+              element={<ManageEvent show={show} />}
+            />
+            <Route path="/book" element={<Book state={state} show={show} />} />
+            <Route
+              path="/book/:venueId/slot"
+              element={<Slot state={state} update={setState} show={show} />}
+            />
+            <Route path="/volunteer" element={<Volunteer show={show} />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </main>
       {!slot && !staffPage && (
         <Navigation
@@ -122,6 +227,19 @@ function AppScreens() {
   );
 }
 export default function App() {
+  const location = useLocation();
+  if (sharedMode && location.pathname === "/sign-in") return <SignIn />;
+  if (
+    sharedMode &&
+    ["/delete-account", "/account-deleted", "/privacy", "/terms"].includes(
+      location.pathname,
+    )
+  )
+    return (
+      <Suspense fallback={<p role="status">Loading this page…</p>}>
+        <PublicAccountPage />
+      </Suspense>
+    );
   return (
     <NavigationGuard>
       <CommunityProvider>

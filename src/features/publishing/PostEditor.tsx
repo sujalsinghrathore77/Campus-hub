@@ -342,6 +342,7 @@ export function PostEditor({ show }: { show: Show }) {
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   aria-label="Upload event poster"
+                  tabIndex={sharedMode ? -1 : undefined}
                   onChange={upload}
                   disabled={busy}
                 />

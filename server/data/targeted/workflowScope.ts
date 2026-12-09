@@ -115,7 +115,7 @@ export async function workflowScope(
       );
     }
     filter =
-      "((b.status='pending' AND (b.expires_at<=? " +
+      "((b.status='pending' AND (EXISTS(SELECT 1 FROM booking_reminder_schedule rs WHERE rs.college_id=b.college_id AND rs.booking_id=b.id AND rs.done=0 AND rs.due_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') AND NOT EXISTS(SELECT 1 FROM booking_notices fired WHERE fired.college_id=rs.college_id AND fired.id='reminder:'||rs.booking_id||':'||rs.threshold)) OR b.expires_at<=? " +
       thresholds
         .map(
           () =>
@@ -234,6 +234,8 @@ export async function workflowScope(
         Number(r.n) === 1 ? String(r.club_id) : "",
       );
   }
+  const legacyPolicy=rows.some(r=>!JSON.parse(String(r.data)).reminderMinutes)?await db.prepare('SELECT legacy_reminder_minutes FROM college_settings WHERE college_id=?').bind(col).first<{legacy_reminder_minutes:string}>():null;
+  const legacyReminders=JSON.parse(legacyPolicy?.legacy_reminder_minutes??env.BOOKING_REMINDER_MINUTES??'[60,15]');
   for (const r of rows) {
     const b = JSON.parse(String(r.data)),
       venue = venues.find((v) => v.id === r.venue_id);
@@ -243,6 +245,7 @@ export async function workflowScope(
       actor.clubIds.push(club);
     const x = {
       ...b,
+      reminderMinutes:b.reminderMinutes??legacyReminders,
       id: String(r.id),
       venueId: String(r.venue_id),
       ownerId: String(r.user_id),
@@ -414,7 +417,7 @@ export async function workflowScope(
       );
     }
     const receiptIds = requests.flatMap((b) =>
-      thresholds.map((n) => "reminder:" + b.id + ":" + n),
+      (b.reminderMinutes??thresholds).map((n) => "reminder:" + b.id + ":" + n),
     );
     for (let n = 0; n < receiptIds.length; n += 40) {
       const chunk = receiptIds.slice(n, n + 40);

@@ -66,7 +66,7 @@ export function safeFailure(
     },
     {
       status,
-      headers: { "Cache-Control": "no-store", "X-Request-ID": requestId },
+      headers: { "Cache-Control": "no-store", "X-Request-ID": requestId, ...(status===503&&code==="UNAVAILABLE"?{"Retry-After":"1"}:{}) },
     },
   );
 }

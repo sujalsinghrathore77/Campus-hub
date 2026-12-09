@@ -78,6 +78,7 @@ it("uses database status for publication/registration checks and guards direct e
  expect(()=>db.connection.prepare("INSERT INTO registrations VALUES(?,?,?,?,?,?,?,?)").run("alpha","forged-register",e.id,"student-b","registered",100,new Date().toISOString(),JSON.stringify({id:"forged-register",eventId:e.id,userId:"student-b",status:"registered",createdAt:new Date().toISOString(),changedAt:new Date().toISOString()}))).toThrow();
 });
 it("preserves unrelated events, registrations and pending bookings byte-for-byte",async()=>{
+ db.connection.prepare("UPDATE clubs SET verified=1 WHERE college_id='alpha' AND id='club-b'").run();
  let e=await mutateCommunity(db,account("lead-b"),"createDraft",["lead-membership-b","legacy-event"],crypto.randomUUID()) as EventPost;
  e=await mutateCommunity(db,account("lead-b"),"saveDraft",[e.id,{...inputFromEvent(e),title:"Unlinked online talk",category:"Talk",caption:"An online college talk",description:"The original event remains available.",eventDate:addDays(todayIST(),8),startTime:"16:00",endTime:"18:00",venueMode:"tbc",eligibility:"College students",entryRules:"Bring ID",contact:"Ask club",registrationOpensAt:new Date(Date.now()-3600000).toISOString(),registrationClosesAt:new Date(Date.now()+86400000).toISOString()},e.details.revision],crypto.randomUUID()) as EventPost;
  await mutateCommunity(db,account("lead-b"),"publish",[e.id],crypto.randomUUID());await mutateCommunity(db,account("student-b"),"register",[e.id,true],crypto.randomUUID());

@@ -55,3 +55,15 @@ it("retains a committed write key until its refresh is acknowledged, then starts
   await request("/api/mutations", body);
   expect(keys[2]).not.toBe(keys[1]);
 });
+it('coalesces double-clicks and retries only busy responses using one original key',async()=>{
+ vi.useFakeTimers();const keys:string[]=[];
+ vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>{keys.push(new Headers(init.headers).get('Idempotency-Key')!);return keys.length<3?Response.json({error:{code:'UNAVAILABLE',message:'Busy'}},{status:503,headers:{'Retry-After':'0'}}):Response.json({ok:true});}));
+ const a=request('/api/retry-test',{intent:'once'}),b=request('/api/retry-test',{intent:'once'});
+ expect(a).toBe(b);await vi.runAllTimersAsync();await expect(a).resolves.toEqual({ok:true});expect(keys).toHaveLength(3);expect(new Set(keys).size).toBe(1);vi.useRealTimers();
+});
+it('ends repeated overload after four attempts and keeps the key for manual recovery',async()=>{
+ vi.useFakeTimers();const keys:string[]=[];let recover=false;
+ vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>{keys.push(new Headers(init.headers).get('Idempotency-Key')!);return recover?Response.json({ok:true}):Response.json({error:{code:'UNAVAILABLE',message:'Busy'}},{status:503,headers:{'Retry-After':'0'}});}));
+ const failure=expect(request('/api/retry-limit',{intent:'bounded'})).rejects.toThrow(/still busy/);
+ await vi.runAllTimersAsync();await failure;expect(keys).toHaveLength(4);recover=true;await request('/api/retry-limit',{intent:'bounded'});expect(new Set(keys).size).toBe(1);vi.useRealTimers();
+});

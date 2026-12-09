@@ -5,6 +5,7 @@ export async function controlledStaffSetup(db:Database,raw?:string){
   if(!raw)return;
   let config:any;try{config=JSON.parse(raw);}catch{assert(false,503,"CONFIGURATION","Staff configuration is invalid.");}
   assert(typeof config.collegeId==="string"&&Array.isArray(config.assignments)&&Array.isArray(config.chains??[]),503,"CONFIGURATION","Staff configuration is invalid.");
+  if(await db.prepare("SELECT 1 FROM admin_revisions WHERE college_id=?").bind(config.collegeId).first())return;
   for(const a of config.assignments){
     assert(typeof a.userId==="string"&&typeof a.email==="string"&&[null,"faculty","hod","resource-admin","super-admin","department-reviewer"].includes(a.role),503,"CONFIGURATION","Invalid staff assignment.");
     const user=await db.prepare("SELECT 1 FROM users u JOIN college_memberships m ON m.user_id=u.id WHERE u.id=? AND u.email=? AND m.college_id=? AND m.active=1").bind(a.userId,a.email.toLowerCase(),config.collegeId).first();

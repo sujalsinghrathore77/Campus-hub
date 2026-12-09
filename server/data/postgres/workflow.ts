@@ -1,3 +1,5 @@
+import {workflowSettingsEnv} from "../../services/accounts";
+import {workflowCommitted} from "../../../src/services/workflow/committed";
 import {deliveryInsert} from '../targeted/outbox';
 import {postgresSQL} from './sql';
 import type { Account, Env } from "../../types";
@@ -62,6 +64,7 @@ export async function targetedWorkflow(
     "REQUEST_ID",
     "Use a stable key.",
   );
+  if(input.kind==="submit")env=await workflowSettingsEnv(db,a,env);
   return db.transaction(async (c) => {
     assert(
       (
@@ -141,6 +144,10 @@ export async function targetedWorkflow(
         "PERMISSION",
         "Lead assignment required.",
       );
+    if(input.kind==='chain')assert(actor.role==='super-admin',403,'PERMISSION','Super admin access required.');
+    if(input.kind==='block')assert(actor.role==='super-admin'||(actor.role==='resource-admin'&&actor.venueIds.includes(venueId)),403,'PERMISSION','Assigned resource admin access required.');
+    if(input.kind==='decide'&&row)assert(JSON.parse(row.data).chain.some((step:{id:string;role:string})=>step.id===input.stepId&&step.role===actor.role),403,'PERMISSION','Your current staff role cannot replay this decision.');
+    if(input.kind==='cancel'&&row)assert(actor.role==='lead'&&own.includes(JSON.parse(row.data).clubId),403,'PERMISSION','Only the owning club lead can cancel.');
     if (prior) {
       assert(
         prior.fingerprint === fp,
@@ -148,7 +155,11 @@ export async function targetedWorkflow(
         "IDEMPOTENCY_CONFLICT",
         "Key already used.",
       );
-      return JSON.parse(prior.result);
+      const result=JSON.parse(prior.result);
+      if(result.status)return result;
+      const committed=(await c.query('SELECT data,status FROM booking_requests WHERE college_id=$1 AND id=$2',[a.collegeId,result.id])).rows[0];
+      const legacyChain=committed?null:(await c.query('SELECT version FROM workflow_chains WHERE college_id=$1 AND venue_id=$2',[a.collegeId,result.id])).rows[0];
+      return {...result,status:committed?.status??(legacyChain?'configured':'blocked'),revision:committed?JSON.parse(committed.data).revision:Number(legacyChain?.version??0)};
     }
     const chain = (
         await c.query(
@@ -199,6 +210,7 @@ export async function targetedWorkflow(
     );
     const requests: WorkflowBooking[] = requested.rows.map((r) => ({
       ...JSON.parse(r.data),
+      reminderMinutes:JSON.parse(r.data).reminderMinutes??JSON.parse(env.BOOKING_LEGACY_REMINDER_MINUTES??env.BOOKING_REMINDER_MINUTES??"[60,15]"),
       status: r.status,
       expiresAt: r.expires_at,
     }));
@@ -220,7 +232,7 @@ export async function targetedWorkflow(
       collegeId: a.collegeId,
       revision: 0,
       ttlMinutes: ttl,
-      reminderMinutes: [60, 15],
+      reminderMinutes: env.BOOKING_REMINDER_MINUTES?JSON.parse(env.BOOKING_REMINDER_MINUTES):[60,15],
       venues: [venue],
       reviewers: actors,
       requests,
@@ -232,6 +244,7 @@ export async function targetedWorkflow(
     const before = structuredClone(state),
       id = applyWorkflow(state, actor, input, Date.now());
     if (input.kind === "submit") {
+      state.requests.find(r=>r.id===id)!.reminderMinutes=[...state.reminderMinutes];
       const club = (
         await c.query("SELECT name FROM clubs WHERE college_id=$1 AND id=$2", [
           a.collegeId,
@@ -415,7 +428,7 @@ export async function targetedWorkflow(
           JSON.stringify(x),
         ],
       );
-    const result = { id };
+    const result = workflowCommitted(state,id);
     await c.query("INSERT INTO mutations VALUES($1,$2,$3,$4,$5,$6)", [
       a.collegeId,
       a.id,

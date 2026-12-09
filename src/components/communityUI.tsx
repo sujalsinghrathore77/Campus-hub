@@ -10,7 +10,7 @@ export function DemoToolbar({ show: _show, staff = false }: { show: Show; staff?
   const { unsaved } = useNavigationGuard();
   const user = community.currentUser();
   const lead = community.leadMemberships().length > 0;
-  if (staff) return <div className="demo-toolbar staff-demo-toolbar"><Link className="plain demo-user" to={sharedMode ? "/" : "/workspace"}><UsersRound size={13}/> {sharedMode ? session?.college.name : "Local demo"} · {user.name}</Link><div id="staff-toolbar-actions"/><Link className="workspace-link" to={sharedMode ? "/" : "/workspace"}>Switch workspace</Link>{sharedMode&&<a href="/signout-with-chatgpt?return_to=/" target="_top">Sign out</a>}</div>;
+  if (staff) return <div className="demo-toolbar staff-demo-toolbar"><Link className="plain demo-user" to={sharedMode ? "/profile" : "/workspace"}><UsersRound size={13}/> {sharedMode ? session?.college.name : "Local demo"} · {user.name}</Link><div id="staff-toolbar-actions"/><Link className="workspace-link" to={sharedMode ? "/profile" : "/workspace"}>Switch workspace</Link>{sharedMode&&<a href="/signout-with-chatgpt?return_to=/" target="_top">Sign out</a>}</div>;
   if (sharedMode)
     return (
       <div className="demo-toolbar">
@@ -20,7 +20,7 @@ export function DemoToolbar({ show: _show, staff = false }: { show: Show; staff?
             : ""}
           {session?.college.name} · {user.name}
         </span>
-        <Link to={session?.bookingRole ? (session.bookingRole === "super-admin" ? "/workflow/chains" : session.bookingRole === "resource-admin" ? "/workflow/calendar" : "/workflow/queue") : lead ? "/club" : "/saved"}>
+        <Link to={session?.bookingRole ? (session.bookingRole === "super-admin" ? "/admin/clubs" : session.bookingRole === "resource-admin" ? "/workflow/calendar" : "/workflow/queue") : lead ? "/club" : "/saved"}>
           {session?.bookingRole ? "Booking workspace" : lead ? "Club workspace" : "Saved"}
         </Link>
         <a href="/signout-with-chatgpt?return_to=/" target="_top">

@@ -30,6 +30,7 @@ export async function accountFor(
   db: Database,
   identity: Identity,
 ): Promise<Account> {
+  assert(!await db.prepare("SELECT 1 FROM account_deletions WHERE user_id=?").bind(identity.id).first(),403,"ACCOUNT_DELETED","This account has been deleted. Contact your college organiser if you need help.");
   const member = await db
     .prepare(
       `SELECT c.id collegeId,c.name collegeName,c.pilot,m.year FROM college_memberships m JOIN colleges c ON c.id=m.college_id WHERE m.user_id=? AND m.active=1 ORDER BY c.id LIMIT 1`,
@@ -41,7 +42,11 @@ export async function accountFor(
       pilot: number;
       year: number;
     }>();
-  if (member) return { ...identity, ...member, pilot: !!member.pilot };
+  if(member){
+    const configured=await db.prepare('SELECT 1 FROM college_settings WHERE college_id=?').bind(member.collegeId).first();
+    if(configured)assert(await db.prepare('SELECT 1 FROM college_domains WHERE college_id=? AND domain=?').bind(member.collegeId,identity.email.split('@')[1]??'').first(),403,'COLLEGE_ACCESS_REQUIRED','Use your college email. Other accounts cannot sign in.');
+    return {...identity,...member,pilot:!!member.pilot};
+  }
   const disabled = await db
     .prepare(
       "SELECT 1 FROM college_memberships WHERE user_id=? AND active=0 LIMIT 1",
@@ -57,7 +62,7 @@ export async function accountFor(
   const domain = identity.email.split("@")[1] || "";
   const invited = await db
     .prepare(
-      `SELECT c.id collegeId,c.name collegeName,c.pilot,COALESCE(i.year,0) year FROM colleges c LEFT JOIN invitations i ON i.college_id=c.id AND i.email=? AND (i.expires_at IS NULL OR i.expires_at>?) LEFT JOIN college_domains d ON d.college_id=c.id AND d.domain=? WHERE i.email IS NOT NULL OR d.domain IS NOT NULL ORDER BY c.id LIMIT 1`,
+      `SELECT c.id collegeId,c.name collegeName,c.pilot,COALESCE(i.year,0) year FROM colleges c LEFT JOIN invitations i ON i.college_id=c.id AND i.email=? AND (i.expires_at IS NULL OR i.expires_at>?) LEFT JOIN college_domains d ON d.college_id=c.id AND d.domain=? WHERE (i.email IS NOT NULL AND NOT EXISTS(SELECT 1 FROM college_settings s WHERE s.college_id=c.id)) OR d.domain IS NOT NULL ORDER BY c.id LIMIT 1`,
     )
     .bind(identity.email, new Date().toISOString(), domain)
     .first<{

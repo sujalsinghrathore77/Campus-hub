@@ -1,3 +1,5 @@
+import {workflowSettingsEnv} from "./accounts";
+import {workflowCommitted} from "../../src/services/workflow/committed";
 import { workflowScope, type Selection } from "../data/targeted/workflowScope";
 import { enqueue } from "../data/targeted/outbox";
 import { AppError } from "../../src/lib/errors";
@@ -299,6 +301,7 @@ export async function workflowCommand(
     "Use a stable workflow request key.",
   );
   await maintainWorkflow(db, account, env);
+  if(input.kind==="submit")env=await workflowSettingsEnv(db,account,env);
   const fingerprint = JSON.stringify(input);
   for (let i = 0; i < 5; i++) {
     const { s, actor, snapshot, legacy } = await read(db, account, env, {
@@ -312,10 +315,11 @@ export async function workflowCommand(
     projectWorkflow(s, actor, Date.now());
     const prior = await priorMutation(db, account, input.key, fingerprint);
     if (prior)
-      return { ...prior.result, view: projectWorkflow(s, actor, Date.now()) };
+      return prior.result.status ? prior.result : workflowCommitted(s,String(prior.result.id));
     const next = structuredClone(s);
     try {
       const id = applyWorkflow(next, actor, input, Date.now());
+      if(input.kind==="submit")next.requests.find(b=>b.id===id)!.reminderMinutes=[...next.reminderMinutes];
       for (const b of next.requests)
         b.clubName =
           snapshot.directory.clubs.find((c) => c.id === b.clubId)?.name ??
@@ -328,7 +332,7 @@ export async function workflowCommand(
         account,
         input.key,
         fingerprint,
-        { id },
+        workflowCommitted(next,id),
         [
           ...deliveries(db, account, snapshot.state, community),
           ...writes(db, s, next, legacy),
@@ -336,13 +340,7 @@ export async function workflowCommand(
         ],
         "workflow-" + input.kind,
       );
-      return {
-        id,
-        view: {
-          ...projectWorkflow(next, actor, Date.now()),
-          page: { nextCursor: "refresh" },
-        },
-      };
+      return workflowCommitted(next,id);
     } catch (e) {
       if (conflict(e)) continue;
       if (e instanceof WorkflowError)

@@ -81,12 +81,12 @@ export function Navigation({ profile }: { profile: () => void }) {
           {label}
         </NavLink>
       ))}
-      <button onClick={profile}>
+      {sharedMode?<NavLink to="/profile" className={({isActive})=>isActive?"active":""}><span><UserRound size={19} strokeWidth={1.8}/></span>Profile</NavLink>:<button onClick={profile}>
         <span>
           <UserRound size={19} strokeWidth={1.8} />
         </span>
         Profile
-      </button>
+      </button>}
     </nav>
   );
 }

@@ -5,6 +5,7 @@ export interface Actor { id:string; name:string; collegeId:string; role:StaffRol
 export interface WorkflowVenue { id:string; name:string; department:string; capacity:number; version:number; steps:ApprovalStep[]; hours?:{opens:number;closes:number;increment:number} }
 export interface WorkflowBooking {
   eventId?:string;
+  reminderMinutes?:number[];
   id:string; venueId:string; eventName:string; purpose:string; attendees:number; clubId:string; clubName:string; department:string; ownerId:string;
   date:string; start:number; end:number; recruit:boolean; status:BookingStatus; createdAt:string; expiresAt:string;
   revision:number; chainVersion:number; chain:ApprovalStep[]; step:number;
@@ -46,7 +47,7 @@ function notify(s:WorkflowState,b:WorkflowBooking,message:string,now:number,id:s
 export function maintain(s:WorkflowState,now:number) {
   const system:Actor={id:"system",name:"System",collegeId:s.collegeId,role:"system",clubIds:[],departments:[],venueIds:[]};
   for(const b of s.requests)if(b.status==="pending"){
-    for(const minutes of s.reminderMinutes)if(Date.parse(b.expiresAt)-now<=minutes*60000)notify(s,b,`Reminder · ${b.eventName}: hold expires within ${minutes} minutes`,Date.parse(b.expiresAt)-minutes*60000,`reminder:${b.id}:${minutes}`);
+    for(const minutes of b.reminderMinutes??s.reminderMinutes)if(Date.parse(b.expiresAt)-now<=minutes*60000)notify(s,b,`Reminder · ${b.eventName}: hold expires within ${minutes} minutes`,Date.parse(b.expiresAt)-minutes*60000,`reminder:${b.id}:${minutes}`);
     if(Date.parse(b.expiresAt)<=now){b.status="expired";b.revision++;audit(s,system,b.id,"expire","pending","expired","Hold deadline passed",now);notify(s,b,"Hold expired · "+b.eventName,now);}
   }
 }

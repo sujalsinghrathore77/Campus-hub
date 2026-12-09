@@ -774,6 +774,7 @@ it("releases cancelled shift reservations while preserving accepted application 
   expect((await volunteerHub(db, student)).points).toBe(0);
 });
 it("keeps role-change jobs distinct for identical role IDs in two colleges", async () => {
+  db.connection.prepare("UPDATE clubs SET verified=1 WHERE college_id='beta' AND id='club-other'").run();
   await role();
   await call(student, { kind: "apply", roleId: "role-1" });
   await call(lead, {

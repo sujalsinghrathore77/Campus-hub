@@ -133,6 +133,10 @@ export async function mutateCommunity(
       "COLLEGE_ACCESS_REQUIRED",
       "Your college access is no longer active.",
     );
+    if(operation==='publish'){
+      const target=snapshot.state.events.find(e=>e.id===args[0]);
+      assert(target&&await db.prepare('SELECT 1 FROM clubs WHERE college_id=? AND id=? AND verified=1').bind(account.collegeId,target.details.clubId).first(),403,'CLUB_UNVERIFIED','Your club must be verified by a college super admin before posting.');
+    }
     const previous = await priorMutation(db, account, requestId, fingerprint);
     if (previous) {
       if (["saveDraft", "publish", "lifecycle"].includes(operation)) {
@@ -275,6 +279,10 @@ export async function mutateCommunity(
           "VALIDATION",
           "Choose a valid connection response.",
         );
+      if(operation==='publish'){
+        const event=state.events.find(e=>e.id===args[0]);
+        assert(event&&await db.prepare('SELECT 1 FROM clubs WHERE college_id=? AND id=? AND verified=1').bind(account.collegeId,event.details.clubId).first(),403,'CLUB_UNVERIFIED','Your club must be verified by a college super admin before posting.');
+      }
       const fn = service[operation] as (...values: unknown[]) => unknown;
       const result = fn.apply(service, args);
       if (operation === "createDraft") {

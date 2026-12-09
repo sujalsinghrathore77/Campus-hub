@@ -1,3 +1,4 @@
+import {retryDelay,setRequestBusy} from "./busy";
 import {exclusiveDemo} from "../persistence/demoData";
 import type { CommunityService } from "../communityService";
 import type { SharedSession } from "../../../server/types";
@@ -22,7 +23,7 @@ export class ApiError extends Error {
   }
 }
 const pendingKeys = new Map<string, string>();
-export async function request<T>(
+async function requestInner<T>(
   path: string,
   body?: unknown,
   keepKey = false,
@@ -37,9 +38,12 @@ export async function request<T>(
       : (pendingKeys.get(fingerprint) ?? crypto.randomUUID());
   if (key) pendingKeys.set(fingerprint, key);
   const controller = new AbortController(),
-    timer = setTimeout(() => controller.abort(), 20000);
+    timer = setTimeout(() => controller.abort(), 45000);
   try {
-    const response = await fetch(path, {
+    let response: Response;
+    let exhaustedBusy=false;
+    for(let attempt=0;;attempt++){
+      response = await fetch(path, {
       method: body === undefined ? "GET" : "POST",
       credentials: "same-origin",
       signal: controller.signal,
@@ -60,6 +64,16 @@ export async function request<T>(
             ? body
             : JSON.stringify(body),
     });
+      if(response.status!==503)break;
+      if(attempt>=3){exhaustedBusy=true;break;}
+      let failure;try{failure=await response.clone().json();}catch{break;}
+      if((failure.error?.code??failure.code)!=='UNAVAILABLE')break;
+      const wait=retryDelay(response.headers.get('Retry-After'),attempt);
+      if(wait===null)break;
+      setRequestBusy(fingerprint||path,true);
+      await new Promise(resolve=>setTimeout(resolve,wait));
+    }
+
     if (!response.headers.get("Content-Type")?.includes("application/json")) {
       const auth =
         response.status === 401 ||
@@ -79,8 +93,7 @@ export async function request<T>(
       if (response.status < 500 && response.status !== 409)
         pendingKeys.delete(fingerprint);
       throw new ApiError(
-        value.error?.message ??
-          value.message ??
+        (exhaustedBusy ? "The service is still busy. Your input is kept. Retry this action to check its original result." : value.error?.message ?? value.message) ??
           "The request could not be completed.",
         response.status,
         value.error?.code ?? value.code ?? "REQUEST",
@@ -96,7 +109,17 @@ export async function request<T>(
     );
   } finally {
     clearTimeout(timer);
+    setRequestBusy(fingerprint||path,false);
   }
+}
+const inFlight=new Map<string,Promise<unknown>>();
+/** One flight per identical write. Retries retain its original idempotency key. */
+export function request<T>(path:string,body?:unknown,keepKey=false):Promise<T>{
+ if(body===undefined)return requestInner<T>(path,body,keepKey);
+ const fingerprint=path+':'+(body instanceof FormData ? String(body.get('eventId'))+String((body.get('file') as File)?.name)+String((body.get('file') as File)?.size) : JSON.stringify(body));
+ const existing=inFlight.get(fingerprint);if(existing)return existing as Promise<T>;
+ const work=requestInner<T>(path,body,keepKey).finally(()=>{inFlight.delete(fingerprint);});
+ inFlight.set(fingerprint,work);return work;
 }
 let reload: Promise<void> | null = null;
 let loadedCursor: string | null = null;

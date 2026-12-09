@@ -21,7 +21,7 @@ export function seedTestDatabase(db: SqliteDatabase) {
     );
   }
   c.exec(
-    `INSERT INTO clubs VALUES('alpha','club-a','Pilot club A','CA',0),('alpha','club-b','Pilot club B','CB',0),('beta','club-other','Other college club','OC',0); INSERT INTO club_memberships VALUES('alpha','lead-membership-a','club-a','lead-a','lead'),('alpha','lead-membership-b','club-b','lead-b','lead')`,
+    `INSERT INTO clubs VALUES('alpha','club-a','Pilot club A','CA',1),('alpha','club-b','Pilot club B','CB',0),('beta','club-other','Other college club','OC',0); INSERT INTO club_memberships VALUES('alpha','lead-membership-a','club-a','lead-a','lead'),('alpha','lead-membership-b','club-b','lead-b','lead')`,
   );
   const venue = {
     id: "ana",

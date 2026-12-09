@@ -49,6 +49,7 @@ function postTime(value: string | null) {
     timeZone: "Asia/Kolkata",
   });
 }
+const ClubHeading=sharedMode?"h2":"h3";
 export function EventCard({
   event,
   show,
@@ -183,7 +184,7 @@ export function EventCard({
       <div className="social-club-row">
         <div className="avatar">{club.initials}</div>
         <div className="social-club-copy">
-          <h3>{club.name}</h3>
+          <ClubHeading className={sharedMode?"real-club-heading":undefined}>{club.name}</ClubHeading>
           <p className="muted">
             {club.verified
               ? sharedMode

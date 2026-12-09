@@ -377,6 +377,7 @@ export async function volunteerCommand(
         "NOT_FOUND",
         "Volunteer role unavailable.",
       );
+    if(cmd.kind==='create'||cmd.kind==='edit')assert(await one(db,'SELECT 1 FROM clubs WHERE college_id=? AND id=? AND verified=1',a.collegeId,event.club_id),403,'CLUB_UNVERIFIED','Your club must be verified before posting a volunteer call.');
     const fp = JSON.stringify(["volunteering", cmd]);
     const prior = await one(
       db,

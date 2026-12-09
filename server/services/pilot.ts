@@ -57,7 +57,8 @@ export async function ensurePilot(db: Database, raw: string | undefined) {
         .bind(config!.id, club.id, club.name, club.initials.slice(0, 3)),
     );
   }
-  for (const domain of config!.domains ?? []) {
+  const managed=await db.prepare("SELECT 1 FROM college_settings WHERE college_id=?").bind(config!.id).first();
+  for (const domain of managed ? [] : config!.domains ?? []) {
     assert(
       /^[a-z0-9.-]+\.[a-z]+$/.test(domain),
       503,

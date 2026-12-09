@@ -1,3 +1,4 @@
+import {sharedMode} from "../../services/shared/runtime";
 import {ChevronLeft,ChevronRight} from "lucide-react";
 import {StaffSheet} from "./StaffChrome";
 import {useState,type FormEvent} from "react";
@@ -25,7 +26,7 @@ export function CalendarPanel(){
     <div className="workflow-body">
       <div className="calendar-controls staff-week-strip">
         <button className="icon-button" aria-label="Previous week" disabled={first<=view.window.min} onClick={()=>setWeek(addDays(first,-7)<view.window.min?view.window.min:addDays(first,-7))}><ChevronLeft size={20}/></button>
-        <div className="staff-date-chips">{dates.map((d,i)=><button key={d} className={i===day?"selected":""} aria-label={formatBookingDate(d)} aria-pressed={i===day} onClick={()=>setDay(i)}><span>{formatBookingDate(d,{weekday:"narrow"})}</span><strong>{Number(d.slice(-2))}</strong></button>)}</div>
+        <div className="staff-date-chips">{dates.map((d,i)=><button key={d} className={i===day?"selected":""} aria-label={sharedMode?undefined:formatBookingDate(d)} title={sharedMode?formatBookingDate(d):undefined} aria-pressed={i===day} onClick={()=>setDay(i)}><span>{formatBookingDate(d,{weekday:"narrow"})}</span><strong>{Number(d.slice(-2))}</strong></button>)}</div>
         <button className="icon-button" aria-label="Next week" disabled={addDays(first,7)>view.window.max} onClick={()=>setWeek(addDays(first,7))}><ChevronRight size={20}/></button>
       </div>
       <details className="staff-week-picker"><summary>Choose week and calendar key</summary><p className="muted">IST · Held = temporary pending review · Confirmed = reserved · Blocked = official event</p><label>Week starting<input type="date" value={first} min={view.window.min} max={view.window.max} onChange={e=>{if(e.target.value)setWeek(e.target.value);}}/></label></details>

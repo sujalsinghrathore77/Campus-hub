@@ -1,6 +1,6 @@
 import { subscribeVolunteerChanges } from "../../services/volunteering/events";
 import { SharedPaging } from "../../components/SharedPaging";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, type Overlay } from "../../components/ui";
 import { useCommunity } from "../../app/providers/CommunityProvider";
@@ -294,6 +294,7 @@ const localInput = (ms: number) =>
     .format(ms)
     .replace(" ", "T");
 export function VolunteerLead({ show }: { show: Show }) {
+  const saveLock=useRef(false);
   const { state } = useCommunity(),
     { roleId } = useParams(),
     [q] = useSearchParams();
@@ -504,6 +505,7 @@ export function VolunteerLead({ show }: { show: Show }) {
                 className="real-volunteer-form"
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  if(saveLock.current)return;saveLock.current=true;
                   setSaving(true);
                   try {
                     const input: RoleInput = {
@@ -535,7 +537,7 @@ export function VolunteerLead({ show }: { show: Show }) {
                   } catch (e) {
                     setError((e as Error).message);
                   } finally {
-                    setSaving(false);
+                    setSaving(false);saveLock.current=false;
                   }
                 }}
               >

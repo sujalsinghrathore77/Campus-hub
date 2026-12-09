@@ -5,7 +5,7 @@ import { sharedMode } from "../../services/shared/runtime";
 import { SharedPaging } from "../../components/SharedPaging";
 import { Bell, Bookmark, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import { PageHeader, type Show } from "../../components/communityUI";
 import { Card, Chips } from "../../components/ui";
@@ -19,6 +19,7 @@ export function StudentFeed({
   show: Show;
   savedOnly?: boolean;
 }) {
+  const navigate=useNavigate();
   const { state, refresh } = useCommunity();
   const user = community.currentUser();
   const [filter, setFilter] = useState("All");
@@ -71,7 +72,7 @@ export function StudentFeed({
               className="icon-button notification-trigger"
               aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
               onClick={() =>
-                show({
+                sharedMode?navigate("/notifications"):show({
                   title: "Notifications",
                   sheet: true,
                   body: <NotificationsSheet />,

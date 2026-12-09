@@ -1,3 +1,4 @@
+import type {WorkflowCommitted} from "./committed";
 import {readLegacy} from "../persistence/legacyStorage";
 import {fixtureSchedule} from "../../data/fixtures";
 import {overlaps,WorkflowError} from "./engine";
@@ -16,15 +17,15 @@ async function loadSharedWorkflow():Promise<WorkflowView>{let view=await request
 
 export const workflow = {
   load:():Promise<WorkflowView>=>sharedMode?loadSharedWorkflow():local.load(),
-  async command(c:WorkflowCommand):Promise<{id:string;view:WorkflowView}>{
+  async command(c:WorkflowCommand):Promise<Partial<WorkflowCommitted>&{id:string;view?:WorkflowView}>{
     const {key:requestedKey,...intent}=c, fingerprint=JSON.stringify(intent);
     const key=uncertainKeys.get(fingerprint)??requestedKey; uncertainKeys.set(fingerprint,key);
     if(!sharedMode&&c.kind==="submit"){
       const old=[...fixtureSchedule(c.venueId,c.date),...readLegacy().bookings.filter(b=>b.venueId===c.venueId&&b.date===c.date)];
       if(old.some(b=>overlaps(b,c)))throw new WorkflowError("SLOT_CONFLICT","This time overlaps an existing student demo hold or fixture.");
     }
-    const result:{id:string;view:WorkflowView}=await (sharedMode?request<{id:string;view:WorkflowView}>("/api/workflow",{...c,key}):local.command({...c,key}));
-    if(sharedMode&&result.view.page?.nextCursor)result.view=await loadSharedWorkflow();uncertainKeys.delete(fingerprint);return result;
+    const result:Partial<WorkflowCommitted>&{id:string;view?:WorkflowView}=await (sharedMode?request<WorkflowCommitted>("/api/workflow",{...c,key}):local.command({...c,key}));
+    uncertainKeys.delete(fingerprint);return result;
   },
 };
 export interface BookingIntent {clubId:string;venueId:string;eventName:string;purpose:string;attendees:number}

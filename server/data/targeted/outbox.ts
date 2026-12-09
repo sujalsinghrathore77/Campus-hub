@@ -1,3 +1,4 @@
+import {drainAdministrationNotices} from "../../jobs/administrationNotices";
 import type { Database, Statement } from "../../types";
 /** Enqueue within the same batch/transaction as the authoritative change. */
 export type DeliveryInput = {
@@ -69,6 +70,7 @@ export async function drainDeliveries(
     batchCount = 0,
     audienceRows = 0;
   const take = Math.max(1, Math.min(100, Math.floor(size)));
+  recipients+=await drainAdministrationNotices(db,take);
   while (performance.now() - start < budgetMs) {
     const now = new Date(Date.now()).toISOString(),
       token = crypto.randomUUID();

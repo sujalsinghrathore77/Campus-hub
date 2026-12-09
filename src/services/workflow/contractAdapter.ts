@@ -1,6 +1,6 @@
 import type {StaffService,BookingDetailsResponse,BookingQueueItem} from "../contracts/staff";
 import {live,overlaps,WorkflowError,type WorkflowView,type WorkflowCommand,type WorkflowBooking} from "./engine";
-type Port={load:()=>Promise<WorkflowView>;command:(c:WorkflowCommand)=>Promise<{id:string;view:WorkflowView}>};
+type Port={load:()=>Promise<WorkflowView>;command:(c:WorkflowCommand)=>Promise<{id:string;view?:WorkflowView}>};
 function item(b:WorkflowBooking):BookingQueueItem{return{purpose:b.purpose,department:b.department,booking:b,club:{id:b.clubId,name:b.clubName},attendeeCount:b.attendees,expiresAt:b.expiresAt,revision:b.revision,activeStepId:b.status==="pending"?b.chain[b.step]?.id??null:null};}
 export function bookingDetails(view:WorkflowView,id:string):BookingDetailsResponse {
   const b=view.requests.find(b=>b.id===id);if(!b)throw new WorkflowError("NOT_FOUND","This booking is not available to your account.",404);
@@ -19,8 +19,9 @@ export function createStaffService(port:Port):StaffService {
     async history({bookingId}){return bookingDetails(await port.load(),bookingId).chain;},
     async decide(input){
       const result=await port.command({kind:"decide",key:input.idempotencyKey,id:input.bookingId,expectedRevision:input.expectedRevision,stepId:input.stepId,decision:input.decision,reason:input.reason});
-      const entry=result.view.audit.find(e=>e.requestId===input.bookingId&&e.actorId===result.view.actor.id&&e.action===input.decision);
-      return{details:bookingDetails(result.view,input.bookingId),auditId:entry?.id??""};
+      const view=result.view??await port.load();
+      const entry=view.audit.find(e=>e.requestId===input.bookingId&&e.actorId===view.actor.id&&e.action===input.decision);
+      return{details:bookingDetails(view,input.bookingId),auditId:entry?.id??""};
     },
   };
 }

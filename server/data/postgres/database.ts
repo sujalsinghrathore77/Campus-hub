@@ -282,6 +282,16 @@ export class PostgresDatabase implements Database {
       );
     });
   }
+  async withAccountWrite<T>(userId:string,work:()=>Promise<T>):Promise<T>{
+    return this.transaction(async c=>{
+      const memberships=(await c.query('SELECT college_id FROM college_memberships WHERE user_id=$1 ORDER BY college_id LIMIT 101',[userId])).rows;
+      for(const m of memberships)await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['community-user:'+m.college_id+':'+userId]);
+      await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[userId]);
+      await c.query('SELECT college_id FROM college_memberships WHERE user_id=$1 ORDER BY college_id FOR UPDATE',[userId]);
+      await c.query('SELECT id FROM club_memberships WHERE user_id=$1 ORDER BY college_id,id FOR UPDATE',[userId]);
+      return this.context.run({client:c,communityActive:false,scoped:false},work);
+    });
+  }
   close() {
     return this.pool.end();
   }

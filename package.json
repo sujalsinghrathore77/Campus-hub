@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && tsc -p tsconfig.server.json --noEmit && vite build && node scripts/build-worker.mjs",
-    "typecheck": "tsc -b && tsc -p tsconfig.server.json --noEmit",
+    "typecheck": "tsc -b && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
     "test": "vitest run",
     "dev:server": "node scripts/dev-server.mjs",
     "db:generate": "drizzle-kit generate",
     "db:local": "node scripts/operator.mjs migrate",
     "test:worker": "node scripts/smoke-worker.mjs",
-    "reminders": "node scripts/reminders.mjs"
+    "reminders": "node scripts/reminders.mjs",
+    "test:e2e": "playwright test",
+    "capture:demo": "node scripts/e2e/capture.mjs"
   },
   "dependencies": {
     "@stacksjs/ts-webp": "0.1.7",
@@ -26,6 +28,8 @@
     "react-router-dom": "^7.9.6"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "26.6.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.2.0",

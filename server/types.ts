@@ -18,6 +18,7 @@ export interface Statement {
   run(): Promise<Result>;
 }
 export interface Database {
+  withAccountWrite?<T>(userId:string,work:()=>Promise<T>):Promise<T>;
   readonly inCommunityWrite?: boolean;
   readonly scopedCommunityWrite?: boolean;
   withCommunityWrite?<T>(
@@ -42,6 +43,8 @@ export interface Bucket {
   delete(key: string): Promise<void>;
 }
 export interface Env {
+  CAMPUS_ACCOUNT_DELETION_GRACE_HOURS?: string;
+  CAMPUS_GOOGLE_SIGNIN_PATH?: string;
   CAMPUS_RATE_UNAUTH_IP_LIMIT?: string;
   CAMPUS_RATE_CAMPUS_IP_LIMITS?: string;
   CAMPUS_DATABASE_PROVIDER?: string;
@@ -54,6 +57,7 @@ export interface Env {
   CAMPUS_OPERATOR_CONFIG?: string;
   CAMPUS_STAFF_CONFIG?: string;
   BOOKING_REMINDER_MINUTES?: string;
+  BOOKING_LEGACY_REMINDER_MINUTES?: string;
 }
 export interface Identity {
   id: string;

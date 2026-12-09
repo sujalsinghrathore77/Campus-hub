@@ -1,3 +1,4 @@
+import {runBookingReminders} from "../../jobs/bookingReminders";
 import {HttpError} from '../../http/errors';
 import {deliveryInsert,drainDeliveries} from '../targeted/outbox';
 import {postgresSQL} from './sql';
@@ -452,13 +453,14 @@ export class PostgresRepository {
       expired += n;
       if (!n) break;
     }
+    if(Date.now()-start<budgetMs)reminders=(await runBookingReminders(this.db,limit)).processed;
     // Threshold windows are indexed; unique receipts make resumes / retries harmless.
     for (const minutes of [60, 15])
       if (Date.now() - start < budgetMs)
         await this.db.transaction(async (c) => {
           const due = (
             await c.query(
-              "SELECT * FROM booking_requests WHERE status='pending' AND expires_at>$1 AND expires_at<=$2 AND NOT EXISTS(SELECT 1 FROM reminder_receipts rr WHERE rr.college_id=booking_requests.college_id AND rr.booking_id=booking_requests.id AND rr.threshold=$4) ORDER BY expires_at,college_id,id LIMIT $3 FOR UPDATE SKIP LOCKED",
+              "SELECT * FROM booking_requests WHERE status='pending' AND data::jsonb->'reminderMinutes' IS NULL AND expires_at>$1 AND expires_at<=$2 AND NOT EXISTS(SELECT 1 FROM reminder_receipts rr WHERE rr.college_id=booking_requests.college_id AND rr.booking_id=booking_requests.id AND rr.threshold=$4) ORDER BY expires_at,college_id,id LIMIT $3 FOR UPDATE SKIP LOCKED",
               [
                 iso(),
                 new Date(Date.now() + minutes * 60000).toISOString(),
