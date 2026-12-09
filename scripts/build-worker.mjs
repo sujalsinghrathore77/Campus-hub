@@ -46,7 +46,7 @@ try {
   }).then(async (r) => {
     if (
       Object.keys(r.metafile.inputs).some(
-        (p) => p.includes("server/dev/") || p.includes("server/testing/"),
+        (p) => p.includes("server/dev/") || p.includes("server/testing/") || p.includes("server/data/postgres/") || p.includes("node_modules/pg/"),
       )
     )
       throw new Error("Development-only code reached the Worker bundle.");

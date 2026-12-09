@@ -7,7 +7,7 @@ import {
 } from "../../src/features/events/eventQueries";
 import { emptyState } from "../db/tables";
 import { assert } from "../http/errors";
-/** One bounded event page plus bounded nested lists; only authorised personal/organiser data leaves the server. */
+/** Test-only reference projection. Runtime uses sessionPage SQL keysets. */
 export function projectSession(
   snapshot: Snapshot,
   account: Account,

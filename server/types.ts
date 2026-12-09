@@ -18,6 +18,7 @@ export interface Statement {
   run(): Promise<Result>;
 }
 export interface Database {
+  readonly dialect?: "postgres"|"sqlite";
   prepare(sql: string): Statement;
   batch<T = Record<string, unknown>>(
     statements: Statement[],
@@ -33,6 +34,8 @@ export interface Bucket {
   delete(key: string): Promise<void>;
 }
 export interface Env {
+  CAMPUS_DATABASE_PROVIDER?:string;
+  DATA?:import('./data/types').HotData;
   CAMPUS_MAINTENANCE_USER_ID?:string;
   DB?: Database;
   BUCKET?: Bucket;
@@ -89,5 +92,7 @@ export interface SharedSession {
     nextCursor: string | null;
     limit: number;
     nextDetailOffset: number | null;
+    nextDetailCursor?:string|null;
+    nextDirectoryCursor?:string|null;
   };
 }

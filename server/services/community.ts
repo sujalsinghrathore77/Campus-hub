@@ -1,10 +1,12 @@
+import { loadScope, type Scope } from "../data/targeted/scope";
+import { enqueue } from "../data/targeted/outbox";
 import { CommunityService } from "../../src/services/communityService";
 import type { CommunityState } from "../../src/data/models";
 import { AppError } from "../../src/lib/errors";
 import { HttpError, assert } from "../http/errors";
 import type { Account, Database } from "../types";
-import { commit, loadSnapshot, priorMutation, stateDiff } from "../db/snapshot";
-import {canManage} from "../../src/features/events/eventQueries";
+import { commit, priorMutation, stateDiff } from "../db/snapshot";
+import { canManage } from "../../src/features/events/eventQueries";
 import { inputFromEvent } from "../../src/features/events/eventQueries";
 export const mutationNames = [
   "createDraft",
@@ -100,12 +102,65 @@ export async function mutateCommunity(
   );
   const fingerprint = JSON.stringify([operation, args]);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const snapshot = await loadSnapshot(db, account, Date.now());
-    assert(snapshot.directory.users.some(u=>u.id===account.id),403,"COLLEGE_ACCESS_REQUIRED","Your college access is no longer active.");
+    const scope: Scope = { operation };
+    if (operation === "createDraft") {
+      scope.eventId = String(args[1]);
+      scope.membershipId = String(args[0]);
+    } else if (
+      ["deleteQuestion", "reply", "report", "hide"].includes(operation)
+    )
+      scope.questionId = String(args[0]);
+    else if (operation === "pin") {
+      scope.eventId = String(args[1]);
+      scope.questionId = args[0] ? String(args[0]) : undefined;
+    } else if (operation === "respondConnection")
+      scope.connectionId = String(args[0]);
+    else if (operation === "readNotification")
+      scope.notificationId = String(args[0]);
+    else if (operation === "blockUser") scope.otherUserId = String(args[0]);
+    else if (operation === "setFollow") scope.clubId = String(args[0]);
+    else scope.eventId = String(args[0]);
+    if (operation === "requestConnection") scope.otherUserId = String(args[1]);
+    const snapshot = await loadScope(db, account, scope);
+    assert(
+      snapshot.directory.users.some((u) => u.id === account.id),
+      403,
+      "COLLEGE_ACCESS_REQUIRED",
+      "Your college access is no longer active.",
+    );
     const previous = await priorMutation(db, account, requestId, fingerprint);
-    if(previous){
-      if(["saveDraft","publish","lifecycle"].includes(operation)){const e=snapshot.state.events.find(e=>e.id===args[0]);assert(e&&canManage(e,account.id,snapshot.directory.memberships),403,"PERMISSION","Only an authorised lead can retrieve this event operation.");if(operation==="publish"&&e.details.linkedBookingId)assert(e.details.venueState!=="changed"&&snapshot.bookings.some(b=>b.id===e.details.linkedBookingId&&b.status==="confirmed"),409,"CONFLICT","Venue changed: the linked booking is no longer confirmed.");}
-      if(operation==="createDraft")assert(snapshot.directory.memberships.some(m=>m.id===args[0]&&m.userId===account.id&&m.role==="lead"),403,"PERMISSION","The lead assignment is no longer active.");
+    if (previous) {
+      if (["saveDraft", "publish", "lifecycle"].includes(operation)) {
+        const e = snapshot.state.events.find((e) => e.id === args[0]);
+        assert(
+          e && canManage(e, account.id, snapshot.directory.memberships),
+          403,
+          "PERMISSION",
+          "Only an authorised lead can retrieve this event operation.",
+        );
+        if (operation === "publish" && e.details.linkedBookingId)
+          assert(
+            e.details.venueState !== "changed" &&
+              snapshot.bookings.some(
+                (b) =>
+                  b.id === e.details.linkedBookingId &&
+                  b.status === "confirmed",
+              ),
+            409,
+            "CONFLICT",
+            "Venue changed: the linked booking is no longer confirmed.",
+          );
+      }
+      if (operation === "createDraft")
+        assert(
+          snapshot.directory.memberships.some(
+            (m) =>
+              m.id === args[0] && m.userId === account.id && m.role === "lead",
+          ),
+          403,
+          "PERMISSION",
+          "The lead assignment is no longer active.",
+        );
       return previous.result;
     }
     const recent = await db
@@ -128,6 +183,10 @@ export async function mutateCommunity(
     );
     const key = "server.community";
     let state = structuredClone(snapshot.state);
+    const originalSeed = state.events[0]?.details.seedRegistrationCount;
+    if (state.events[0])
+      state.events[0].details.seedRegistrationCount +=
+        snapshot.registeredAdjustment;
     const storage = {
       getItem: (name: string) =>
         name === `${key}:user`
@@ -151,7 +210,11 @@ export async function mutateCommunity(
       Date.now,
       () => {},
       snapshot.directory,
-      ()=>({bookings:snapshot.bookings as unknown as import("../../src/services/bookingEvents/domain").BookingSource[],venues:snapshot.venues}),
+      () => ({
+        bookings:
+          snapshot.bookings as unknown as import("../../src/services/bookingEvents/domain").BookingSource[],
+        venues: snapshot.venues,
+      }),
     );
     try {
       // These inputs come from a server whitelist; no identity, role or college is accepted from the caller.
@@ -239,10 +302,130 @@ export async function mutateCommunity(
           assert(!errors.length, 400, "VALIDATION", errors.join(" "));
         }
       }
-      const eventAudits=state.events.filter(e=>e.details.linkedBookingId&&JSON.stringify(e)!==JSON.stringify(snapshot.state.events.find(old=>old.id===e.id))).map(e=>{
-        const id=crypto.randomUUID(),createdAt=new Date().toISOString(),record={id,actorId:account.id,actorName:account.name,role:"club-lead",requestId:e.details.linkedBookingId!,action:"event-"+operation,previousState:snapshot.state.events.find(old=>old.id===e.id)?.details.status??"none",newState:e.details.status,occurredAt:createdAt,reason:e.details.cancellationReason||"Club lead saved event changes."};
-        return db.prepare("INSERT INTO booking_audit(college_id,id,actor_id,request_id,created_at,data) VALUES(?,?,?,?,?,?)").bind(account.collegeId,id,account.id,record.requestId,createdAt,JSON.stringify(record));
-      });
+      // Domain counts use a targeted aggregate; never persist its virtual count.
+      if (state.events[0] && originalSeed !== undefined)
+        state.events[0].details.seedRegistrationCount = originalSeed;
+      if (
+        originalSeed !== undefined &&
+        result &&
+        typeof result === "object" &&
+        "details" in result
+      )
+        (result as any).details.seedRegistrationCount = originalSeed;
+      const sideWrites: import("../types").Statement[] = [];
+      for (const update of state.updates.filter(
+        (u) => !snapshot.state.updates.some((old) => old.id === u.id),
+      )) {
+        if (!["time", "venue", "cancellation"].includes(update.kind)) continue;
+        const e = state.events.find((e) => e.id === update.eventId)!;
+        sideWrites.push(
+          enqueue(db, {
+            id: "update:" + update.id,
+            college: account.collegeId,
+            event: e.id,
+            club: e.details.clubId,
+            kind: update.kind + ":" + update.id,
+            title: `${e.title}: ${update.kind === "cancellation" ? "cancelled" : update.kind + " update"}`,
+            message: update.text,
+            audience: update.kind === "cancellation" ? "all" : "registered",
+          }),
+        );
+      }
+      // Promotions may exceed one bounded read. Continue via an idempotent job.
+      if (
+        operation === "saveDraft" &&
+        state.events[0]?.details.status === "published"
+      )
+        sideWrites.push(
+          enqueue(db, {
+            id: "promotion:" + requestId,
+            college: account.collegeId,
+            event: state.events[0].id,
+            club: state.events[0].details.clubId,
+            kind: "promotion:" + requestId,
+            title: "A place is yours",
+            message: "You were promoted from the waitlist.",
+          }),
+        );
+      for (const n of state.notifications.filter(
+        (n) => !snapshot.state.notifications.some((old) => old.id === n.id),
+      ))
+        sideWrites.push(
+          enqueue(db, {
+            id: "personal:" + n.id,
+            college: account.collegeId,
+            event: n.eventId,
+            club: state.events[0]?.details.clubId ?? "",
+            kind: "personal:" + n.id,
+            title: n.title,
+            message: n.text,
+            userId: n.userId,
+          }),
+        );
+      state.notifications = snapshot.state.notifications;
+      if (operation === "setCompany" && args[1] === false)
+        sideWrites.push(
+          db
+            .prepare(
+              "UPDATE connection_requests SET data=json_set(data,'$.status','declined') WHERE college_id=? AND event_id=? AND(from_user_id=? OR to_user_id=?) AND json_extract(data,'$.status') IN('pending','accepted')",
+            )
+            .bind(account.collegeId, args[0], account.id, account.id),
+        );
+      if (
+        operation === "blockUser" ||
+        (operation === "respondConnection" && args[1] === "blocked")
+      ) {
+        const other =
+          scope.otherUserId ?? snapshot.state.connections[0]?.fromUserId;
+        sideWrites.push(
+          db
+            .prepare(
+              "UPDATE connection_requests SET data=json_set(data,'$.status','blocked') WHERE college_id=? AND((from_user_id=? AND to_user_id=?) OR(from_user_id=? AND to_user_id=?))",
+            )
+            .bind(account.collegeId, account.id, other, other, account.id),
+        );
+      }
+      const eventAudits = state.events
+        .filter(
+          (e) =>
+            e.details.linkedBookingId &&
+            JSON.stringify(e) !==
+              JSON.stringify(
+                snapshot.state.events.find((old) => old.id === e.id),
+              ),
+        )
+        .map((e) => {
+          const id = crypto.randomUUID(),
+            createdAt = new Date().toISOString(),
+            record = {
+              id,
+              actorId: account.id,
+              actorName: account.name,
+              role: "club-lead",
+              requestId: e.details.linkedBookingId!,
+              action: "event-" + operation,
+              previousState:
+                snapshot.state.events.find((old) => old.id === e.id)?.details
+                  .status ?? "none",
+              newState: e.details.status,
+              occurredAt: createdAt,
+              reason:
+                e.details.cancellationReason ||
+                "Club lead saved event changes.",
+            };
+          return db
+            .prepare(
+              "INSERT INTO booking_audit(college_id,id,actor_id,request_id,created_at,data) VALUES(?,?,?,?,?,?)",
+            )
+            .bind(
+              account.collegeId,
+              id,
+              account.id,
+              record.requestId,
+              createdAt,
+              JSON.stringify(record),
+            );
+        });
       await commit(
         db,
         snapshot,
@@ -250,7 +433,7 @@ export async function mutateCommunity(
         requestId,
         fingerprint,
         result,
-        [...stateDiff(db, snapshot, state),...eventAudits],
+        [...sideWrites, ...stateDiff(db, snapshot, state), ...eventAudits],
         operation,
       );
       return result;

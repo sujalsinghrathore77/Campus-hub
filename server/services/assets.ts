@@ -1,4 +1,6 @@
-import { commit, loadSnapshot, priorMutation } from "../db/snapshot";
+import {loadScope} from '../data/targeted/scope';
+import { posterVariants } from "./posterVariants";
+import { commit, priorMutation } from "../db/snapshot";
 import { decode as decodePng } from "fast-png";
 import {
   decode as decodeWebp,
@@ -137,12 +139,14 @@ export async function uploadAsset(
   ]);
   const id = crypto.randomUUID();
   let key = "";
+  const variantKeys: string[] = [];
+  const variants = posterVariants(bytes, file.type);
   let committed = false;
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const previous = await priorMutation(db, account, requestId, fingerprint);
       if (previous) return previous.result;
-      const snapshot = await loadSnapshot(db, account, Date.now()),
+      const snapshot = await loadScope(db,account,{eventId}),
         event = snapshot.state.events.find((e) => e.id === eventId);
       assert(
         event &&
@@ -177,6 +181,13 @@ export async function uploadAsset(
       await bucket.put(key, bytes, {
         httpMetadata: { contentType: file.type },
       });
+      for (const v of variants) {
+        const vk = key + "/w" + v.variant;
+        await bucket.put(vk, v.bytes, {
+          httpMetadata: { contentType: v.mime },
+        });
+        if (!variantKeys.includes(vk)) variantKeys.push(vk);
+      }
       const result = {
         id,
         mime: file.type,
@@ -209,6 +220,20 @@ export async function uploadAsset(
                 bytes.length,
                 result.createdAt,
               ),
+            ...variants.map((v) =>
+              db
+                .prepare("INSERT INTO poster_variants VALUES(?,?,?,?,?,?,?,?)")
+                .bind(
+                  account.collegeId,
+                  id,
+                  v.variant,
+                  key + "/w" + v.variant,
+                  v.mime,
+                  v.width,
+                  v.height,
+                  v.bytes.length,
+                ),
+            ),
           ],
           "uploadAsset",
         );
@@ -231,7 +256,10 @@ export async function uploadAsset(
       "Another change interrupted this upload. Retry with the same request ID.",
     );
   } finally {
-    if (!committed && key) await bucket.delete(key).catch(() => {});
+    if (!committed && key) {
+      await bucket.delete(key).catch(() => {});
+      for (const vk of variantKeys) await bucket.delete(vk).catch(() => {});
+    }
   }
 }
 export async function readAsset(
@@ -239,6 +267,7 @@ export async function readAsset(
   bucket: Bucket,
   account: Account,
   id: string,
+  variant?: number,
 ) {
   const asset = await db
     .prepare(
@@ -260,12 +289,26 @@ export async function readAsset(
     .bind(account.collegeId, id, account.id)
     .first();
   assert(lead || visible, 404, "ASSET_NOT_FOUND", "Poster unavailable.");
-  const object = await bucket.get(asset.object_key);
+  const selected = variant
+    ? await db
+        .prepare(
+          "SELECT object_key,mime FROM poster_variants WHERE college_id=? AND asset_id=? AND variant=?",
+        )
+        .bind(account.collegeId, id, variant)
+        .first<{ object_key: string; mime: string }>()
+    : null;
+  assert(
+    !variant || selected,
+    404,
+    "ASSET_NOT_FOUND",
+    "Poster variant unavailable.",
+  );
+  const object = await bucket.get(selected?.object_key ?? asset.object_key);
   assert(object, 404, "ASSET_NOT_FOUND", "Poster unavailable.");
   return new Response(await object.arrayBuffer(), {
     headers: {
-      "Content-Type": asset.mime,
-      "Cache-Control": "private, max-age=60",
+      "Content-Type": selected?.mime ?? asset.mime,
+      "Cache-Control": "private, max-age=86400, immutable",
       "X-Content-Type-Options": "nosniff",
     },
   });
@@ -281,11 +324,12 @@ export async function retireAsset(
   for (let attempt = 0; attempt < 5; attempt++) {
     const previous = await priorMutation(db, account, requestId, fingerprint);
     if (previous) return previous.result;
-    const snapshot = await loadSnapshot(db, account, Date.now());
     const asset = await db
       .prepare("SELECT club_id FROM poster_assets WHERE college_id=? AND id=?")
       .bind(account.collegeId, id)
       .first<{ club_id: string }>();
+    const snapshot=await loadScope(db,account,{clubId:asset?.club_id});
+    const referenced=await db.prepare("SELECT id FROM events WHERE college_id=? AND json_extract(data,'$.details.posterId')=? LIMIT 1").bind(account.collegeId,id).first();
     assert(
       asset &&
         snapshot.directory.memberships.some(
@@ -299,7 +343,7 @@ export async function retireAsset(
       "Only an assigned lead can remove this asset.",
     );
     assert(
-      !snapshot.state.events.some((e) => e.details.posterId === id),
+      !referenced,
       409,
       "ASSET_REFERENCED",
       "This poster is still used by a post or draft.",

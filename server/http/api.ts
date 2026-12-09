@@ -1,14 +1,22 @@
+import { consumeRate, metric } from "../data/operations";
 import { controlledStaffSetup } from "../services/staffSetup";
-import { maintainWorkflow,workflowRead,workflowCommand } from "../services/workflow";
-import { WorkflowError,type WorkflowCommand } from "../../src/services/workflow/engine";
+import {
+  maintainWorkflow,
+  workflowRead,
+  workflowCommand,
+} from "../services/workflow";
+import {
+  WorkflowError,
+  type WorkflowCommand,
+} from "../../src/services/workflow/engine";
 import { controlledSetup } from "../services/setup";
 import { introduction } from "../services/introduction";
 import type { Env } from "../types";
 import { accountFor, sitesIdentity } from "../auth/identity";
 import { assert, HttpError, safeFailure } from "./errors";
 import { ensurePilot } from "../services/pilot";
-import { loadSnapshot } from "../db/snapshot";
-import { projectSession } from "../services/projection";
+import {sessionPage} from "../services/sessionPage";
+
 import { mutateCommunity, type MutationName } from "../services/community";
 import { availability, cancelBooking, holdBooking } from "../services/bookings";
 import { readAsset, retireAsset, uploadAsset } from "../services/assets";
@@ -19,7 +27,7 @@ const securityHeaders = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   "Cache-Control": "no-store",
 };
-export async function api(request: Request, env: Env): Promise<Response> {
+async function apiInner(request: Request, env: Env): Promise<Response> {
   const traceId = crypto.randomUUID();
   const url = new URL(request.url);
   try {
@@ -35,8 +43,24 @@ export async function api(request: Request, env: Env): Promise<Response> {
       "CONFIGURATION",
       "The shared database is not configured. Your local demo is still available separately.",
     );
+    assert(!env.CAMPUS_DATABASE_PROVIDER||env.CAMPUS_DATABASE_PROVIDER==='d1'||(env.CAMPUS_DATABASE_PROVIDER==='postgres'&&env.DATA),503,'CONFIGURATION','The selected database adapter is not configured.');
     await ensurePilot(env.DB, env.CAMPUS_PILOT_CONFIG);
     const account = await accountFor(env.DB, identity);
+    if (request.method !== "GET") {
+      const upload = url.pathname === "/api/assets";
+      await consumeRate(
+        env.DB,
+        `user:${account.id}:${upload ? "upload" : "mutation"}`,
+        upload ? 5 : 120,
+      );
+      const ip = request.headers.get("CF-Connecting-IP");
+      if (ip)
+        await consumeRate(
+          env.DB,
+          `ip:${ip}:${upload ? "upload" : "mutation"}`,
+          upload ? 30 : 600,
+        );
+    }
     await controlledSetup(env.DB, env.CAMPUS_OPERATOR_CONFIG);
     await controlledStaffSetup(env.DB, env.CAMPUS_STAFF_CONFIG);
     if (request.method !== "GET") {
@@ -60,17 +84,64 @@ export async function api(request: Request, env: Env): Promise<Response> {
         "This request is too large.",
       );
     }
-    if(url.pathname === "/api/workflow"){
-      if(request.method === "GET")return reply(await workflowRead(env.DB,account,env),traceId);
-      let body:WorkflowCommand;
-      try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,32768)));}catch{throw new HttpError(400,"VALIDATION","Enter a valid booking operation.");}
-      return reply(await workflowCommand(env.DB,account,env,body),traceId);
+    if (url.pathname === "/api/workflow") {
+      if (request.method === "GET")
+        return reply(
+          env.DATA
+            ? await env.DATA.workflowRead(
+                account,
+                env,
+                url.searchParams.get("cursor") ?? "",
+                url.searchParams.get("id") ?? "",
+              )
+            : await workflowRead(env.DB, account, env,url.searchParams.get('cursor')??'',url.searchParams.get('id')??''),
+          traceId,
+        );
+      let body: WorkflowCommand;
+      try {
+        body = JSON.parse(
+          new TextDecoder().decode(await boundedBody(request, 32768)),
+        );
+      } catch {
+        throw new HttpError(
+          400,
+          "VALIDATION",
+          "Enter a valid booking operation.",
+        );
+      }
+      return reply(
+        env.DATA
+          ? await env.DATA.workflow(account, body, env)
+          : await workflowCommand(env.DB, account, env, body),
+        traceId,
+      );
     }
-    if(request.method === "GET" && ["/api/session","/api/bookings/availability"].includes(url.pathname))await maintainWorkflow(env.DB,account,env);
-    if(request.method==="POST"&&url.pathname==="/api/mutations")await maintainWorkflow(env.DB,account,env);
+    if (
+      request.method === "GET" &&
+      ["/api/session", "/api/bookings/availability"].includes(url.pathname)
+    )
+      await (env.DATA
+        ? env.DATA.maintain()
+        : maintainWorkflow(env.DB, account, env));
+    if (request.method === "POST" && url.pathname === "/api/mutations")
+      await (env.DATA
+        ? env.DATA.maintain()
+        : maintainWorkflow(env.DB, account, env));
     if (url.pathname === "/api/session" && request.method === "GET") {
-      const bookingRole=await env.DB.prepare("SELECT role FROM workflow_staff WHERE college_id=? AND user_id=?").bind(account.collegeId,account.id).first<{role:string}>();
-      return reply({...projectSession(await loadSnapshot(env.DB,account,Date.now()),account,url.searchParams),bookingRole:bookingRole?.role},traceId);
+      const bookingRole = await env.DB.prepare(
+        "SELECT role FROM workflow_staff WHERE college_id=? AND user_id=?",
+      )
+        .bind(account.collegeId, account.id)
+        .first<{ role: string }>();
+      return reply(
+        {
+          ...(env.DATA
+            ? await env.DATA.session(account, url.searchParams)
+            : await sessionPage(env.DB,account,url.searchParams)),
+          bookingRole: bookingRole?.role,
+        },
+        traceId,
+      );
     }
     if (
       url.pathname === "/api/bookings/availability" &&
@@ -85,6 +156,43 @@ export async function api(request: Request, env: Env): Promise<Response> {
         ),
         traceId,
       );
+    if (request.method === "GET" && url.pathname.startsWith("/api/data/")) {
+      assert(
+        env.DATA,
+        503,
+        "CONFIGURATION",
+        "Native data adapter is not configured.",
+      );
+      const q = url.searchParams,
+        n = Math.max(1, Math.min(100, Number(q.get("limit")) || 20)),
+        key = q.get("cursor") ?? "";
+      const cursor = q.get("createdAt")
+        ? { createdAt: q.get("createdAt")!, id: key }
+        : undefined;
+      const route = url.pathname.slice("/api/data/".length);
+      if (route === "feed")
+        return reply(await env.DATA.feed(account, cursor, n), traceId);
+      if (route === "bookings")
+        return reply(
+          await env.DATA.clubBookings(account, q.get("clubId") ?? "", key, n),
+          traceId,
+        );
+      if (route === "queue")
+        return reply(await env.DATA.queue(account, key, n), traceId);
+      if (route === "registrations")
+        return reply(
+          await env.DATA.registrations(
+            account,
+            q.get("eventId") ?? "",
+            Number(q.get("order") ?? -1),
+            key,
+            n,
+          ),
+          traceId,
+        );
+      if (route === "notifications")
+        return reply(await env.DATA.notifications(account, cursor, n), traceId);
+    }
     const connection = /^\/api\/connections\/([\w-]+)$/.exec(url.pathname);
     if (connection && request.method === "GET")
       return reply(await introduction(env.DB, account, connection[1]), traceId);
@@ -96,7 +204,15 @@ export async function api(request: Request, env: Env): Promise<Response> {
         "CONFIGURATION",
         "Shared poster storage is not configured.",
       );
-      return await readAsset(env.DB, env.BUCKET, account, asset[1]);
+      return await readAsset(
+        env.DB,
+        env.BUCKET,
+        account,
+        asset[1],
+        url.searchParams.has("width")
+          ? Number(url.searchParams.get("width"))
+          : undefined,
+      );
     }
     assert(
       request.method === "POST",
@@ -166,6 +282,41 @@ export async function api(request: Request, env: Env): Promise<Response> {
       "VALIDATION",
       "Check the request fields.",
     );
+    if (
+      url.pathname === "/api/mutations" &&
+      env.DATA &&
+      ["register", "cancelRegistration"].includes(String(body.operation))
+    ) {
+      assert(
+        Array.isArray(body.args) &&
+          typeof body.args[0] === "string" &&
+          body.args.length === (body.operation === "register" ? 2 : 1),
+        400,
+        "VALIDATION",
+        "Check operation fields.",
+      );
+      if (body.operation === "register")
+        assert(
+          typeof body.args[1] === "boolean",
+          400,
+          "VALIDATION",
+          "Acknowledge entry rules.",
+        );
+      return reply(
+        {
+          result:
+            body.operation === "register"
+              ? await env.DATA.register(
+                  account,
+                  body.args[0],
+                  id,
+                  body.args[1] as boolean,
+                )
+              : await env.DATA.cancelRegistration(account, body.args[0], id),
+        },
+        traceId,
+      );
+    }
     if (url.pathname === "/api/mutations")
       return reply(
         {
@@ -180,10 +331,23 @@ export async function api(request: Request, env: Env): Promise<Response> {
         traceId,
       );
     if (url.pathname === "/api/bookings")
-      return reply(await holdBooking(env.DB, account, body, id, env), traceId);
+      return reply(
+        env.DATA
+          ? await env.DATA.hold(account, body, id, env)
+          : await holdBooking(env.DB, account, body, id, env),
+        traceId,
+      );
     if (url.pathname === "/api/bookings/cancel")
       return reply(
-        await cancelBooking(env.DB, account, String(body.bookingId), id, env),
+        env.DATA
+          ? await env.DATA.cancelHold(account, String(body.bookingId), id, env)
+          : await cancelBooking(
+              env.DB,
+              account,
+              String(body.bookingId),
+              id,
+              env,
+            ),
         traceId,
       );
     throw new HttpError(
@@ -193,7 +357,9 @@ export async function api(request: Request, env: Env): Promise<Response> {
     );
   } catch (error) {
     const response = safeFailure(
-      error instanceof WorkflowError ? new HttpError(error.status,error.code,error.message) : error,
+      error instanceof WorkflowError
+        ? new HttpError(error.status, error.code, error.message)
+        : error,
       traceId,
       url.pathname.startsWith("/api/assets")
         ? "assets"
@@ -238,4 +404,24 @@ async function boundedBody(request: Request, max: number) {
     at += chunk.length;
   }
   return body;
+}
+
+export async function api(request: Request, env: Env): Promise<Response> {
+  const started = performance.now(),
+    response = await apiInner(request, env);
+  if (!response.headers.has("X-Request-ID"))
+    response.headers.set("X-Request-ID", crypto.randomUUID());
+  metric({
+    operation: request.url.includes("/api/assets")
+      ? "assets"
+      : request.url.includes("/api/workflow")
+        ? "workflow"
+        : request.method === "GET"
+          ? "read"
+          : "mutation",
+    requestId: response.headers.get("X-Request-ID") ?? "unknown",
+    status: response.status,
+    durationMs: performance.now() - started,
+  });
+  return response;
 }

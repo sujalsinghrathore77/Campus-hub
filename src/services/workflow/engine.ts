@@ -131,4 +131,4 @@ export function projectWorkflow(s:WorkflowState,a:Actor,now:number){
   const venueIds=new Set(s.venues.filter(v=>a.role==="lead"||requests.some(b=>b.venueId===v.id)||scope(a,{clubId:"",department:v.department,venueId:v.id})).map(v=>v.id));
   return {...s,receipts:{},requests,venues:s.venues.filter(v=>venueIds.has(v.id)),blocks:s.blocks.filter(b=>venueIds.has(b.venueId)),reviewers:s.reviewers.filter(r=>r.role!=="student"),audit:s.audit.filter(e=>ids.has(e.requestId)||blockIds.has(e.requestId)||(a.role==="super-admin"&&venueIds.has(e.requestId))),notices:s.notices.filter(n=>a.role==="lead"&&a.clubIds.includes(n.clubId)),actor:a,serverTime:new Date(now).toISOString(),window:bookingWindow(now)};
 }
-export type WorkflowView=ReturnType<typeof projectWorkflow>;
+export type WorkflowView=ReturnType<typeof projectWorkflow>&{page?:{nextCursor:string|null}};

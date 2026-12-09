@@ -5,6 +5,7 @@ await build({
   entryPoints: ["server/testing/sqlite.ts", "server/testing/seeds.ts"],
   outdir: ".local-data/smoke",
   bundle: true,
+  packages: "external",
   platform: "node",
   format: "esm",
 });
@@ -21,6 +22,7 @@ const db = new SqliteDatabase();
 db.migrate();
 seedTestDatabase(db);
 const env = { DB: db, BUCKET: new MemoryBucket() };
+for(const route of ['/','/demo/','/favicon.svg','/missing-file.xyz']){const response=await worker.fetch(new Request('https://campus.test'+route),env);assert.ok(response.headers.get('X-Request-ID'),'Trace missing for '+route);}
 const call = (path, body, user = "student-a") =>
   worker.fetch(
     new Request("https://campus.test" + path, {

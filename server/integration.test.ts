@@ -1,3 +1,4 @@
+import {drainDeliveries} from './data/targeted/outbox';
 import { controlledSetup } from "./services/setup";
 import { encode as png } from "fast-png";
 import { createServer } from "node:http";
@@ -347,7 +348,10 @@ describe("shared pilot security and storage", () => {
     expect(
       ((await (await upload("lead-a", id, poster(), key)).json()) as any).id,
     ).toBe(asset.id);
-    expect(bucket.data.size).toBe(1);
+    expect(bucket.data.size).toBe(3); // Original plus two immutable resized variants; retry adds none.
+    const thumb=await request("lead-a",`/api/assets/${asset.id}?width=320`);expect(thumb.status).toBe(200);expect(thumb.headers.get('Cache-Control')).toBe('private, max-age=86400, immutable');
+    expect((await request("student-a",`/api/assets/${asset.id}?width=320`)).status).toBe(404);
+    expect(db.connection.prepare('SELECT COUNT(*) n FROM poster_variants WHERE asset_id=?').get(asset.id)?.n).toBe(2);
     expect((await request("student-a", `/api/assets/${asset.id}`)).status).toBe(
       404,
     );
@@ -495,6 +499,7 @@ describe("shared pilot security and storage", () => {
       [e.id, "cancel", "Shared cancellation"],
       key,
     );
+    await drainDeliveries(db);
     expect(
       db.connection.prepare("SELECT COUNT(*) n FROM notifications").get()?.n,
     ).toBe(1);
@@ -682,10 +687,11 @@ describe("controlled setup and pagination", () => {
     ).json()) as any;
     expect(detail.state.questions).toHaveLength(100);
     expect(detail.page.nextDetailOffset).toBe(100);
+    expect(detail.page.nextDetailCursor).toBeTruthy();
     const more = (await (
       await request(
         "student-a",
-        `/api/session?eventId=${first.id}&detailOffset=100`,
+        `/api/session?eventId=${first.id}&detailCursor=${encodeURIComponent(detail.page.nextDetailCursor)}`,
       )
     ).json()) as any;
     expect(more.state.questions).toHaveLength(1);

@@ -1,12 +1,13 @@
+import {drainDeliveries} from './data/targeted/outbox';
 import {mcp} from "./http/mcp";
 import { sweepColleges } from "./services/workflow";
 import { reviewEntryLocation } from "../src/config/reviewEntry";
 import { api } from "./http/api";
 import type { Env } from "./types";
 import { assets } from "./generated-assets";
-export default {
-  async scheduled(_event: unknown, env: Env) { if(env.DB)await sweepColleges(env.DB,env); },
-  async fetch(request: Request, env: Env): Promise<Response> {
+const worker = {
+  async scheduled(_event: unknown, env: Env) { if(env.DB){await sweepColleges(env.DB,env);await drainDeliveries(env.DB,100,1000);} },
+  async route(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if(url.pathname==="/mcp")return mcp(request,env);
     const entry = reviewEntryLocation(url, request.method);
@@ -38,4 +39,13 @@ export default {
       },
     });
   },
+};
+
+export default {
+ scheduled:worker.scheduled,
+ async fetch(request:Request,env:Env):Promise<Response>{
+  const response=await worker.route(request,env),headers=new Headers(response.headers);
+  if(!headers.has('X-Request-ID'))headers.set('X-Request-ID',crypto.randomUUID());
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+ }
 };

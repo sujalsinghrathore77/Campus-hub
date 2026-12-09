@@ -1,9 +1,9 @@
 import type { Account, Database } from "../types";
-import { loadSnapshot } from "../db/snapshot";
+import {loadScope} from "../data/targeted/scope";
 import { CommunityService } from "../../src/services/communityService";
 import { HttpError } from "../http/errors";
 export async function introduction(db: Database, account: Account, id: string) {
-  const snapshot = await loadSnapshot(db, account, Date.now()),
+  const snapshot = await loadScope(db,account,{operation:'introduction',connectionId:id}),
     key = "server";
   const service = new CommunityService(
     {

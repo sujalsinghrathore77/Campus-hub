@@ -32,3 +32,12 @@ it("keeps the same workflow key after an uncertain shared response",async()=>{
   await workflow.command({...input,key:crypto.randomUUID()});
   expect(keys[0]).toBe(keys[1]);
 });
+it('merges all bounded workflow pages without the old 100-record directory cap',async()=>{
+ vi.resetModules();vi.stubGlobal('location',{pathname:'/workflow/queue'});const urls:string[]=[];const actor={id:'server-user',role:'super-admin',clubIds:[],departments:[],venueIds:[],collegeId:'alpha',name:'Server role'};
+ vi.stubGlobal('fetch',vi.fn(async(url:string)=>{urls.push(url);const index=urls.length-1;return Response.json({actor,requests:Array.from({length:index===2?50:100},(_,j)=>({id:'request-'+(index*100+j)})),venues:[{id:'venue-'+index}],reviewers:[{id:'staff-'+index}],blocks:[],audit:[],notices:[],page:{nextCursor:index<2?'page-'+(index+1):null}});}));
+ const {workflow}=await import('./client');const view=await workflow.load();expect(view.requests).toHaveLength(250);expect(view.venues).toHaveLength(3);expect(view.reviewers).toHaveLength(3);expect(urls).toEqual(['/api/workflow','/api/workflow?cursor=page-1','/api/workflow?cursor=page-2']);
+});
+it('shows a workflow page failure rather than returning a silently truncated queue',async()=>{
+ vi.resetModules();vi.stubGlobal('location',{pathname:'/workflow/queue'});let n=0;vi.stubGlobal('fetch',vi.fn(async()=>++n===1?Response.json({actor:{clubIds:[]},requests:[],venues:[],reviewers:[],blocks:[],audit:[],notices:[],page:{nextCursor:'next'}}):Response.json({error:{code:'UNAVAILABLE',message:'Queue unavailable'}},{status:503})));
+ const {workflow}=await import('./client');await expect(workflow.load()).rejects.toThrow('Queue unavailable');
+});

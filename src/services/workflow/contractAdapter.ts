@@ -11,10 +11,9 @@ export function bookingDetails(view:WorkflowView,id:string):BookingDetailsRespon
 export function createStaffService(port:Port):StaffService {
   return {
     async pending(input){
-      const view=await port.load(),offset=Number(input.cursor??0);
-      if(!Number.isInteger(offset)||offset<0||offset>10000)throw new WorkflowError("VALIDATION","Queue cursor is invalid.",400);
+      const view=await port.load();
       const pending=view.requests.filter(b=>b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&(!input.venueId||b.venueId===input.venueId));
-      return{items:pending.slice(offset,offset+30).map(item),nextCursor:offset+30<pending.length?String(offset+30):null,serverTime:view.serverTime};
+      const offset=input.cursor?pending.findIndex(b=>'k:'+b.id===input.cursor)+1:0;if(input.cursor&&!offset)throw new WorkflowError('VALIDATION','Queue cursor is no longer available.',400);const page=pending.slice(offset,offset+30);return{items:page.map(item),nextCursor:offset+30<pending.length?'k:'+page.at(-1)!.id:null,serverTime:view.serverTime};
     },
     async details({bookingId}){return bookingDetails(await port.load(),bookingId);},
     async history({bookingId}){return bookingDetails(await port.load(),bookingId).chain;},

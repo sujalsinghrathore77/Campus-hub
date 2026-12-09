@@ -1,7 +1,8 @@
+import {loadScope} from '../data/targeted/scope';
 import { workflowCommand } from "./workflow";
 import type { Account, Database, Env } from "../types";
 import { HttpError, assert } from "../http/errors";
-import { commit, loadSnapshot, priorMutation } from "../db/snapshot";
+import { commit, priorMutation } from "../db/snapshot";
 import {
   bookingWindow,
   dateError,
@@ -19,15 +20,16 @@ export async function availability(
     "BOOKING_WINDOW",
     dateError(date, now) || "",
   );
-  const snapshot = await loadSnapshot(db, account, now),
-    venue = snapshot.venues.find((v) => v.id === venueId);
+  const row=await db.prepare("SELECT opens_minutes,closes_minutes,increment_minutes FROM venue_resources WHERE college_id=? AND id=?").bind(account.collegeId,venueId).first();
+  const venue=row?{opens:Number(row.opens_minutes)/60,closes:Number(row.closes_minutes)/60,increment:Number(row.increment_minutes)/60}:null;
   assert(
     venue,
     404,
     "VENUE_NOT_FOUND",
     "This venue is not available to your college.",
   );
-  const official=await db.prepare("SELECT start_minutes,end_minutes FROM resource_blocks WHERE college_id=? AND venue_id=? AND date=?").bind(account.collegeId,venueId,date).all();
+  const official=await db.prepare("SELECT start_minutes,end_minutes FROM resource_blocks WHERE college_id=? AND venue_id=? AND date=? ORDER BY start_minutes,id LIMIT 200").bind(account.collegeId,venueId,date).all();
+  const held=await db.prepare("SELECT start_minutes,end_minutes,status FROM booking_requests WHERE college_id=? AND venue_id=? AND date=? AND (status='confirmed' OR(status='pending' AND expires_at>?)) ORDER BY start_minutes LIMIT 200").bind(account.collegeId,venueId,date,new Date(now).toISOString()).all();
   return {
     date,
     venueId,
@@ -39,14 +41,7 @@ export async function availability(
       closes: venue.closes,
       increment: venue.increment,
     },
-    blocks: [...official.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:"blocked",label:"Blocked · Official event"})), ...snapshot.bookings
-      .filter((b) => b.venueId === venueId && b.date === date)
-      .map((b) => ({
-        start: b.start,
-        end: b.end,
-        kind: b.status === "confirmed" ? "booked" : "held",
-        label: b.status === "confirmed" ? "Confirmed booking" : "Pending hold",
-      }))],
+    blocks: [...official.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:"blocked",label:"Blocked · Official event"})), ...held.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:b.status==='confirmed'?'booked':'held',label:b.status==='confirmed'?'Confirmed booking':'Pending hold'}))],
   };
 }
 export async function holdBooking(
@@ -61,7 +56,7 @@ export async function holdBooking(
     const previous = await priorMutation(db, account, id, fingerprint);
     if (previous) return previous.result;
     const now = Date.now(),
-      snapshot = await loadSnapshot(db, account, now);
+      snapshot = await loadScope(db,account,{venueId:String(input.venueId??''),date:String(input.date??'')});
     const recent = await db
       .prepare(
         "SELECT COUNT(*) total FROM booking_requests WHERE college_id=? AND user_id=? AND json_extract(data,'$.createdAt')>?",
@@ -244,7 +239,7 @@ export async function cancelBooking(
   for (let attempt = 0; attempt < 5; attempt++) {
     const previous = await priorMutation(db, account, id, fingerprint);
     if (previous) return previous.result;
-    const snapshot = await loadSnapshot(db, account, Date.now());
+    const snapshot = await loadScope(db,account,{bookingId});
     const row = await db
       .prepare(
         "SELECT user_id FROM booking_requests WHERE college_id=? AND id=?",

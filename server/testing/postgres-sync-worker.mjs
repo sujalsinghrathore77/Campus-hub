@@ -1,0 +1,4 @@
+import {parentPort,workerData} from 'node:worker_threads';import pg from 'pg';
+pg.types.setTypeParser(20,value=>{const n=Number(value);return Number.isSafeInteger(n)?n:value;});
+const client=new pg.Client(workerData.config);await client.connect();await client.query('SET search_path TO '+workerData.schema+',public');
+parentPort.on('message',async({sql,values,buffer})=>{const flag=new Int32Array(buffer,0,2),bytes=new Uint8Array(buffer,8);try{const r=await client.query(sql,values);const v=Array.isArray(r)?{rows:[],rowCount:0}:r;const text=Buffer.from(JSON.stringify({rows:v.rows,changes:v.rowCount??0}));bytes.set(text);Atomics.store(flag,1,text.length);}catch(e){const text=Buffer.from(JSON.stringify({error:e.message,code:e.code,constraint:e.constraint}));bytes.set(text);Atomics.store(flag,1,text.length);}Atomics.store(flag,0,1);Atomics.notify(flag,0);});

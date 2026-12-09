@@ -134,6 +134,7 @@ export function installSession(value: SharedSession, append = false) {
     for (const b of value.bookings.bookings) merged.set(b.id, b);
     value.bookings.bookings = [...merged.values()];
   }
+  if(append&&session){for(const key of ['clubs','memberships','users','venues'] as const){const merged=new Map(session[key].map(r=>[r.id,r]));for(const row of value[key])merged.set(row.id,row as any);(value as any)[key]=[...merged.values()];}}
   session = value;
   loadedCursor = value.page.nextCursor;
   // Existing presentation selectors receive only the server's safe directory in shared mode.
@@ -157,6 +158,8 @@ export async function refreshShared() {
     )?.[1];
     const params = new URLSearchParams(eventId ? { eventId } : {});
     installSession(await request<SharedSession>(`/api/session?${params}`));
+    const seen=new Set<string>();
+    while(session?.page.nextDirectoryCursor){const cursor=session.page.nextDirectoryCursor;if(seen.has(cursor))throw new Error('Directory pagination did not advance.');seen.add(cursor);const oldPage=session.page;const part=await request<SharedSession>('/api/session?'+new URLSearchParams({directoryCursor:cursor,directoryOnly:'1'}));part.page={...oldPage,nextDirectoryCursor:part.page.nextDirectoryCursor};installSession(part,true);}
   })();
   try {
     await reload;
@@ -166,8 +169,10 @@ export async function refreshShared() {
 }
 export async function loadMoreShared(detailOffset?: number) {
   const params = new URLSearchParams();
-  if (detailOffset !== undefined)
-    params.set("detailOffset", String(detailOffset));
+  if (detailOffset !== undefined){
+    if(session?.page.nextDetailCursor)params.set('detailCursor',session.page.nextDetailCursor);
+    else params.set('detailOffset',String(detailOffset));
+  }
   else if (loadedCursor) params.set("cursor", loadedCursor);
   else return;
   const eventId = /\/(?:events|club\/posts)\/([^/]+)/.exec(

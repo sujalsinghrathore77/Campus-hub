@@ -1,3 +1,4 @@
+import { connectPostgres } from "../data/postgres/connection";
 import { createServer } from "node:http";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
@@ -5,10 +6,18 @@ import { SqliteDatabase } from "../testing/sqlite";
 import { seedTestDatabase } from "../testing/seeds";
 import { api } from "../http/api";
 import type { Bucket } from "../types";
-const db = new SqliteDatabase(".local-data/development.sqlite");
-db.migrate();
-if (!db.connection.prepare("SELECT 1 FROM colleges WHERE id='alpha'").get())
-  seedTestDatabase(db);
+if(process.env.CAMPUS_DATABASE_PROVIDER&&!['postgres','sqlite'].includes(process.env.CAMPUS_DATABASE_PROVIDER))throw new Error('Unknown server database provider; refusing fallback');
+const pgRuntime =
+  process.env.CAMPUS_DATABASE_PROVIDER === "postgres"
+    ? await connectPostgres(process.env)
+    : null;
+const db =
+  pgRuntime?.DB ?? new SqliteDatabase(".local-data/development.sqlite");
+if (db instanceof SqliteDatabase) {
+  db.migrate();
+  if (!db.connection.prepare("SELECT 1 FROM colleges WHERE id='alpha'").get())
+    seedTestDatabase(db);
+}
 const users = [
   "lead-a",
   "lead-b",
@@ -117,8 +126,9 @@ const server = createServer(async (req, res) => {
     }
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers))
-      if (v && !k.startsWith("oai-authenticated-"))
+      if (v && !k.startsWith("oai-authenticated-") && k !== "cf-connecting-ip")
         headers.set(k, Array.isArray(v) ? v.join(",") : v);
+    headers.set("CF-Connecting-IP", req.socket.remoteAddress ?? "local");
     const id = identity(req.headers.cookie || "");
     if (id) {
       headers.set("oai-authenticated-user-id", id);
@@ -146,7 +156,12 @@ const server = createServer(async (req, res) => {
           ? undefined
           : Buffer.concat(chunks),
       }),
-      { DB: db, BUCKET: bucket, HOLD_TTL_MINUTES: "120" },
+      {
+        DB: db,
+        DATA: pgRuntime?.DATA,
+        BUCKET: bucket,
+        HOLD_TTL_MINUTES: "120",
+      },
     );
     if (url.pathname === "/api/session" && response.ok) {
       const data = (await response.json()) as object;
@@ -158,15 +173,13 @@ const server = createServer(async (req, res) => {
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
   } catch {
-    res
-      .writeHead(500, { "Content-Type": "application/json" })
-      .end(
-        JSON.stringify({
-          error: {
-            message: "Local development server failed. Inspect its terminal.",
-          },
-        }),
-      );
+    res.writeHead(500, { "Content-Type": "application/json" }).end(
+      JSON.stringify({
+        error: {
+          message: "Local development server failed. Inspect its terminal.",
+        },
+      }),
+    );
   }
 });
 server.listen(8787, "127.0.0.1", () =>
