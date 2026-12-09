@@ -1,3 +1,4 @@
+import { installProfile } from "./profile";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer } from "node:http";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -23,6 +24,10 @@ const db = new PostgresDatabase({
     idleTimeoutMillis: 10000,
   }),
   env = { DB: db, DATA: postgresRuntime(db) };
+const profiler =
+  process.env.CAMPUS_BENCH_PROFILE === "1"
+    ? await installProfile(db, env.DATA)
+    : null;
 const tracing = new AsyncLocalStorage<{ guardConflicts: number }>();
 const originalBatch = db.batch.bind(db);
 db.batch = async (statements) => {
@@ -110,18 +115,26 @@ const server = createServer(async (req, res) => {
       chunks.push(chunk);
     }
     const trace = { guardConflicts: 0 };
-    const response = await tracing.run(trace, () =>
-      api(
-        new Request("http://127.0.0.1:" + port + req.url, {
-          method: req.method,
-          headers,
-          body: ["GET", "HEAD"].includes(req.method ?? "GET")
-            ? undefined
-            : Buffer.concat(chunks),
-        }),
-        env,
-      ),
-    );
+    const execute = () =>
+      tracing.run(trace, () =>
+        api(
+          new Request("http://127.0.0.1:" + port + req.url, {
+            method: req.method,
+            headers,
+            body: ["GET", "HEAD"].includes(req.method ?? "GET")
+              ? undefined
+              : Buffer.concat(chunks),
+          }),
+          env,
+        ),
+      );
+    const response = profiler
+      ? await profiler.run(async (p) => {
+          const r = await execute();
+          r.headers.set("X-Campus-Profile", JSON.stringify(p));
+          return r;
+        })
+      : await execute();
     response.headers.set(
       "X-Campus-Guard-Conflicts",
       String(trace.guardConflicts),

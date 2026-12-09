@@ -1,3 +1,11 @@
+import { withVolunteerAdmission } from "./volunteerAdmission";
+import {
+  volunteerRoles,
+  volunteerApplicants,
+  volunteerHub,
+  volunteerCommand,
+} from "../services/volunteering";
+import type { VolunteerCommand } from "../../src/services/volunteering/contracts";
 import {
   limitUnauthenticated,
   limitAuthenticated,
@@ -97,6 +105,53 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
         "This request is too large.",
       );
     }
+    if (url.pathname === "/api/volunteering" && request.method === "POST") {
+      let body: VolunteerCommand;
+      try {
+        body = JSON.parse(
+          new TextDecoder().decode(await boundedBody(request, 8192)),
+        ) as VolunteerCommand;
+      } catch (e) {
+        if (e instanceof HttpError) throw e;
+        throw new HttpError(
+          400,
+          "VALIDATION",
+          "Enter a valid volunteering operation.",
+        );
+      }
+      assert(
+        body && typeof body === "object" && !Array.isArray(body),
+        400,
+        "VALIDATION",
+        "Enter a valid volunteering operation.",
+      );
+      if (body.kind === "create" || body.kind === "edit")
+        await limitPosting(env.DB, account, "volunteer:" + body.kind);
+      return reply(
+        await volunteerCommand(
+          env.DB,
+          account,
+          body,
+          request.headers.get("Idempotency-Key") ?? "",
+        ),
+        traceId,
+      );
+    }
+    if (request.method === "GET" && url.pathname === "/api/volunteering/roles")
+      return reply(
+        await volunteerRoles(env.DB, account, url.searchParams),
+        traceId,
+      );
+    if (
+      request.method === "GET" &&
+      url.pathname === "/api/volunteering/applicants"
+    )
+      return reply(
+        await volunteerApplicants(env.DB, account, url.searchParams),
+        traceId,
+      );
+    if (request.method === "GET" && url.pathname === "/api/volunteering/hub")
+      return reply(await volunteerHub(env.DB, account), traceId);
     if (url.pathname === "/api/workflow") {
       if (request.method === "GET")
         return reply(
@@ -428,8 +483,19 @@ async function boundedBody(request: Request, max: number) {
 }
 
 export async function api(request: Request, env: Env): Promise<Response> {
-  const started = performance.now(),
-    response = await apiInner(request, env);
+  const started = performance.now();
+  let response: Response;
+  try {
+    response =
+      env.DB &&
+      request.method === "POST" &&
+      new URL(request.url).pathname === "/api/volunteering"
+        ? await withVolunteerAdmission(env.DB, () => apiInner(request, env))
+        : await apiInner(request, env);
+  } catch (e) {
+    response = safeFailure(e, crypto.randomUUID(), "volunteering-admission");
+    if (response.status === 503) response.headers.set("Retry-After", "1");
+  }
   if (!response.headers.has("X-Request-ID"))
     response.headers.set("X-Request-ID", crypto.randomUUID());
   metric({

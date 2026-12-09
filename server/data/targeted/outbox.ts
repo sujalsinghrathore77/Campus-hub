@@ -183,7 +183,17 @@ export async function drainDeliveries(
                   ),
               );
               const values = group.flatMap((r) => {
-                const id = job.id + ":" + r.user_id;
+                const id = job.kind.startsWith("volunteer-event:")
+                  ? JSON.stringify([
+                      "volunteer-event",
+                      job.college_id,
+                      job.event_id,
+                      job.kind.includes(":role:")
+                        ? job.kind.slice(0, job.kind.lastIndexOf(":role:"))
+                        : job.kind,
+                      r.user_id,
+                    ])
+                  : job.id + ":" + r.user_id;
                 return [
                   job.college_id,
                   id,
@@ -239,8 +249,12 @@ export async function drainDeliveries(
               ]
             : [
                 job.college_id,
-                "event",
-                job.event_id,
+                job.audience_kind.startsWith("volunteer:")
+                  ? "volunteer"
+                  : "event",
+                job.audience_kind.startsWith("volunteer:")
+                  ? job.audience_kind.slice(10)
+                  : job.event_id,
                 cursor,
                 job.audience_cutoff,
                 job.audience_cutoff,
@@ -266,7 +280,17 @@ export async function drainDeliveries(
             ).results;
         for (const group of batches(rows)) {
           const values = group.flatMap((r) => {
-            const id = job.id + ":" + r.user_id;
+            const id = job.kind.startsWith("volunteer-event:")
+              ? JSON.stringify([
+                  "volunteer-event",
+                  job.college_id,
+                  job.event_id,
+                  job.kind.includes(":role:")
+                    ? job.kind.slice(0, job.kind.lastIndexOf(":role:"))
+                    : job.kind,
+                  r.user_id,
+                ])
+              : job.id + ":" + r.user_id;
             return [
               job.college_id,
               id,

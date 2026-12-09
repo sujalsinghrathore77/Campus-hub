@@ -113,6 +113,7 @@ export const events = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.collegeId, t.id] }),
+    uniqueIndex("events_volunteer_club").on(t.collegeId, t.id, t.clubId),
     index("events_feed_keyset")
       .on(t.collegeId, sql`${t.createdAt} DESC`, t.id)
       .where(sql`${t.status}='published'`),
@@ -890,3 +891,124 @@ export const jobCursors = sqliteTable("job_cursors", {
   id: text("id").primaryKey(),
   cursor: text("cursor").notNull().default(""),
 });
+
+// M4 real volunteering only. No attendance or award records.
+export const volunteerRoles = sqliteTable(
+  "volunteer_roles",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    eventId: text("event_id").notNull(),
+    clubId: text("club_id").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    spots: integer("spots").notNull(),
+    startMs: integer("start_ms").notNull(),
+    endMs: integer("end_ms").notNull(),
+    deadlineMs: integer("deadline_ms").notNull(),
+    status: text("status", { enum: ["open", "closed", "cancelled"] }).notNull(),
+    pauseReason: text("pause_reason").notNull().default(""),
+    pauseToken: text("pause_token").notNull().default(""),
+    revision: integer("revision").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.eventId, t.clubId],
+      foreignColumns: [events.collegeId, events.id, events.clubId],
+    }),
+    index("volunteer_roles_event_page").on(
+      t.collegeId,
+      t.eventId,
+      t.createdAt,
+      t.id,
+    ),
+    index("volunteer_roles_feed_page").on(t.collegeId, t.createdAt, t.id),
+  ],
+);
+export const volunteerRoleApplications = sqliteTable(
+  "volunteer_role_applications",
+  {
+    collegeId: text("college_id").notNull(),
+    roleId: text("role_id").notNull(),
+    userId: text("user_id").notNull(),
+    status: text("status", {
+      enum: ["applied", "accepted", "declined", "withdrawn"],
+    }).notNull(),
+    activeShift: integer("active_shift").notNull().default(0),
+    reason: text("reason").notNull().default(""),
+    revision: integer("revision").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    startMs: integer("start_ms"),
+    endMs: integer("end_ms"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.roleId, t.userId] }),
+    foreignKey({
+      columns: [t.collegeId, t.roleId],
+      foreignColumns: [volunteerRoles.collegeId, volunteerRoles.id],
+    }),
+    foreignKey({
+      columns: [t.collegeId, t.userId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("volunteer_applicants_page").on(
+      t.collegeId,
+      t.roleId,
+      t.createdAt,
+      t.userId,
+    ),
+    index("volunteer_accepted_role").on(t.collegeId, t.roleId, t.status),
+    index("volunteer_accepted_student")
+      .on(t.collegeId, t.userId, t.startMs, t.roleId)
+      .where(sql`${t.status}='accepted'`),
+  ],
+);
+export const volunteerWriteGuards = sqliteTable(
+  "volunteer_write_guards",
+  {
+    collegeId: text("college_id")
+      .notNull()
+      .references(() => colleges.id),
+    scope: text("scope").notNull(),
+    revision: integer("revision").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.collegeId, t.scope] })],
+);
+export const volunteerChecks = sqliteTable("volunteer_checks", {
+  id: text("id").primaryKey(),
+  collegeId: text("college_id").notNull(),
+  scope: text("scope").notNull(),
+  expected: integer("expected").notNull(),
+  actorId: text("actor_id").notNull(),
+  clubId: text("club_id").notNull(),
+  needsLead: integer("needs_lead").notNull(),
+});
+export const volunteerAudit = sqliteTable(
+  "volunteer_audit",
+  {
+    collegeId: text("college_id").notNull(),
+    id: text("id").notNull(),
+    roleId: text("role_id").notNull(),
+    actorId: text("actor_id").notNull(),
+    applicationUserId: text("application_user_id"),
+    action: text("action").notNull(),
+    reason: text("reason").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collegeId, t.id] }),
+    foreignKey({
+      columns: [t.collegeId, t.roleId],
+      foreignColumns: [volunteerRoles.collegeId, volunteerRoles.id],
+    }),
+    foreignKey({
+      columns: [t.collegeId, t.actorId],
+      foreignColumns: [collegeMemberships.collegeId, collegeMemberships.userId],
+    }),
+    index("volunteer_audit_role").on(t.collegeId, t.roleId, t.createdAt, t.id),
+  ],
+);

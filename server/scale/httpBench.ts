@@ -1,3 +1,4 @@
+import { createConnection, type Socket } from "node:net";
 import pg from "pg";
 import { createWriteStream } from "node:fs";
 import { blankDetails } from "../../src/data/communityFixtures";
@@ -49,7 +50,7 @@ const stamp = crypto.randomUUID().replaceAll("-", ""),
   key = randomBytes(32).toString("hex");
 const mixed = mode === "mixed",
   sustained = mode === "sustained",
-  capacityModel = mixed || mode === "nat",
+  capacityModel = mixed || mode === "nat" || mode === "applications",
   serverConnections = capacityModel ? 50 : 5,
   instanceCount = capacityModel ? 1 : 4,
   clientDeadline = capacityModel ? 30000 : 7000;
@@ -367,6 +368,7 @@ async function startWorker(slot: number) {
           ...process.env,
           CAMPUS_TEST_POSTGRES_URL: poolURL.href,
           CAMPUS_BENCH_KEY: key,
+          CAMPUS_BENCH_MONITOR_URL: direct,
           CAMPUS_BENCH_PORT: String(port),
           CAMPUS_BENCH_POOL_MAX: capacityModel ? "50" : "2",
           CAMPUS_BENCH_ACQUIRE_MS: capacityModel ? "10000" : "250",
@@ -440,7 +442,11 @@ const gateway = createServer(async (req, res) => {
   }
 });
 await new Promise<void>((r) => gateway.listen(gatewayPort, "127.0.0.1", r));
-const agent = new Agent({ keepAlive: true, maxSockets: 1000 }),
+const warmSockets: Socket[] = [];
+const agent = new Agent({
+    keepAlive: true,
+    maxSockets: mode === "applications" ? 5000 : 1000,
+  }),
   cookies = Array.from({ length: 5000 }, (_, i) => {
     const id = "u" + (i + 1);
     return (
@@ -454,6 +460,8 @@ type Result = {
   requestId?: string;
   registration?: string;
   guardConflicts?: number;
+  profile?: import("./profile").Profile;
+  networkError?: string;
 };
 function call(
   index: number,
@@ -488,6 +496,9 @@ function call(
                 code: value.error?.code,
                 requestId: String(res.headers["x-request-id"] ?? ""),
                 registration: value.result?.status,
+                profile: res.headers["x-campus-profile"]
+                  ? JSON.parse(String(res.headers["x-campus-profile"]))
+                  : undefined,
                 guardConflicts: Number(
                   res.headers["x-campus-guard-conflicts"] ?? 0,
                 ),
@@ -503,10 +514,11 @@ function call(
           });
         },
       );
-    request.on("error", () =>
+    request.on("error", (e) =>
       resolve({
         status: 0,
-        code: "NETWORK_TIMEOUT",
+        code: e.name === "AbortError" ? "NETWORK_TIMEOUT" : "NETWORK_ERROR",
+        networkError: (e as NodeJS.ErrnoException).code ?? e.name,
         ms: performance.now() - t,
       }),
     );
@@ -639,7 +651,150 @@ async function measured(index: number, kind: string, seq: number, attempt = 0) {
   return row;
 }
 try {
-  if (mixed) {
+  if (mode === "applications") {
+    const roleId = "role-" + stamp,
+      start = Date.parse(
+        template.details.eventDate +
+          "T" +
+          template.details.startTime +
+          ":00+05:30",
+      ),
+      end = Date.parse(
+        template.details.eventDate +
+          "T" +
+          template.details.endTime +
+          ":00+05:30",
+      );
+    const made = await call(
+      0,
+      "/api/volunteering",
+      {
+        kind: "create",
+        eventId,
+        id: roleId,
+        input: {
+          title: "Synthetic volunteer role",
+          description: "An isolated volunteer application load case.",
+          spots: 5,
+          startMs: start,
+          endMs: end,
+          deadlineMs: start - 86400000,
+        },
+      },
+      "create-role-" + stamp,
+    );
+    if (made.status !== 200)
+      throw Error("Could not create role: " + JSON.stringify(made));
+    // Isolate HTTP concurrency from the OS TCP listen-backlog burst: establish
+    // all sockets in bounded groups, then dispatch all5000 HTTP requests together.
+    const warmBegan = performance.now();
+    for (let i = 0; i < 5000; i += 50)
+      await Promise.all(
+        Array.from(
+          { length: 50 },
+          () =>
+            new Promise<void>((resolve, reject) => {
+              const socket = createConnection({
+                host: "127.0.0.1",
+                port: gatewayPort,
+              });
+              socket.once("connect", () => {
+                warmSockets.push(socket);
+                resolve();
+              });
+              socket.once("error", reject);
+            }),
+        ),
+      );
+    const preconnected = warmSockets.length;
+    const originalConnect = agent.createConnection.bind(agent);
+    agent.createConnection = ((options: any, cb: any) =>
+      warmSockets.shift() ??
+      originalConnect(options, cb)) as typeof agent.createConnection;
+    const warmMs = performance.now() - warmBegan;
+    const began = performance.now();
+    const results = await Promise.all(
+      Array.from({ length: 5000 }, async (_, i) => {
+        const at = performance.now();
+        const r = await call(
+          i,
+          "/api/volunteering",
+          { kind: "apply", roleId },
+          "apply-" + stamp + "-" + i,
+        );
+        const row = { index: i, kind: "apply", atMs: at, ...r };
+        retained.push(row);
+        raw.write(JSON.stringify(row) + "\n");
+        return row;
+      }),
+    );
+    let settled: Result[] | null = null;
+    if (process.env.CAMPUS_BENCH_SETTLE === "1") {
+      settled = results.slice();
+      let cursor = 0;
+      await Promise.all(
+        Array.from({ length: 20 }, async () => {
+          while (cursor < 5000) {
+            const i = cursor++;
+            if (results[i].status === 200) continue;
+            for (let attempt = 1; attempt <= 3; attempt++) {
+              const at = performance.now(),
+                r = await call(
+                  i,
+                  "/api/volunteering",
+                  { kind: "apply", roleId },
+                  "apply-" + stamp + "-" + i,
+                );
+              settled![i] = r;
+              const retryRow = {
+                index: i,
+                kind: "apply",
+                attempt,
+                atMs: at,
+                ...r,
+              };
+              retained.push(retryRow);
+              raw.write(JSON.stringify(retryRow) + "\n");
+              if (r.status === 200) break;
+            }
+          }
+        }),
+      );
+    }
+    const counts = (
+      await migrated.pool.query(
+        "SELECT count(*)::int n,count(DISTINCT user_id)::int unique_users FROM volunteer_role_applications WHERE college_id=$1 AND role_id=$2",
+        ["c1", roleId],
+      )
+    ).rows[0];
+    const result = {
+      ...base,
+      mode,
+      schema,
+      roleId,
+      offered: 5000,
+      dispatch:
+        "5000 simultaneous HTTP requests on pre-established sockets; first attempts separate from optional bounded same-key retry phase",
+      durationMs: performance.now() - began,
+      preconnectedTcpSockets: preconnected,
+      tcpSetupMs: warmMs,
+      initial: stats(results),
+      settled: settled ? stats(settled) : null,
+      counts,
+      rawSamples: retained.length,
+      memorySamples: memory,
+    };
+    await writeFile(
+      out + "/applications.json",
+      JSON.stringify(result, null, 2),
+    );
+    console.log(
+      JSON.stringify({
+        ...result,
+        memorySamples: "retained in applications.json",
+      }),
+    );
+  } else if (mixed) {
     const concurrency = Number(process.env.CAMPUS_BENCH_CONCURRENCY ?? 50),
       total = 1000,
       kinds = ["register", "approve", "submit", "ask"],
@@ -1050,6 +1205,7 @@ try {
     );
   } else throw new Error("Unknown mode");
 } finally {
+  for (const socket of warmSockets) socket.destroy();
   clearInterval(parentTimer);
   await new Promise<void>((resolve) => raw.end(resolve));
   agent.destroy();

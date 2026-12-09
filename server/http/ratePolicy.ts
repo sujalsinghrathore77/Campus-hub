@@ -3,6 +3,8 @@ import { consumeRate } from "../data/operations";
 import { assert } from "./errors";
 const POSTING = new Set([
   "createDraft",
+  "volunteer:create",
+  "volunteer:edit",
   "ask",
   "reply",
   "postUpdate",

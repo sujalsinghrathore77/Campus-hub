@@ -27,7 +27,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: Existing suite and native contracts on throwaway Postgres
-        run: npm test
+        # Concurrency tests still submit 500 decisions; isolate files sharing one DB host.
+        run: npm test -- --no-file-parallelism
         env:
           CAMPUS_TEST_POSTGRES_URL: postgres://campus_test:isolated-ci-only@127.0.0.1:55432/campus_test
       - run: npm run build

@@ -48,6 +48,7 @@ export async function mutateCommunity(
     "VALIDATION",
     "Choose a supported operation and arguments.",
   );
+  assert(operation!=='applyVolunteer',409,'VOLUNTEER_ROLE_REQUIRED','Apply to an event-linked volunteer role from the feed.');
   const counts: Record<MutationName, number[]> = {
     createDraft: [2],
     saveDraft: [3],

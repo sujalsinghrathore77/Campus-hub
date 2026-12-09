@@ -14,6 +14,7 @@ export function pgError(error: unknown): never {
     throw new Error(
       `UNIQUE constraint failed: ${e.constraint?.includes("mutations") ? "mutations" : e.constraint} ${e.message}`,
     );
+  if(e.code==='23P01'&&e.constraint==='volunteer_no_overlap')throw new HttpError(409,'VOLUNTEER_OVERLAP','This student has an overlapping accepted shift.');
   if (e.code === "23P01" || /SLOT_CONFLICT/.test(e.message))
     throw new HttpError(
       409,
