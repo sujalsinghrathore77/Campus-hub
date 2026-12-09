@@ -108,3 +108,17 @@ The new 500-concurrent mixed HTTP profile returns all 1,000 first attempts succe
 The local signed-provider handoff/session model admitted 5,000 one-IP users in 55.00 seconds with zero legitimate rejection, while 6,200 invalid assertions received 6,000×401 and 200×429. This is not a Sites/Google credential-entry benchmark. Existing unauthenticated ceilings were retained.
 
 For M4, 5,000 simultaneous preconnected HTTP applications initially produced PG35×200/4965×503 and SQLite125×200/4875×503. All rejected responses were typed and bounded; after separate bounded same-key retries each database held 5,000 unique applications. Most initial requests were rejected, so this is overload/correctness evidence rather than successful 5,000-way capacity. Cold-TCP failed attempts and raw samples are retained. Admission cap32 applies per DB adapter/process. Local SQLite is not hosted D1 performance. See the parent M4 report and [volunteering.md](volunteering.md).
+
+
+## M5 minimal acknowledgement measurement — local only
+
+The controlled 500-concurrent/1,000-operation HTTP+PgBouncer rerun compares full post-command projection with minimal committed responses. 5,000 synthetic accounts, one college,250 each registration/approval/booking-submit/question, Node26.13.0, PostgreSQL17.7, PgBouncer1.26.1 transaction pool50, one app pool50. Both runs returned1,000 initial200s with0 conflicts/retries. Raw JSONL samples are retained in parent m5-account-admin/latency-{before,after}-500/.
+
+| Operation | Before p50/p95/p99 ms | After p50/p95/p99 ms |
+|---|---|---|
+| Registration |663.01 /989.76 /1446.93|899.39 /1178.31 /1229.01|
+| Approval |8882.04 /9547.91 /9731.60|1066.90 /1556.02 /1721.84|
+| Booking submit |8861.14 /9396.98 /9713.77|1333.22 /1795.70 /2035.47|
+| Question |1121.22 /1463.29 /1953.00|1231.22 /1460.23 /1504.57|
+
+Approval and submit acknowledgements improved; registration/question medians did not. Separate projection GET latency remains and is excluded from POST acknowledgement. The short after run produced no memory samples. This is a local finite cohort, not managed-host capacity, sustained-load or WAN evidence. An earlier exploratory run used default50 concurrency by mistake and is retained separately, not labelled500.

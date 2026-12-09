@@ -439,3 +439,20 @@ Evidence: `../CampusEvent-NAT-Contention-Report-2026-12-09.md`, `../nat-contenti
 Stop after this milestone. Attendance and Android remain on hold. Final command output/counts, commit IDs, load data and exact limitations are in `../CampusEvent-M4-Volunteering-Report-2026-12-09.md`.
 
 Final M4 command results: typecheck passed; SQLite 290 passed / 9 Postgres-only skipped (299 total); Postgres 299 passed with file execution serialized; production build and Worker smoke passed. The full parallel Postgres failures and the mistakenly SQLite-selected PG-labelled invocation are retained separately, not counted as a Postgres pass. Hosted CI remains BLOCKED.
+
+
+## M5 account/admin and native browser verification — 9–10 December 2026
+
+- [x] Baseline run from5f46c93: SQLite290pass/9native-only skips; Postgres299pass; typecheck/build/Worker pass. Source archive retained; no hosted/push/paid-account/real-data operation.
+- [x] Minimal committed workflow acknowledgement on both engines, separate bounded GET refresh, authority/audit/idempotency retained. Controlled500-concurrent mixed HTTP/PgBouncer rerun:1,000 initial200s,0 conflicts/retries. Approval p95 9547.91→1556.02ms; submit9396.98→1795.70ms. Registration/question medians did not improve. Raw1,000-sample runs retained; no production capacity claim.
+- [x] Bounded503 Retry-After jitter/same key, one in-flight write, visible busy/exhaustion/manual recovery; unit and double-click browser tests.
+- [x] Shared-only sign-in UI, private notifications/read/keysets, server profile/zero awards, draft legal links and account deletion explanation/confirmation/result. Account removal, retained/redacted audit/history, sole-lead/last-super blocks, retries/concurrency/grace/finalization tested on both engines. See docs/account-deletion.md.
+- [x] Super-admin verify/reject with reason, real coordinator/count, bounded notice outbox; existing-member scoped staff change/remove, last-admin/domain lockout guards; audited domains/expiry/reminders and immutable in-flight policy. Additive migrations only; no real grants. Department-reviewer role metadata only; no reviewer/attendance implementation.
+- [x] Final engine regression: SQLite315pass/9native-only skips (324total), Postgres324pass; typecheck/production build/Worker/audit and synthetic correctness pass. Vite root-chunk warning retained, not suppressed. Postgres files serialized;500-way tests inside remain concurrent.
+- [x] Playwright and axe dev dependencies; fresh native contexts/lossless PNG signatures/decoded pixels and asset/lock provenance; preserved35a7383 client rebuilt as new baseline, old JPEG archives retained. Eight student pairs plus two matching Registered/Applied Home pairs0 pixels/equal geometry; independent Home358 repeat controls0 in each phase. No demo CSS pixel fix.
+- [x] M4 recruitment journey, demo bare entry/register/apply/next-week booking/workspace switches/refresh/Back/zero API calls; account/admin journeys, retry recovery and native358/390/1280 coverage added to CI workflow.
+- [x] Final Playwright51pass;92 axe scan files (30 routes/states at358/390/1280 plus two390 states),0 violations;32 keyboard records with visible focus/44px targets/nav clearance. All10 PNG pairs0 pixels and both independent noise controls0. No browser JS errors; only explicitly tested negative401/403/503 HTTP console entries allowed.
+- [ ] BLOCKED: actual independent Google provider; no gateway/credentials configured. Local synthetic signed handoff is explicitly labelled and excluded from Worker.
+- [ ] BLOCKED: hosted CI (no remote/authorised dispatch; no push permitted). Public deletion deployment/store/legal/backup-retention readiness and hosted migration/jobs/real roles remain unverified. Private Site access unchanged.
+
+Evidence: ../CampusEvent-M5-Report-2026-12-10.md and ../m5-account-admin/. Stop at M5. Attendance, awards/reviewer implementation and Android remain on hold.

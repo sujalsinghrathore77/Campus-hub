@@ -44,3 +44,8 @@ The parent M4 report links full logs, retained failures, raw load samples and sc
 The 5,000-request HTTP burst uses pre-established sockets to separate handler concurrency from local TCP backlog. Initial overload is mostly rejected cleanly; bounded same-key retries eventually create 5,000 unique applications. This does not establish 5,000 simultaneously successful requests, hosted D1 performance or production capacity. Failed cold-TCP attempts remain reported. PostgreSQL’s full suite is run with test files serialized on the local constrained DB host; each 500-request concurrency test is unchanged. Default parallel-file failures are retained.
 
 The native 390px local journey exercised create → apply → refresh/Back → accept → next shift and one notice → full role → venue-mode change → pause and second notice. Lead and hub were captured at 358, 390 and 1280px with no horizontal overflow and 44px controls; native keyboard focus, sheet Enter/Escape and focus restoration were checked. Lossless PNG remains BLOCKED by the browser screenshot API; JPEG evidence is labelled explicitly. No hosted deployment or real credential-provider sign-in was tested.
+
+
+## M5 compatibility checks
+
+M4 recruitment remains unchanged in purpose. M5 Playwright repeats create→apply→accept→next-shift/notice→full-role denial→venue-mode pause, with refresh/Back, and checks zero hours/points/certificates. Shared-only accessibility corrections add labels, visible focus and44px hit targets; frozen demo PNG pairs remain unchanged. No attendance/reviewer/credits/certificates implementation was started. Department-reviewer role assignment is metadata only.

@@ -1,5 +1,7 @@
 # Architecture
 
+Current M5 additions are in the final section: shared account/admin screens, minimal staff acknowledgements and native PNG/axe verification. Earlier milestone sections retain their historical limitations; later sections explicitly supersede them. No hosted M5 changes were made.
+
 The existing React/TypeScript feature structure and compact mobile design remain. Shared mode adds one Sites Worker, one D1 database and one R2 bucket. This avoids separate paid infrastructure and a competing authentication stack. The previous local experience remains under `/demo/` with its original localStorage keys and IndexedDB database.
 
 ## Boundaries
@@ -146,3 +148,16 @@ Node Postgres community writes enter an async-local transaction with actor/peer 
 ## M4 real volunteering — 9 December 2026
 
 M4 is now implemented locally; earlier “no M4” statements above describe prior milestones. Shared-mode role/application recruitment is a separate strict service/API and additive SQL model on both engines. Event/student guards, database capacity/overlap constraints, atomic receipts/audit and bounded keyset reads protect it. Lifecycle notifications use the existing transactional outbox, with decision-specific kinds and multi-role event-recipient dedupe. Demo services, keys and screens retain their behavior. The shared-only UI is in RealVolunteering; network calls live in its adapter, and both refresh subscriptions are released on unmount. See [volunteering.md](volunteering.md) for exact contracts and local review setup. Attendance and awards remain on hold; no implementation or attendance tables were added. Hosted deployment and actual provider sign-in are unverified.
+
+
+## M5 account and administration boundary
+
+This section supersedes historical small-pilot aggregate and manual-only staff statements above. Targeted-query retirement remains in compatibility-retirement.md. M5 adds `services/account` contracts/client, shared-only sign-in, notifications/profile/deletion and super-admin screens, and `server/services/accounts.ts`. Demo entry/storage/student components retain their original branches. New route components use lazy imports and existing tokens; no demo data is uploaded.
+
+Workflow POST now returns committed ids/status/revision/step instead of awaiting the staff projection. The client applies that result, then separately reloads the existing bounded GET projection. D1 and PostgreSQL keep authority/audit/receipt atomicity. Old id-only PostgreSQL receipts are upgraded through a bounded lookup; roles are rechecked before replay. The generic shared transport coalesces identical in-flight writes and retries only typed503 UNAVAILABLE with valid Retry-After: four total attempts, same key/body, jitter, max8-second delay and a45-second request-abort timer (a wait already in progress can add at most8 seconds before the aborted fetch is observed). Inputs/pending key survive exhaustion; the shared-only busy status is visible.
+
+Account/admin reads are keyset-paged (20 rows plus one lookahead; each notification source independently bounded). Server-derived membership/super-admin authority controls club verification, existing-user scoped role assignment and domain/booking-policy settings. Revision guards reject stale concurrent admin edits. Audit and bounded administration-outbox delivery commit with changes. New requests snapshot settings; missing legacy policy is resolved from captured prior configuration rather than rewritten to a new policy. A due-indexed reminder schedule and bounded finalization jobs integrate with existing maintenance entry points, without configuring hosting.
+
+`/api/auth/options` exposes only readiness for the optional trusted `CAMPUS_GOOGLE_SIGNIN_PATH` same-origin gateway path. No independent Google provider is configured. The local Playwright fixture provides signed synthetic identities; its test-only handoff is excluded from the Worker. `/delete-account` is public at the application router, while the private hosting gate remains unchanged. See account-deletion.md for retained history, constraints and grace semantics.
+
+M5 browser verification uses Playwright Chromium, fresh native contexts and lossless PNG, replacing the old JPEG-only capture limitation. See ui-freeze-capture.md. Local SQLite/Postgres/HTTP and browser evidence is distinct from unrun hosted Google, public deployment and CI checks.

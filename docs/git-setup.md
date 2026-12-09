@@ -37,3 +37,8 @@ Record the actual run URL, commitSHAand result. A local equivalent pass is not a
 The reconstruction commits are `959dd68`, `d50d6dc`, `198502a` and `35a7383`. The original 233-file comparison was empty except the requested `.gitignore` expansion, and the reconstruction ended with a clean working tree before M4 work began. Each exported index passed typecheck and production build. M4 commits and their checks are listed in the parent M4 report. Export checks live outside the repository so Vitest cannot accidentally collect duplicated tests from an export folder.
 
 Final local CI steps use `npm test` for SQLite and `npm test -- --no-file-parallelism` with `CAMPUS_TEST_POSTGRES_URL` pointing only to the throwaway local/CI Postgres database. This serializes test files; the explicit 500 concurrent decisions inside the test still execute concurrently. It does not suppress any test or extend timeouts. Default parallel-file failures on the constrained local host are retained in the report.
+
+
+## M5 local browser CI
+
+Playwright and axe are dev dependencies. The workflow fetches full Git history to rebuild preserved client35a7383, installs Chromium with its system dependencies and runs `npm run test:e2e`. It uploads native PNG/diff/axe/keyboard artifacts on failure or success. Set CAMPUS_EVIDENCE_DIR only to an ignored evidence directory; tests use a fresh synthetic SQLite file and signed local identities, never the hosted DB. Local Playwright success is not a hosted runner result. No push/remote/provider account was configured in M5.

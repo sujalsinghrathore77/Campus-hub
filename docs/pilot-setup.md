@@ -1,6 +1,6 @@
 # Invitation-only pilot setup
 
-Milestone A re-verification and the explicit unsupported staff-role boundary are documented in [staff-role-boundary.md](staff-role-boundary.md). Faculty/HOD/resource-admin/super-admin roles cannot currently be assigned by the existing lead/member configuration. The frozen student UI protocol and extracted existing tokens are in [ui-freeze.md](ui-freeze.md).
+Historical Milestone A verification and its then-unsupported staff boundary are in [staff-role-boundary.md](staff-role-boundary.md). M5 now provides same-college super-admin role management after a trusted initial bootstrap; see the M5 section below. Club-lead assignment still uses the separate controlled setup. The frozen student UI protocol and extracted existing tokens are in [ui-freeze.md](ui-freeze.md).
 
 The existing Site remains owner-private. Its audience allowlist and this application's college admission are separate gates. Do not change audience or grant additional viewers without the owner's instruction. A college invitation does not change Sites access.
 
@@ -72,3 +72,12 @@ The existing private deployment still uses its D1 binding. Do not set a Postgres
 Follow the exact environment names, staging segregation, migration role, verified TLS/pool budgets and release gates in `scale-runbook.md`. Configure `CAMPUS_DATABASE_PROVIDER`, `CAMPUS_DATABASE_URL`, `CAMPUS_DATABASE_TLS`, `CAMPUS_DATABASE_POOL_MAX`; permit `CAMPUS_RUN_MIGRATIONS=1` only in the migration job. Never prefix a secret with VITE_. Hosted migration additionally needs an explicit owner go-ahead; `CAMPUS_CUTOVER_APPROVED` is a script guard, not authorisation. Do not copy production data into synthetic test/CI databases.
 
 Before cutover, verify two real authorised accounts, server-assigned lead/staff roles, actual venues/chains, poster originals/variants and object checksums, then registration/booking and cross-college denial. Configure the minute-based internal outbox/maintenance schedule, metrics dashboards/alerts, backup retention and restore drills. These hosted checks remain unverified. D1 and its original poster bucket must stay intact for rollback; after Postgres receives writes, reconcile its delta before any return to D1.
+
+
+## M5 managed staff/settings update (supersedes manual-only staff guidance)
+
+After the **first trusted super-admin bootstrap** through existing operator-only CAMPUS_STAFF_CONFIG, an active same-college super admin uses `/admin/clubs`, `/admin/staff`, `/admin/settings` and `/admin/audit`. They can verify/reject clubs with reasons, assign/remove/change Faculty, HOD, Resource admin or Department reviewer for existing authenticated active members and valid club/department/venue scopes. Super-admin handover is supported with last-admin protection. This does not assign club leads; the existing controlled club-lead procedure above still applies. No real grants were made.
+
+Once a college has an administration revision, legacy staff bootstrap stops overwriting managed roles. Once managed college settings exist, pilot bootstrap does not restore old allowed domains. Allowed-domain policy becomes enforced against the actual authenticated email; settings cannot remove the last eligible super admin. New requests use saved expiry/reminders; pending requests retain their original policy. Initial missing department/year data stays empty/unknown rather than invented.
+
+`CAMPUS_ACCOUNT_DELETION_GRACE_HOURS`: default24, integer0–72; immediate account/PII removal, delayed tombstone finalization only. `CAMPUS_GOOGLE_SIGNIN_PATH`: optional trusted same-origin Google gateway route matching `/signin-[a-z0-9-]+` (for example `/signin-google`, only after an actual provider gateway exists). **No independent Google provider is configured**, and no hosted configuration or audience change was attempted. Read account-deletion.md before enabling public release.

@@ -1,5 +1,17 @@
 # Frozen student capture protocol
 
+## M5 current protocol — lossless PNG works
+
+Playwright Chromium captures native PNG directly. The JPEG-only limitation below is historical and superseded. `@playwright/test`1.65.2 and `@axe-core/playwright`4.14.1 are dev dependencies. Run `npx playwright install chromium`, `npm run build`, then `npm run test:e2e`; `npm run capture:demo` also produces standalone controls. CI installs Chromium with system dependencies.
+
+`prepare-baseline.mjs` exports the preserved35a7383 client into a separate temporary directory and builds it using installed locked tooling (baseline source SHA and current lock SHA recorded in result JSON). This is a **new preserved-client baseline**, not a claim to reproduce its old dependency installation byte-for-byte. Source and asset fingerprints are retained. Original JPEG archives stay intact.
+
+Each before/after capture uses a separate fresh browser context: native358×844 or390×844, DPR1, Asia/Kolkata, fixed clock1794718800000, fresh seeded demo records, locale en-US, fonts ready, scroll zero and the same slot date. No resizing a loaded document, JPEG conversion, masks or tolerance. PNG signature, dimensions, channel count, decoded pixels, element rectangles and computed fonts/scroll are checked. Home Registered/Applied is generated with the real confirmation/application flow at the same action clock in each phase; it is compared only with that same state.
+
+All eight student screen pairs plus two Registered/Applied Home pairs have0 changed decoded pixels and equal geometry in the final M5 run. Home358 is independently recaptured in another fresh context in **each** phase; both noise floors are0. The old401-pixel JPEG/input-history variant is not present under this protocol; its earlier provenance and limitations remain below. No CSS pixel correction was made. Browser artifacts/JSON/PNG diffs live in parent `m5-account-admin/browser/freeze/`; the report records final commands and counts.
+
+## Historical JPEG protocol / prior evidence
+
 Home, Book, Pick a slot and Volunteer remain frozen in demo mode. Capture at 358×844 and 390×844, DPR 1. Do not edit CSS to hide differences.
 
 1. Use an isolated QA origin and preserve exact demo storage, registrations/applications, selected role and booking date. Compare Registered with Registered and Applied with Applied. This milestone used unregistered/unapplied Asha and 30 November 2026 for the slot. Fix the QA clock before boot at 1794718800000 (15 November 2026, 10:30 IST); do not change the application clock in the shipped build. Record source, lockfile and emitted asset hashes.
