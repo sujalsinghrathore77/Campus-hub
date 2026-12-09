@@ -56,3 +56,11 @@ Local tests/load/drills are evidence for the local adapter only. Keep cutover bl
 - Postgres scoped community execution locks actors/peers in sorted order and the affected event, re-reads permissions under membership/club-role locks, and persists stable receipt/audit inside the same transaction. Raw write failures roll back. Concurrent membership revocation waits, and subsequent commands are denied. Asset metadata share locks protect publication validation.
 - Retain native booking/request/venue locks, exclusion/capacity constraints, old-writer revision/cache signals and D1 CAS. The measured scoped guard is not permission to remove compatibility coordination. High-concurrency p95 remains a reported limitation.
 - [Rate configuration](rate-policy.md), [transaction/remaining paths](scoped-community-guard.md), [CI blocker](ci-readiness.md); synthetic tests only.
+
+
+## M4 recruitment enforcement — 9 December
+
+- Actor/college and lead authority come from server records. Strict commands reject client identity/role/club fields; replay rechecks authority. Only owning-club leads manage roles/private applicants. Published visibility and server deadlines are authoritative.
+- Composite college keys/FKs, unique student/role application, derived accepted count and atomic event/student guards prevent overfill. PostgreSQL exclusion and D1-compatible triggers reject overlapping active accepted [start,end) reservations. Cancellation releases scheduling reservations but retains application history. No attendance/award state is created.
+- Role/application/audit/receipt/outbox commit together. Event venue/mode/booking/window/lifecycle changes pause recruitment. Jobs retain the outbox uniqueness constraint, and event-change recipients deduplicate across roles without dropping another student or later venue change.
+- Bounded keyset reads and capped HTTP body/admission remain mandatory. Typed overload failures stay visible. Create/edit retain posting abuse quotas. Capacity test and query-bound evidence are in [volunteering.md](volunteering.md); no production-capacity claim follows from local retries.

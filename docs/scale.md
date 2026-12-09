@@ -99,3 +99,12 @@ The new15-minute50rps HTTP/PgBouncer protocol, retained raw-sample methodology a
 Home358's401-pixel edge-only variant is reproducible by viewport history in the identical build, with equal computed styles/geometry/loaded fonts and0scroll. No CSS fix applied. Final freeze pairs: seven0pixels, Book390107pixels confined to the Book SVG edge; report retains that nonzero result. CI remains BLOCKED for lack of a repository/dispatch setup, not marked hosted-passed.
 
 Final sustained follow-up:900.054s at50rps,45,001×200,0misses/errors/guardconflicts; pooled p50/p95/p99=4.09/61.83/81.95ms from45,001retained JSONLsamples. Read p95/p99=25.07/30.25ms,write=80.66/468.87ms. Last5min/first5min p95=1.383×; persistent appRSSmax167.95MiB,gateway176.98MiB. No process recycling. Local reference gates pass; longer-duration drift and production capacity remain unproven. Full evidence/command output in the9December report.
+
+
+## M4 quick checks — 9 December 2026
+
+The new 500-concurrent mixed HTTP profile returns all 1,000 first attempts successfully with zero guard conflicts, but approval/submit p50 remains about 9.47 seconds. Post-command projection is ~8.60 seconds at p50, including ~7.80 seconds of pool queueing; command p50 is ~426/430ms. Sampled lock wait is approximate, not exact server CPU time. This is a known latency limit; no risky response/projection rewrite was included. Full distributions and instrumentation limits are in the M4 report.
+
+The local signed-provider handoff/session model admitted 5,000 one-IP users in 55.00 seconds with zero legitimate rejection, while 6,200 invalid assertions received 6,000×401 and 200×429. This is not a Sites/Google credential-entry benchmark. Existing unauthenticated ceilings were retained.
+
+For M4, 5,000 simultaneous preconnected HTTP applications initially produced PG35×200/4965×503 and SQLite125×200/4875×503. All rejected responses were typed and bounded; after separate bounded same-key retries each database held 5,000 unique applications. Most initial requests were rejected, so this is overload/correctness evidence rather than successful 5,000-way capacity. Cold-TCP failed attempts and raw samples are retained. Admission cap32 applies per DB adapter/process. Local SQLite is not hosted D1 performance. See the parent M4 report and [volunteering.md](volunteering.md).

@@ -421,3 +421,21 @@ Stop at this milestone. M4 volunteering, attendance and Android packaging remain
 Evidence: `../CampusEvent-NAT-Contention-Report-2026-12-09.md`, `../nat-contention-milestone/`, [rate policy](docs/rate-policy.md), [guard boundary](docs/scoped-community-guard.md), [declared load model](docs/nat-contention-evidence.md), [CI setup](docs/ci-readiness.md). Sustained-run result is recorded in the report after the full window; an intermediate progress message is not an acceptance result.
 
 - [x] Full900.054s/50rps HTTP+PgBouncer sustained run:45,001retained unique samples,45,001×200,0misses/errors/retries; exact pooled4.09/61.83/81.95ms p50/p95/p99. Persistent app RSSmax167.95MiB. Last5min/first5min p95 drift1.383× remains reported. No hosted capacity claim.
+
+
+## M4 real volunteering and history reconstruction — 9 December 2026
+
+- [x] Preserve source archive/patch; reconstruct four buildable scale/retirement/NAT/docs commits. Original 233-file tree compared against backups, with intentional .gitignore/docs additions recorded; no push. Workflow committed and local dry run exercised. Git owner setup documented.
+- [x] Shared-only additive recruitment schema, owning-lead services, strict server identity, event/student guards, unique applications, capacity and accepted scheduling overlap constraints on both engines. Audit/receipt/outbox atomicity and keyset bounds tested.
+- [x] Shared lead call editor/applicant review; real student lime cards, apply/withdraw/event detail/hub. Hours0, points0, certificates empty; check-in disabled. Demo services/storage unchanged. No attendance, awards or reviewer implementation added.
+- [x] Local 390px journey: create→apply→refresh/Back→accept→next shift/one notice→full role refusal→venue-mode pause/second notice. Lead/hub native358/390/1280 captures, no horizontal overflow, 44px controls, keyboard focus/sheet dismissal/restoration and empty final error console.
+- [x] Refresh subscription cleanup fixed and remount regression test added. Event detail Back stays in shared /home; demo Back unchanged.
+- [x] Final native JPEG controls match all eight demo pairs exactly with equal DOM geometry and Home358 repeat noise0. Input-history scrollbar gutter investigated on preserved build and retained; no CSS pixel correction.
+- [ ] BLOCKED: lossless PNG capture; available browser screenshot API only returns JPEG. No JPEG→PNG lossless claim.
+- [x] 500-concurrent staff profile measured; projection/pool queueing remains a known latency limit. One-IP5,000 synthetic provider handoffs in55s, zero legitimate rejection; invalid assertions still throttled.
+- [x] Both-engine 500 decisions/five places and HTTP5,000-application overload/retry correctness exercised. Most initial burst requests are typed503; no5,000-way success/capacity claim. Cold-TCP and parallel-test failures retained.
+- [ ] BLOCKED/unverified: hosted CI without authorised remote/dispatch; real credential-provider sign-in; managed-host capacity and hosting/staging. No hosted changes, paid accounts or real data.
+
+Stop after this milestone. Attendance and Android remain on hold. Final command output/counts, commit IDs, load data and exact limitations are in `../CampusEvent-M4-Volunteering-Report-2026-12-09.md`.
+
+Final M4 command results: typecheck passed; SQLite 290 passed / 9 Postgres-only skipped (299 total); Postgres 299 passed with file execution serialized; production build and Worker smoke passed. The full parallel Postgres failures and the mistakenly SQLite-selected PG-labelled invocation are retained separately, not counted as a Postgres pass. Hosted CI remains BLOCKED.

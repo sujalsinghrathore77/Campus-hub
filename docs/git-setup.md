@@ -31,3 +31,9 @@ gh run download "$CAMPUS_CI_RUN_ID"
 ```
 
 Record the actual run URL, commitSHAand result. A local equivalent pass is not a hosted CIpass. Private-host/staging setup remains independently blocked as documented in staging-readiness.md. No push/deploy is part of this milestone.
+
+## Verified local history
+
+The reconstruction commits are `959dd68`, `d50d6dc`, `198502a` and `35a7383`. The original 233-file comparison was empty except the requested `.gitignore` expansion, and the reconstruction ended with a clean working tree before M4 work began. Each exported index passed typecheck and production build. M4 commits and their checks are listed in the parent M4 report. Export checks live outside the repository so Vitest cannot accidentally collect duplicated tests from an export folder.
+
+Final local CI steps use `npm test` for SQLite and `npm test -- --no-file-parallelism` with `CAMPUS_TEST_POSTGRES_URL` pointing only to the throwaway local/CI Postgres database. This serializes test files; the explicit 500 concurrent decisions inside the test still execute concurrently. It does not suppress any test or extend timeouts. Default parallel-file failures on the constrained local host are retained in the report.
