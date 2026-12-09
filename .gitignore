@@ -11,3 +11,19 @@ test-results/
 .wrangler/
 
 server/generated-assets.ts
+# Local credentials, database files and generated measurement artifacts
+*.pem
+*.key
+*.p12
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.dump
+*.log
+*.jsonl
+*.tar.gz
+*.zip
+/evidence/
+/coverage/

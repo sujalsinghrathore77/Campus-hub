@@ -358,3 +358,66 @@ Stop at M2. Event draft/publication linkage and attendance remain deferred. Reta
 - [ ] Hosted real staff journey: no club lead, Faculty, HOD, Resource admin, Super admin or Department reviewer assignments exist; real staff emails/venue configuration and a second real account are missing.
 
 Stop at M3. Attendance, credit review and outbound messages remain deferred. docs/backend-must-enforce.md remains unchanged.
+
+
+## Scale milestone — 8 December 2026, local evidence / cutover blocked
+
+- [x] Read current repo/M3 handoff and new scope; no M4 implementation.
+- [x] Baseline: typecheck, 248 tests, production build and Worker smoke (logs under `../scale-milestone/*-baseline.log`).
+- [x] Current-provider ADR with official dated citations; recommend managed Mumbai Postgres, retain D1 until verified cutover.
+- [x] Node Postgres adapter, prepared/batch compatibility and native hot-data port. Existing suite now exercises real async Postgres service calls; synchronous bridge only for fixtures/assertions.
+- [x] Container Postgres 17.7, 259 passing tests; SQLite 254 passing + 5 added native-only cases skipped. Typecheck, build, Worker smoke, audit (0 vulnerabilities), Drizzle schema-drift check pass.
+- [x] Database overlap exclusion/adjacency, FKs, one registration/user/event, one event/booking, atomic inventory/queue, auditable decisions and legacy-hold preservation tested.
+- [x] Native bounded/keyset feed/availability/club/staff/registration/notification repositories; bounded frozen session read model; permission failures stay visible.
+- [x] 500 competing DB slot submissions → one winner. 5,000 registration promises / 200 seats → 200 + 4,800, retry/promotion checks pass (pool 50, not 5,000 DB connections).
+- [x] Outbox venue-change request 5.73ms; 5,000 unique notifications once in 256.07ms; bulk batches, historical audience, concurrent-worker/cancel-after-enqueue test.
+- [x] Indexed resumable reminders and expiry; 5,000 due holds in 682ms (100k) / 757ms (500k); batch idempotency test.
+- [x] Public epoch/TTL cache, atomic hashed user/IP limits, streamed size limits, safe logs, API/Worker request IDs, opt-in poster variants with ownership/rollback/16-bit/alpha tests.
+- [x] 100k and 500k populations, 50 in-flight calls, 1,000 samples/operation: all declared local p95/p99/error thresholds pass. Raw results/EXPLAIN plans retained.
+- [x] 1,000 real-handler isolation requests at concurrency 50 on 500k seed: 0 leaks, expected 200/403/404 only, no registration change.
+- [x] Synthetic offline D1-compatible export/dry-run/apply with counts/SHA-256 in native fixtures; nonempty target rejection/transactional checks. No hosted export/import.
+- [x] Backup/restore into a separate synthetic DB, all counts/checksums matched; expand/contract probe with 63,999 old-reader requests, 0 errors. Not a production zero-downtime guarantee.
+- [x] Eight before/after screenshots at 358/390×844, fixed clock/records/action state. Seven exact; Home358 401 changed pixels (0.133%, max channel delta12), no frontend source/CSS edit. All diff PNGs under `../scale-milestone/diff/`.
+- [x] Architecture, backend enforcement, debugging, pilot setup, scale docs/runbook and status report updated.
+- [ ] **BLOCKED:** existing Sites project returns 404/project_not_found; no source push/version/deployment or private-access reconfiguration.
+- [ ] **BLOCKED:** managed database credentials/account and approved authenticated runtime/connector; hosted staging/India latency/real two-user/cutover checks.
+- [ ] **NOT RUN:** hosted CI (workflow written), dashboards/alert delivery and minute-based hosted jobs; production backup/restore and poster object transfer.
+- [ ] **NOT AUTHORISED/RUN:** real hosted D1→Postgres migration; requires explicit owner go-ahead, backup and write-freeze/delta rollback review.
+- [ ] **REMAINING COMPATIBILITY WORK:** old D1/community snapshot writers and broader notification fan-out; frozen staff/session pagination/client limits and cold/full-HTTP load beyond current service measurements. Keep college revision protection until retired. Do not claim every aggregate caller removed.
+- [ ] **NOT PROVEN:** hosted Tier2 capacity, Tier3 production traffic, network/device latency, sustained soak, current D1 throughput baseline. No paid plan created, no outbound delivery, no M4.
+
+## Compatibility retirement / constrained-pool milestone — 8 December 2026
+
+- [x] Read prior scale docs/report and run baseline: SQLite254pass/5native skips, PG259pass, typecheck/build/Worker smoke.
+- [x] Enumerate every old aggregate runtime caller; scoped replacements and retained exceptions in `docs/compatibility-retirement.md`. Aggregate oracle code is test-only; Worker rejects testing/pg imports.
+- [x] Keyset request/detail/directory streams; no silent100-record staff cap. Tested250requests,251venues and151staff; invalid offsets/cursors fail visibly.
+- [x] Large-fixture query/returned-row bounds on both engines: maximum41statements,715returned rows,101largest result. These do not count every internal index row visited or D1 billed rows.
+- [x] Transactional outbox for specified update/lifecycle/venue fan-outs and bulk promotions; lease/concurrent worker, failure rollback/retry, historical audience,205promotions and cancellation tested.
+- [x] Pending pre-007 PG job migration preserves3recipients including one prior notice. No hosted data/migration touched.
+- [x] Common expiry has one canonical audit/notice per engine; college-scoped MCP reminder does not invoke global cron or alter another college.
+- [x] Final suites: SQLite266pass/6native-only skips; PG272pass; typecheck, build, Worker smoke; audit0production vulnerabilities; schema generation reports no change.
+- [x]100k/500k adapter load and correctness repeated; comparison and raw outputs in the retirement report.
+- [x] HTTP5000-registration burst: 5000initial200s in8.95s, final200registered/4800waitlisted, no retries/duplicates. First failed burst retained and reported; cold production capacity unproven.
+- [x] PgBouncer max5 exhaustion:20typed503s within2.25s, queued clients observed, successful recovery. No unbounded wait.
+- [x] Sustained1800.08seconds at20offered requests/s:36001requests/all200,0missed; mixed minute p95 22.75–52.09ms; conservative five-minute drift bound1.20×; app RSS145.36MiB max, gateway growth1.83MiB after minute5. Thirty recycles/34generations; this does not prove a30-minute-lived process leak-free. Separate client read/write quantiles were not retained; handler p95 read47.35ms/write20.35ms.
+- [x] UI noise measurement: same-build Home358 pair0pixels. Replayed preserved baseline at correct844height after two original captures were775high; originals retained.
+- [ ] Full pixel-identical UI freeze: seven pairs0pixels; Home358still401pixels/max12, above0noise floor; unresolved, no visual fix applied.
+- [x] Sites diagnosis read-only: retained ID not found; editable list empty; private DNS/TLS/HEAD gate401, authenticated app unverified.
+- [x] Host choices/cost estimates and exact all-BLOCKED staging checklist documented. No hosting, audience, billing or provisioning change.
+- [ ] BLOCKED: owning Sites account/workspace/access, chosen hosting/budget/region, secret provisioning, production identity/IP bridge, runtime/bucket/jobs/alerts and real hosted acceptance.
+
+Stop at this milestone. M4 volunteering, attendance and Android packaging remain outside scope.
+
+## 9 December — NAT and contention follow-up
+
+- [x] Read compatibility retirement/scale/staging evidence; preserved the pre-change source archive and prior dirty checkout. No hosted mutation, account purchase, real data, UI/CSS edit, M4, attendance or Android work.
+- [x] Home358 original401-pixel mask located; identical mask reproduced A/B in one unchanged client build with loaded fonts, equal153-node rectangles/styles, and zero scroll. Four chronological committed builds rebuilt with their lockfiles and captured. No introducing commit found: all later scale work is uncommitted and the rendering variant predates it.
+- [x] All eight final UI captures retained with matched clock/state; seven pairs0pixels, Book390107pixels confined to calendar-icon edge. Invalid viewport-transition controls retained but excluded. See the report for exact limits.
+- [x] HTTP one-IP50/5,000-account policy comparisons on fresh synthetic schemas; user-scoped quotas and protected unauthenticated campus ceiling implemented/tested.
+- [x] Single-college1,000-operation HTTP comparisons at50/200/500 concurrency; scoped event/actor guard removes measured revision retries, while high-concurrency latency still fails reference targets. Compatibility revision/cache locks remain.
+- [x] SQLite268pass/9native-only skips; Postgres277pass; typecheck/build/Worker smoke/audit; synthetic5,000-registration/capacity/overlap/fan-out correctness exercised. Raw command output retained.
+- [ ] Hosted CI — BLOCKED: no Git remote, tracked workflow or dispatch-capable credential/tool. No push or hosting change.
+
+Evidence: `../CampusEvent-NAT-Contention-Report-2026-12-09.md`, `../nat-contention-milestone/`, [rate policy](docs/rate-policy.md), [guard boundary](docs/scoped-community-guard.md), [declared load model](docs/nat-contention-evidence.md), [CI setup](docs/ci-readiness.md). Sustained-run result is recorded in the report after the full window; an intermediate progress message is not an acceptance result.
+
+- [x] Full900.054s/50rps HTTP+PgBouncer sustained run:45,001retained unique samples,45,001×200,0misses/errors/retries; exact pooled4.09/61.83/81.95ms p50/p95/p99. Persistent app RSSmax167.95MiB. Last5min/first5min p95 drift1.383× remains reported. No hosted capacity claim.

@@ -52,7 +52,7 @@ This is controlled server setup, not a public admin panel. No lead is configured
 {"id":"venue-id","name":"Venue name","capacity":100,"location":"College block","category":"Halls","opens":9,"closes":18,"increment":0.5,"approvals":["Resource reviewer"]}
 ```
 
-This stores the approval chain and opening hours. It does not implement approval decisions, a promised response time or confirmed reservations. Changing hours does not cancel existing active holds. Configuration updates use stable IDs; deleting a venue is not an automated cleanup operation.
+This stores the approval chain and opening hours. Approval decisions use the M2 server workflow with separately assigned staff and per-venue workflow chains; these resource records alone do not grant approvals or promise a response time. Changing hours does not cancel existing active holds. Configuration updates use stable IDs; deleting a venue is not an automated cleanup operation.
 
 ## Migrations, retention and recovery
 
@@ -63,3 +63,12 @@ Events are archived/cancelled, registrations are retained, and asset removal ret
 ## Required real verification
 
 Keep real sign-in and two-user verification incomplete until real sessions exercise them. A successful private deployment, SQLite test, simulated cookie or service bypass does not prove them. Two-user hosted testing additionally requires an already-authorised second Site viewer and an explicitly assigned real lead; the current owner-only audience is unchanged. Real venue details are also required to test real-college bookings. Do not use demo memberships, sample hours/certificates or sample approval states as real data.
+
+
+## Postgres / staging cutover — blocked setup, 8 December 2026
+
+The existing private deployment still uses its D1 binding. Do not set a Postgres URL on the Worker and assume the Node driver is supported. Restore access to Site `appgprj_6af4b83706388191b1d10c491244082f` first (connector currently returns 404/project_not_found). Choose/authorise a managed Mumbai Postgres project and a private authenticated Node runtime or a separately validated Worker connector. No account/paid plan or hosted credential was created here.
+
+Follow the exact environment names, staging segregation, migration role, verified TLS/pool budgets and release gates in `scale-runbook.md`. Configure `CAMPUS_DATABASE_PROVIDER`, `CAMPUS_DATABASE_URL`, `CAMPUS_DATABASE_TLS`, `CAMPUS_DATABASE_POOL_MAX`; permit `CAMPUS_RUN_MIGRATIONS=1` only in the migration job. Never prefix a secret with VITE_. Hosted migration additionally needs an explicit owner go-ahead; `CAMPUS_CUTOVER_APPROVED` is a script guard, not authorisation. Do not copy production data into synthetic test/CI databases.
+
+Before cutover, verify two real authorised accounts, server-assigned lead/staff roles, actual venues/chains, poster originals/variants and object checksums, then registration/booking and cross-college denial. Configure the minute-based internal outbox/maintenance schedule, metrics dashboards/alerts, backup retention and restore drills. These hosted checks remain unverified. D1 and its original poster bucket must stay intact for rollback; after Postgres receives writes, reconcile its delta before any return to D1.

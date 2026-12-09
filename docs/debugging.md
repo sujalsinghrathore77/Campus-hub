@@ -65,3 +65,16 @@ See [pilot-setup.md](pilot-setup.md) for invitation and role configuration. Atte
 - Demo linked state uses campusevent.booking-events.atomic.v1. Original community/workflow keys are retained backups. Do not remove the envelope or overwrite it from a backup to resolve an error. A failed quota write must leave both aggregates unchanged.
 - Reminder job: use authenticated Site MCP tools as the configured principal, read back the latest run ID, and inspect maintenance_runs. No staff role is granted by this configuration. Manual local job and scheduler verification requirements are documented in booking-events.md.
 - Native date/time input values in the override form now use input events, matching the editor’s native-field handling; confirm the affected-booking preview before acknowledgement. Never submit a default range after an entered value failed to update.
+
+
+## Scale diagnostics — 8 December 2026
+
+Start with the response `X-Request-ID`; safe JSON logs identify operation/status/duration. Do not paste bodies, emails, raw IPs, secrets or complete SQL parameters into logs. `UNAVAILABLE` is retryable with the same idempotency key; expected SLOT_CONFLICT/WRONG_STEP/REVISION_CONFLICT responses are not success. Never switch silently to demo after a shared failure.
+
+Local reproducible checks: `npm run typecheck`, `npm test`, tests with `CAMPUS_TEST_POSTGRES_URL` pointing to localhost `campus_test`, `npm run build`, `npm run test:worker`, `npm audit --audit-level=moderate`, then `node scripts/scale/run.mjs correctness` or `load 100000 50` / `load 500000 50`. Each load creates a fresh synthetic schema; never substitute a hosted URL. Fixture bridge SQL handles only known SQLite compatibility constructs; add a failing contract before extending it. Real service calls use the asynchronous adapter.
+
+If parallel fresh schemas fail around GiST operators, check `btree_gist` is installed in `public`, not a disposable fixture schema. Installation is protected with a transaction advisory lock. An early isolated run found a corrupted test extension after temporary-schema ownership; failed evidence is retained, and the accepted run uses a separate fresh test database. Do not repair production by deleting schemas/extensions.
+
+Inspect `EXPLAIN (ANALYZE, BUFFERS)` only on isolated data first: feed, availability, club/step queues, registrations, notifications and due deadlines have saved plans. An empty notifications table may legitimately choose a sequential scan; that is not a large-audience performance proof. Table statistics in load JSON (`n_live_tup`) are estimates; exact row counts/checksums are in the restore manifest. Compare cold and cached read latency separately before interpreting the very low cached-feed numbers.
+
+Alert thresholds, TLS/pool configuration, backups, staged rollout and exact blocked setup are in `scale-runbook.md`. The committed CI workflow has not been run on a hosted CI runner in this task. Current Sites connector returns project_not_found/404; no deployment/access policy change was made.

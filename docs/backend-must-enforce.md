@@ -27,3 +27,32 @@ M2 evidence: 228 passing tests, including real HTTP/SQLite approval journeys and
 Hosted boundary: operator staff assignments and real venue details are absent, so no live staff journey is claimed. New tables are additive and empty until configured. The aggregate service is pilot-sized; replace internal aggregate loading before wider rollout. SQL deadline filtering releases expired capacity without a queue visit. A scheduled Worker sweep is implemented/tested locally, but no cloud cron is configured: unattended reminder creation has not been verified. In-app notices are records, not email/push delivery.
 
 Operator configuration: set `CAMPUS_STAFF_CONFIG` with `collegeId`, `assignments` (existing `userId`, matching `email`, role, `departments`, `venues`, `clubs`) and optional initial `chains` (`venueId`, ordered steps of id/label/role). Role null explicitly revokes an existing assignment. Verify account IDs from authenticated records, exact venue/club IDs and college membership before deployment. Do not use demo IDs or guess staff emails. Chain bootstrap is insert-only; later changes belong to the versioned editor. Required configuration failures remain visible.
+
+
+## Postgres scale boundary — 8 December 2026
+
+- Server records still determine identity, active college access, lead memberships and staff scope. Role/query/storage fields from the browser never select `Env.DATA` or grant hosted permissions. Replays recheck scope before returning privileged results.
+- PostgreSQL `booking_no_overlap` is a partial GiST exclusion on college/venue/date and a start-inclusive, end-exclusive range. Expired pending rows are explicitly released before submissions / by indexed maintenance. The predicate does not pretend `now()` is immutable. Venue row locks serialize official blocks with booking commands.
+- Registration capacity is checked under the event lock and backed by `event_inventory`; a DB trigger keeps counts correct for native and compatibility writers. Committed queue order is monotonic, user/event uniqueness is enforced, cancellation promotes the next currently eligible active member once, and replay keys reject changed inputs.
+- Approval snapshots, expected revisions, required decline/override reasons, audits and club notices remain transactional. Audit rows cannot be edited/deleted through ordinary writes. Legacy holds are retained and require operator verification, never automatic approval.
+- Outbox audience history retains the membership that existed at enqueue, avoiding cancellation/rejoin races while batches run. Notification insertion and cursor advancement commit together. Jobs have bounded batches, indexed due queries, SKIP LOCKED and idempotent threshold receipts.
+- Rate limits are atomic in the database, hashes replace raw identity/IP keys, and trusted-edge IP headers must be overwritten by the edge. Streaming size limits and request IDs apply at the HTTP API. A missing selected provider or unavailable database remains an explicit error.
+- Scope and ownership checks apply equally to poster variants. Alt text stays on the existing event contract. Private cache headers do not make draft posters public. Cached copies have a 1-day revocation delay on that browser.
+
+Local tests/load/drills are evidence for the local adapter only. Keep cutover blocked until hosted authentication, object transfer, staging, alerts and operational checks pass. Existing aggregate community writers and the D1 hourly sweep remain debt; do not remove compatibility revision protection while they remain. See `scale-runbook.md` for the gated migration and rollback steps.
+
+## Retirement follow-up
+
+- Runtime list reads must scope permissions before keyset pagination; request/detail/directory cursors do not grant access. Retired positive detail offsets are rejected, not silently replayed.
+- Outbox enqueue and authoritative state commit together. Lease ownership is rechecked within the batch. Failed delivery leaves the job retryable and does not report delivery success; job/user keys deduplicate retries.
+- Audience cutoffs and lead history are DB-owned. Pending pre-007 PG jobs preserve their audience and existing notices across migration. Cancellation and promotion continuations are bounded, repeatable workers.
+- Exactly one canonical PG expiry audit/notice comes from the DB trigger; the common adapter does not also persist the domain's duplicate expiry evidence. SQLite continues using the common transaction.
+- Pool wait/connection failures produce typed retryable 503s with request IDs; unrelated server faults remain errors. A failed pagination request must stay visible rather than return a truncated successful queue.
+- Synthetic cookie authentication in `server/scale/httpInstance.ts` is loopback-only test infrastructure. Never publish it or the local dev sign-in entrypoint. Hosted Node trusted identity/IP propagation remains BLOCKED pending the staging design.
+
+## NAT and scoped-command enforcement (9 December)
+
+- HTTP quotas use trusted server identity, never body/query college/user/role. Authenticated120mutations/min,5uploads/min and20posting actions/min remain bounded per user; existing hourly checks remain. Reads600/user/min. Unauthenticated trusted-IP default6000/min; protected exact-IP override is validated and bounded. Invalid configuration fails visibly.
+- Postgres scoped community execution locks actors/peers in sorted order and the affected event, re-reads permissions under membership/club-role locks, and persists stable receipt/audit inside the same transaction. Raw write failures roll back. Concurrent membership revocation waits, and subsequent commands are denied. Asset metadata share locks protect publication validation.
+- Retain native booking/request/venue locks, exclusion/capacity constraints, old-writer revision/cache signals and D1 CAS. The measured scoped guard is not permission to remove compatibility coordination. High-concurrency p95 remains a reported limitation.
+- [Rate configuration](rate-policy.md), [transaction/remaining paths](scoped-community-guard.md), [CI blocker](ci-readiness.md); synthetic tests only.
