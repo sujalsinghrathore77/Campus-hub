@@ -1,0 +1,1 @@
+CREATE TABLE poster_variants(college_id text NOT NULL,asset_id text NOT NULL,variant integer NOT NULL,object_key text NOT NULL,mime text NOT NULL,width integer NOT NULL,height integer NOT NULL,size integer NOT NULL,PRIMARY KEY(college_id,asset_id,variant),FOREIGN KEY(college_id,asset_id) REFERENCES poster_assets(college_id,id));
