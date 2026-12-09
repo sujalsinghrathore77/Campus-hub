@@ -1,3 +1,4 @@
+import {VolunteerLead} from '../features/volunteering/RealVolunteering';
 const WorkflowRoot = lazy(() => import("../features/workflow/WorkflowScreens").then(m => ({default:m.WorkflowRoot})));
 import { subscribeBookingRefresh } from "./bookingSubscriptions";
 import { DemoWorkspace, StaffPreview } from "../features/workspace/DemoWorkspace";
@@ -66,6 +67,7 @@ function AppScreens() {
           {!sharedMode && <Route path="/workspace" element={<DemoWorkspace />} />}
           {!sharedMode && <Route path="/workspace/:role" element={<StaffPreview />} />}
           <Route path="/" element={<StudentFeed show={show} />} />
+          {sharedMode&&<Route path="/home" element={<StudentFeed show={show}/>} />}
           <Route
             path="/sample/srujana"
             element={<HistoricalSample show={show} />}
@@ -78,6 +80,8 @@ function AppScreens() {
             path="/events/:eventId"
             element={<EventDetail show={show} />}
           />
+          {sharedMode&&<Route path="/club/volunteering" element={<VolunteerLead show={show}/>} />}
+          {sharedMode&&<Route path="/club/volunteering/:roleId" element={<VolunteerLead show={show}/>} />}
           <Route path="/club" element={<ClubDashboard show={show} />} />
           <Route
             path="/club/posts/:eventId/edit"

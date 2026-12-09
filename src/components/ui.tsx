@@ -1,3 +1,4 @@
+import {sharedMode} from '../services/shared/runtime';
 import { CalendarDays, Heart, House, UserRound, X } from "lucide-react";
 import {
   useEffect,
@@ -61,7 +62,7 @@ export function Navigation({ profile }: { profile: () => void }) {
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
       {[
-        { to: "/", label: "Home", Icon: House },
+        { to: sharedMode?"/home":"/", label: "Home", Icon: House },
         { to: "/book", label: "Book", Icon: CalendarDays },
         { to: "/volunteer", label: "Volunteer", Icon: Heart },
       ].map(({ to, label, Icon }) => (

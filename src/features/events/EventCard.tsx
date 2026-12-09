@@ -472,7 +472,7 @@ export function EventCard({
                 : "Cancel registration"}
             </button>
           )}
-        {d.volunteerRole && (
+        {!sharedMode && d.volunteerRole && (
           <div className="post-volunteer">
             <strong>{d.volunteerRole} volunteers</strong>
             <p className="muted">

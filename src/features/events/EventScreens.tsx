@@ -1,3 +1,4 @@
+import {RealVolunteerRoles} from '../volunteering/RealVolunteering';
 import { sharedMode } from "../../services/shared/runtime";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
@@ -47,7 +48,7 @@ export function EventDetail({ show }: { show: Show }) {
               ? "This event may be private, archived or unavailable to your college account. Refresh to check current access."
               : "Device-local posts and posters are available only in the browser where they were created. A shared URL does not transfer that data."}
           </p>
-          <Link to="/">Back to feed</Link>
+          <Link to={sharedMode ? "/home" : "/"}>Back to feed</Link>
         </Card>
       </div>
     );
@@ -57,7 +58,7 @@ export function EventDetail({ show }: { show: Show }) {
     <div className="event-detail">
       <PageHeader
         title={preview ? "Student preview" : "Event details"}
-        back={preview ? `/club/posts/${event.id}/edit` : "/"}
+        back={preview ? `/club/posts/${event.id}/edit` : sharedMode ? "/home" : "/"}
         eyebrow={preview ? "Same card as the student feed" : undefined}
       />
       {preview && (
@@ -72,6 +73,7 @@ export function EventDetail({ show }: { show: Show }) {
           preview={preview}
           detail={!preview}
         />
+        {sharedMode&&!preview&&<RealVolunteerRoles eventId={event.id} show={show}/>}
       </div>
     </div>
   );

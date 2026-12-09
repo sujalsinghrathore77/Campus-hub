@@ -1,0 +1,103 @@
+/* M4 shared-mode components only. Frozen demo selectors are untouched. */
+.real-volunteering {
+  font-size: 16px;
+  line-height: 1.5;
+  min-width: 0;
+}
+.real-volunteering > .card {
+  margin: 12px 0;
+}
+.real-volunteering .card {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.real-volunteering h1 {
+  margin-bottom: 18px;
+}
+.real-volunteering h2,
+.real-volunteering h3 {
+  margin-bottom: 8px;
+}
+.real-volunteering p {
+  margin: 8px 0;
+}
+.real-volunteering .real-volunteer-call {
+  background: #ecf8c9;
+  border-color: #d3e8a0;
+}
+.real-volunteer-heading,
+.real-volunteer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.real-volunteer-heading {
+  justify-content: space-between;
+}
+.real-volunteering .badge {
+  font-size: 14px;
+}
+.real-volunteer-form {
+  display: grid;
+  gap: 14px;
+  font-size: 14px;
+  min-width: 0;
+}
+.real-volunteer-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.real-volunteer-form input,
+.real-volunteer-form select,
+.real-volunteer-form textarea {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  box-sizing: border-box;
+}
+.real-volunteer-form textarea {
+  min-height: 90px;
+}
+.real-volunteering .button,
+.real-volunteer-form .button {
+  min-height: 44px;
+}
+.real-volunteer-warning {
+  padding: 10px;
+  border-radius: 12px;
+  background: #ffebb7;
+  color: #6e4700;
+}
+.real-volunteering :focus-visible,
+.real-volunteer-form :focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+.real-volunteering .link-button {
+  margin-top: 10px;
+}
+
+.real-volunteering,
+.real-volunteer-form {
+  --primary: #3730c9;
+}
+.real-volunteering a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.real-volunteer-page { padding: 18px; }

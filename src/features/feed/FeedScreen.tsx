@@ -1,3 +1,4 @@
+import {RealVolunteerRoles} from '../volunteering/RealVolunteering';
 import { DemoFeedCard } from "./DemoFeedCard";
 import { clubs } from "../../data/communityFixtures";
 import { sharedMode } from "../../services/shared/runtime";
@@ -131,6 +132,7 @@ export function StudentFeed({
           Refresh feed
         </button>
       )}
+      {sharedMode&&!savedOnly&&["All","Volunteer calls"].includes(filter)&&<RealVolunteerRoles show={show}/>}
       <div className="feed">
         {events.map((e) =>
           !sharedMode && ["techfest", "robo", "alumni"].includes(e.id) ? (

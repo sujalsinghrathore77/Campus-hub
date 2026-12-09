@@ -76,6 +76,7 @@ export function ClubDashboard({ show }: { show: Show }) {
         </Link>
       </div>
       <div className="workflow-club-links">
+        {sharedMode&&<Link className="button secondary link-button" to="/club/volunteering">Volunteer calls</Link>}
         <Link className="button link-button" to="/workflow/book">Book a venue</Link>
         <Link className="button secondary link-button" to="/workflow/bookings">My club’s bookings</Link>
       </div>

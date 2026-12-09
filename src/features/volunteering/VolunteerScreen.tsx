@@ -1,3 +1,4 @@
+import {RealVolunteerHub} from './RealVolunteering';
 import { sharedMode } from "../../services/shared/runtime";
 import { Badge, Button, Card, type Overlay } from "../../components/ui";
 import { certificates, volunteerSummary } from "../../data/fixtures";
@@ -5,7 +6,7 @@ import type { Certificate } from "../../data/models";
 import "../../styles/base.css";
 import "../../styles/community.css";
 
-type Show = (overlay: Overlay) => void;
+type Show = (overlay: Overlay | null) => void;
 export function Volunteer({ show }: { show: Show }) {
   function certificate(c: Certificate) {
     show({
@@ -25,19 +26,7 @@ export function Volunteer({ show }: { show: Show }) {
       ),
     });
   }
-  if (sharedMode)
-    return (
-      <div className="volunteer-screen">
-        <h1>Volunteering</h1>
-        <Card>
-          <h2>Your campus contribution</h2>
-          <p>
-            Volunteer calls are available in the feed. Verified hours,
-            attendance and certificates will be added in a later phase.
-          </p>
-        </Card>
-      </div>
-    );
+  if (sharedMode) return <RealVolunteerHub show={show}/>;
   return (
     <div className="volunteer-screen">
       <header>

@@ -284,7 +284,7 @@ export function PostDetailsStep({
           />
         </Field>
       </Card>
-      <Card className="editor-section">
+      {!sharedMode&&(      <Card className="editor-section">
         <h2>
           Volunteer recruitment <span className="muted">optional</span>
         </h2>
@@ -342,7 +342,8 @@ export function PostDetailsStep({
             </p>
           </>
         )}
-      </Card>
+      </Card>)}
+      {sharedMode&&<Card className="editor-section"><h2>Volunteer recruitment</h2><p>After publishing, post an event-linked call from Volunteer calls in your club workspace.</p></Card>}
       <Button className="full" disabled={busy} type="submit">
         Next: poster and preview
       </Button>
