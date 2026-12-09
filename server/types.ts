@@ -18,7 +18,15 @@ export interface Statement {
   run(): Promise<Result>;
 }
 export interface Database {
-  readonly dialect?: "postgres"|"sqlite";
+  readonly inCommunityWrite?: boolean;
+  readonly scopedCommunityWrite?: boolean;
+  withCommunityWrite?<T>(
+    a: Account,
+    operation: string,
+    args: unknown[],
+    work: () => Promise<T>,
+  ): Promise<T>;
+  readonly dialect?: "postgres" | "sqlite";
   prepare(sql: string): Statement;
   batch<T = Record<string, unknown>>(
     statements: Statement[],
@@ -34,9 +42,11 @@ export interface Bucket {
   delete(key: string): Promise<void>;
 }
 export interface Env {
-  CAMPUS_DATABASE_PROVIDER?:string;
-  DATA?:import('./data/types').HotData;
-  CAMPUS_MAINTENANCE_USER_ID?:string;
+  CAMPUS_RATE_UNAUTH_IP_LIMIT?: string;
+  CAMPUS_RATE_CAMPUS_IP_LIMITS?: string;
+  CAMPUS_DATABASE_PROVIDER?: string;
+  DATA?: import("./data/types").HotData;
+  CAMPUS_MAINTENANCE_USER_ID?: string;
   DB?: Database;
   BUCKET?: Bucket;
   HOLD_TTL_MINUTES?: string;
@@ -92,7 +102,7 @@ export interface SharedSession {
     nextCursor: string | null;
     limit: number;
     nextDetailOffset: number | null;
-    nextDetailCursor?:string|null;
-    nextDirectoryCursor?:string|null;
+    nextDetailCursor?: string | null;
+    nextDirectoryCursor?: string | null;
   };
 }

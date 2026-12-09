@@ -1,8 +1,6 @@
 import type { Account, Database, Snapshot, Statement } from "../types";
 import { collections, rowId } from "./tables";
-import type {
-  CommunityState,
-} from "../../src/data/models";
+import type { CommunityState } from "../../src/data/models";
 import { HttpError, assert } from "../http/errors";
 function upsert(
   db: Database,
@@ -102,11 +100,19 @@ export async function commit(
   const guard = crypto.randomUUID(),
     now = new Date().toISOString();
   await db.batch([
-    db
-      .prepare(
-        "INSERT INTO transaction_guards(id,college_id,expected_revision) VALUES(?,?,?)",
-      )
-      .bind(guard, account.collegeId, snapshot.revision),
+    ...(db.scopedCommunityWrite
+      ? [
+          db
+            .prepare("UPDATE colleges SET revision=revision+1 WHERE id=?")
+            .bind(account.collegeId),
+        ]
+      : [
+          db
+            .prepare(
+              "INSERT INTO transaction_guards(id,college_id,expected_revision) VALUES(?,?,?)",
+            )
+            .bind(guard, account.collegeId, snapshot.revision),
+        ]),
     ...writes,
     db
       .prepare(

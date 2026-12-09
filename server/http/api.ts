@@ -1,3 +1,8 @@
+import {
+  limitUnauthenticated,
+  limitAuthenticated,
+  limitPosting,
+} from "./ratePolicy";
 import { consumeRate, metric } from "../data/operations";
 import { controlledStaffSetup } from "../services/staffSetup";
 import {
@@ -15,7 +20,7 @@ import type { Env } from "../types";
 import { accountFor, sitesIdentity } from "../auth/identity";
 import { assert, HttpError, safeFailure } from "./errors";
 import { ensurePilot } from "../services/pilot";
-import {sessionPage} from "../services/sessionPage";
+import { sessionPage } from "../services/sessionPage";
 
 import { mutateCommunity, type MutationName } from "../services/community";
 import { availability, cancelBooking, holdBooking } from "../services/bookings";
@@ -31,7 +36,19 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
   const traceId = crypto.randomUUID();
   const url = new URL(request.url);
   try {
+    if (
+      env.DB &&
+      (!request.headers.get("oai-authenticated-user-id") ||
+        !request.headers.get("oai-authenticated-user-email"))
+    )
+      await limitUnauthenticated(
+        env.DB,
+        env,
+        request.headers.get("CF-Connecting-IP"),
+      );
     const identity = sitesIdentity(request);
+    if (env.DB && request.method === "GET")
+      await consumeRate(env.DB, "user:" + identity.id + ":read", 600);
     if (url.pathname === "/api/identity" && request.method === "GET")
       return reply(
         { signedIn: true, name: identity.name, email: identity.email },
@@ -43,23 +60,19 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       "CONFIGURATION",
       "The shared database is not configured. Your local demo is still available separately.",
     );
-    assert(!env.CAMPUS_DATABASE_PROVIDER||env.CAMPUS_DATABASE_PROVIDER==='d1'||(env.CAMPUS_DATABASE_PROVIDER==='postgres'&&env.DATA),503,'CONFIGURATION','The selected database adapter is not configured.');
+    assert(
+      !env.CAMPUS_DATABASE_PROVIDER ||
+        env.CAMPUS_DATABASE_PROVIDER === "d1" ||
+        (env.CAMPUS_DATABASE_PROVIDER === "postgres" && env.DATA),
+      503,
+      "CONFIGURATION",
+      "The selected database adapter is not configured.",
+    );
     await ensurePilot(env.DB, env.CAMPUS_PILOT_CONFIG);
     const account = await accountFor(env.DB, identity);
     if (request.method !== "GET") {
       const upload = url.pathname === "/api/assets";
-      await consumeRate(
-        env.DB,
-        `user:${account.id}:${upload ? "upload" : "mutation"}`,
-        upload ? 5 : 120,
-      );
-      const ip = request.headers.get("CF-Connecting-IP");
-      if (ip)
-        await consumeRate(
-          env.DB,
-          `ip:${ip}:${upload ? "upload" : "mutation"}`,
-          upload ? 30 : 600,
-        );
+      await limitAuthenticated(env.DB, account, upload);
     }
     await controlledSetup(env.DB, env.CAMPUS_OPERATOR_CONFIG);
     await controlledStaffSetup(env.DB, env.CAMPUS_STAFF_CONFIG);
@@ -94,7 +107,13 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
                 url.searchParams.get("cursor") ?? "",
                 url.searchParams.get("id") ?? "",
               )
-            : await workflowRead(env.DB, account, env,url.searchParams.get('cursor')??'',url.searchParams.get('id')??''),
+            : await workflowRead(
+                env.DB,
+                account,
+                env,
+                url.searchParams.get("cursor") ?? "",
+                url.searchParams.get("id") ?? "",
+              ),
           traceId,
         );
       let body: WorkflowCommand;
@@ -137,7 +156,7 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
         {
           ...(env.DATA
             ? await env.DATA.session(account, url.searchParams)
-            : await sessionPage(env.DB,account,url.searchParams)),
+            : await sessionPage(env.DB, account, url.searchParams)),
           bookingRole: bookingRole?.role,
         },
         traceId,
@@ -282,6 +301,8 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       "VALIDATION",
       "Check the request fields.",
     );
+    if (url.pathname === "/api/mutations")
+      await limitPosting(env.DB, account, String(body.operation));
     if (
       url.pathname === "/api/mutations" &&
       env.DATA &&

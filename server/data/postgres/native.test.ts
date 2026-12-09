@@ -534,3 +534,363 @@ check(
     }
   },
 );
+check(
+  "scoped community writes survive unrelated native writes, keep receipts and preserve concurrent question fields",
+  async () => {
+    const { mutateCommunity } = await import("../../services/community");
+    const f = await fixture();
+    try {
+      const now = new Date().toISOString(),
+        details = {
+          ...blankDetails("club-a", "lead-a", now),
+          status: "published",
+          capacity: 1000,
+          eventDate: addDays(todayIST(), 7),
+          startTime: "16:00",
+          endTime: "18:00",
+          registrationOpensAt: new Date(Date.now() - 3600000).toISOString(),
+          registrationClosesAt: new Date(Date.now() + 86400000).toISOString(),
+        };
+      for (const id of ["scoped-one", "scoped-two"])
+        await f.db.pool.query(
+          "INSERT INTO events VALUES('alpha',$1,'club-a','lead-a','published',$2,$3)",
+          [
+            id,
+            now,
+            JSON.stringify({
+              id,
+              title: "Synthetic scoped event",
+              type: "event",
+              club: "Pilot club A",
+              initials: "CA",
+              venue: "Venue to be confirmed",
+              date: details.eventDate,
+              time: details.startTime,
+              details,
+            }),
+          ],
+        );
+      await f.db.pool.query(
+        "INSERT INTO users SELECT 'scoped-user-'||i,'scoped-'||i||'@invalid.test','Synthetic participant',$1 FROM generate_series(0,49)i",
+        [now],
+      );
+      await f.db.pool.query(
+        "INSERT INTO college_memberships SELECT 'alpha','scoped-user-'||i,1,1 FROM generate_series(0,49)i",
+      );
+      const actor = (id: string) => ({
+          id,
+          name: id,
+          email: id + "@invalid.test",
+          collegeId: "alpha",
+          collegeName: "Alpha",
+          year: 1,
+          pilot: false,
+        }),
+        keys = Array.from({ length: 50 }, () => crypto.randomUUID());
+      const rows = await Promise.allSettled(
+        Array.from({ length: 50 }, (_, i) => [
+          f.repo.register(
+            actor("scoped-user-" + i),
+            "scoped-one",
+            crypto.randomUUID(),
+            true,
+          ),
+          mutateCommunity(
+            f.db,
+            actor("scoped-user-" + i),
+            "ask",
+            ["scoped-two", "Synthetic scoped question " + i],
+            keys[i],
+          ),
+        ]).flat(),
+      );
+      expect(rows.every((x) => x.status === "fulfilled")).toBe(true);
+      expect(
+        (
+          await f.db.pool.query(
+            "SELECT count(*) n FROM questions WHERE event_id='scoped-two'",
+          )
+        ).rows[0].n,
+      ).toBe(50);
+      for (let i = 0; i < 50; i++)
+        await mutateCommunity(
+          f.db,
+          actor("scoped-user-" + i),
+          "ask",
+          ["scoped-two", "Synthetic scoped question " + i],
+          keys[i],
+        );
+      expect(
+        (
+          await f.db.pool.query(
+            "SELECT count(*) n FROM questions WHERE event_id='scoped-two'",
+          )
+        ).rows[0].n,
+      ).toBe(50);
+      await f.db.pool.query(
+        "INSERT INTO club_memberships VALUES('alpha','second-scoped-lead','club-a','student-c','lead')",
+      );
+      const q = (
+        await f.db.pool.query(
+          "SELECT id FROM questions WHERE event_id='scoped-two' ORDER BY id LIMIT 1",
+        )
+      ).rows[0].id;
+      await mutateCommunity(
+        f.db,
+        actor("lead-a"),
+        "reply",
+        [q, "Initial synthetic answer"],
+        crypto.randomUUID(),
+      );
+      await Promise.all([
+        mutateCommunity(
+          f.db,
+          actor("lead-a"),
+          "reply",
+          [q, "Synthetic organiser reply"],
+          crypto.randomUUID(),
+        ),
+        mutateCommunity(
+          f.db,
+          actor("student-c"),
+          "pin",
+          [q, "scoped-two"],
+          crypto.randomUUID(),
+        ),
+      ]);
+      const value = JSON.parse(
+        (await f.db.pool.query("SELECT data FROM questions WHERE id=$1", [q]))
+          .rows[0].data,
+      );
+      expect(value.reply.text).toBe("Synthetic organiser reply");
+      expect(
+        JSON.parse(
+          (
+            await f.db.pool.query(
+              "SELECT data FROM events WHERE id='scoped-two'",
+            )
+          ).rows[0].data,
+        ).details.pinnedQuestionId,
+      ).toBe(q);
+      await mutateCommunity(
+        f.db,
+        actor("student-c"),
+        "hide",
+        [q, "Synthetic moderation reason"],
+        crypto.randomUUID(),
+      );
+      await expect(
+        mutateCommunity(
+          f.db,
+          actor("lead-a"),
+          "reply",
+          [q, "A hidden question must reject this reply"],
+          crypto.randomUUID(),
+        ),
+      ).rejects.toThrow("Question unavailable.");
+      const hidden = JSON.parse(
+        (await f.db.pool.query("SELECT data FROM questions WHERE id=$1", [q]))
+          .rows[0].data,
+      );
+      expect(hidden.hiddenReason).toBe("Synthetic moderation reason");
+      expect(hidden.reply.text).toBe("Synthetic organiser reply");
+    } finally {
+      await f.close();
+    }
+  },
+);
+check(
+  "scoped community failure rolls back data, receipt and audit, then releases its event and actor locks",
+  async () => {
+    const { mutateCommunity } = await import("../../services/community");
+    const f = await fixture();
+    try {
+      const now = new Date().toISOString(),
+        details = {
+          ...blankDetails("club-a", "lead-a", now),
+          status: "published",
+          eventDate: addDays(todayIST(), 7),
+        };
+      await f.db.pool.query(
+        "INSERT INTO events VALUES('alpha','rollback-event','club-a','lead-a','published',$1,$2)",
+        [
+          now,
+          JSON.stringify({
+            id: "rollback-event",
+            title: "Synthetic rollback event",
+            type: "event",
+            club: "Pilot club A",
+            initials: "CA",
+            venue: "Venue to be confirmed",
+            date: details.eventDate,
+            time: details.startTime,
+            details,
+          }),
+        ],
+      );
+      await f.db.pool.query(
+        "CREATE FUNCTION fail_scoped_question() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'SCOPED_WRITE_FAILURE';END $$;CREATE TRIGGER fail_scoped_question BEFORE INSERT ON questions FOR EACH ROW EXECUTE FUNCTION fail_scoped_question()",
+      );
+      const actor = {
+          id: "student-a",
+          name: "Student",
+          email: "student-a@pilot.test",
+          collegeId: "alpha",
+          collegeName: "Alpha",
+          year: 1,
+          pilot: false,
+        },
+        key = crypto.randomUUID();
+      await expect(
+        mutateCommunity(
+          f.db,
+          actor,
+          "ask",
+          ["rollback-event", "Synthetic failing question"],
+          key,
+        ),
+      ).rejects.toThrow("SCOPED_WRITE_FAILURE");
+      expect(
+        (await f.db.pool.query("SELECT count(*) n FROM questions")).rows[0].n,
+      ).toBe(0);
+      expect(
+        (
+          await f.db.pool.query(
+            "SELECT count(*) n FROM mutations WHERE id=$1",
+            [key],
+          )
+        ).rows[0].n,
+      ).toBe(0);
+      expect(
+        (
+          await f.db.pool.query(
+            "SELECT count(*) n FROM audit_records WHERE request_id=$1",
+            [key],
+          )
+        ).rows[0].n,
+      ).toBe(0);
+      expect(f.db.scopedCommunityWrite).toBe(false);
+      await f.db.pool.query("DROP TRIGGER fail_scoped_question ON questions");
+      await mutateCommunity(
+        f.db,
+        actor,
+        "ask",
+        ["rollback-event", "Synthetic successful question"],
+        key,
+      );
+      expect(
+        (await f.db.pool.query("SELECT count(*) n FROM questions")).rows[0].n,
+      ).toBe(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+check(
+  "holds verified membership rows until commit and denies the next command after concurrent revocation",
+  async () => {
+    const { mutateCommunity } = await import("../../services/community");
+    const f = await fixture();
+    let release = () => {};
+    try {
+      const now = new Date().toISOString(),
+        details = {
+          ...blankDetails("club-a", "lead-a", now),
+          status: "published",
+          eventDate: addDays(todayIST(), 7),
+        },
+        actor = {
+          id: "lead-a",
+          name: "Lead",
+          email: "lead-a@pilot.test",
+          collegeId: "alpha",
+          collegeName: "Alpha",
+          year: 2,
+          pilot: false,
+        };
+      await f.db.pool.query(
+        "INSERT INTO events VALUES('alpha','permission-event','club-a','lead-a','published',$1,$2)",
+        [
+          now,
+          JSON.stringify({
+            id: "permission-event",
+            title: "Synthetic permission event",
+            type: "event",
+            club: "Pilot club A",
+            initials: "CA",
+            venue: "Venue to be confirmed",
+            date: details.eventDate,
+            time: details.startTime,
+            details,
+          }),
+        ],
+      );
+      let entered = () => {};
+      const ready = new Promise<void>((r) => (entered = r)),
+        gate = new Promise<void>((r) => (release = r));
+      const held = f.db.withCommunityWrite(
+        actor,
+        "postUpdate",
+        [
+          "permission-event",
+          "general",
+          "A synthetic update authorised before revocation.",
+        ],
+        async () => {
+          entered();
+          await gate;
+          return mutateCommunity(
+            f.db,
+            actor,
+            "postUpdate",
+            [
+              "permission-event",
+              "general",
+              "A synthetic update authorised before revocation.",
+            ],
+            crypto.randomUUID(),
+          );
+        },
+      );
+      await ready;
+      const revoked = f.db.pool.query(
+        "DELETE FROM club_memberships /* scoped-revoke */ WHERE college_id='alpha' AND user_id='lead-a' AND club_id='club-a'",
+      );
+      let blocked = false;
+      for (let i = 0; i < 100; i++) {
+        const r = await f.db.pool.query(
+          "SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND query LIKE '%scoped-revoke%' AND wait_event_type='Lock'",
+        );
+        if (r.rowCount) {
+          blocked = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      release();
+      await held;
+      await revoked;
+      expect(blocked).toBe(true);
+      await expect(
+        mutateCommunity(
+          f.db,
+          actor,
+          "postUpdate",
+          [
+            "permission-event",
+            "general",
+            "This command must fail after role revocation.",
+          ],
+          crypto.randomUUID(),
+        ),
+      ).rejects.toMatchObject({ code: "PERMISSION" });
+      expect(
+        (await f.db.pool.query("SELECT count(*) n FROM event_updates")).rows[0]
+          .n,
+      ).toBe(1);
+    } finally {
+      release();
+      await f.close();
+    }
+  },
+);

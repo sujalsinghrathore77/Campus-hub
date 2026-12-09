@@ -18,7 +18,11 @@ export async function connectPostgres(
     throw new Error(
       "Pool must be 1–50 per instance; budget all instances against provider limits",
     );
+  const guard = settings.CAMPUS_COMMUNITY_GUARD ?? "event";
+  if (!["college", "event"].includes(guard))
+    throw new Error("Invalid community guard configuration");
   const db = new PostgresDatabase({
+    communityGuard: guard as "college" | "event",
     connectionString,
     max,
     ...(!local ? { ssl: { rejectUnauthorized: true } } : {}),

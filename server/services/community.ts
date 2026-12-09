@@ -100,6 +100,10 @@ export async function mutateCommunity(
     "VALIDATION",
     "Check the operation field types.",
   );
+  if (db.withCommunityWrite && !db.inCommunityWrite)
+    return db.withCommunityWrite(account, operation, args, () =>
+      mutateCommunity(db, account, operation, args, requestId),
+    );
   const fingerprint = JSON.stringify([operation, args]);
   for (let attempt = 0; attempt < 5; attempt++) {
     const scope: Scope = { operation };
@@ -281,7 +285,8 @@ export async function mutateCommunity(
         if (event?.details.posterId) {
           const asset = await db
             .prepare(
-              "SELECT club_id FROM poster_assets WHERE college_id=? AND id=? AND status='uploaded'",
+              "SELECT club_id FROM poster_assets WHERE college_id=? AND id=? AND status='uploaded'" +
+                (db.scopedCommunityWrite ? " FOR SHARE" : ""),
             )
             .bind(account.collegeId, event.details.posterId)
             .first<{ club_id: string }>();

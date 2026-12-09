@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer } from "node:http";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { PostgresDatabase } from "../data/postgres/database";
@@ -15,11 +16,55 @@ if (
   throw new Error("Local synthetic benchmark only");
 const db = new PostgresDatabase({
     connectionString: url,
-    max: 2,
-    connectionTimeoutMillis: 250,
+    communityGuard: (process.env.CAMPUS_BENCH_COMMUNITY_GUARD ?? "college") as
+      "college" | "event",
+    max: Number(process.env.CAMPUS_BENCH_POOL_MAX ?? 2),
+    connectionTimeoutMillis: Number(process.env.CAMPUS_BENCH_ACQUIRE_MS ?? 250),
     idleTimeoutMillis: 10000,
   }),
   env = { DB: db, DATA: postgresRuntime(db) };
+const tracing = new AsyncLocalStorage<{ guardConflicts: number }>();
+const originalBatch = db.batch.bind(db);
+db.batch = async (statements) => {
+  try {
+    return await originalBatch(statements);
+  } catch (e) {
+    if (/REVISION_CONFLICT/.test((e as Error).message)) {
+      const t = tracing.getStore();
+      if (t) t.guardConflicts++;
+    }
+    throw e;
+  }
+};
+// Local diagnostic only: retain typed database errors without query parameters.
+db.pool.on("connect", (client) => {
+  const query = client.query.bind(client);
+  client.query = ((...args: any[]) => {
+    const fail = (e: any) => {
+      console.error(
+        JSON.stringify({
+          type: "bench_database_error",
+          code: e.code ?? e.name,
+          message: String(e.message).slice(0, 140),
+          operation: String(args[0]).split(/\s/)[0],
+        }),
+      );
+    };
+    const cb = args.at(-1);
+    if (typeof cb === "function")
+      args[args.length - 1] = (e: any, r: any) => {
+        if (e) fail(e);
+        cb(e, r);
+      };
+    const r = (query as any)(...args);
+    return r?.catch
+      ? r.catch((e: any) => {
+          fail(e);
+          throw e;
+        })
+      : r;
+  }) as typeof client.query;
+});
 let inflight = 0;
 const server = createServer(async (req, res) => {
   inflight++;
@@ -47,7 +92,9 @@ const server = createServer(async (req, res) => {
       "oai-authenticated-user-id": id,
       "oai-authenticated-user-email": id + "@invalid.test",
       "oai-authenticated-user-full-name": "Synthetic student",
-      "CF-Connecting-IP": "198.18." + Math.floor((n - 1) / 100) + ".1",
+      "CF-Connecting-IP":
+        process.env.CAMPUS_BENCH_NAT_IP ??
+        "198.18." + Math.floor((n - 1) / 100) + ".1",
     });
     for (const k of ["content-type", "x-campusevent-csrf", "idempotency-key"])
       if (req.headers[k]) headers.set(k, String(req.headers[k]));
@@ -62,15 +109,22 @@ const server = createServer(async (req, res) => {
       }
       chunks.push(chunk);
     }
-    const response = await api(
-      new Request("http://127.0.0.1:" + port + req.url, {
-        method: req.method,
-        headers,
-        body: ["GET", "HEAD"].includes(req.method ?? "GET")
-          ? undefined
-          : Buffer.concat(chunks),
-      }),
-      env,
+    const trace = { guardConflicts: 0 };
+    const response = await tracing.run(trace, () =>
+      api(
+        new Request("http://127.0.0.1:" + port + req.url, {
+          method: req.method,
+          headers,
+          body: ["GET", "HEAD"].includes(req.method ?? "GET")
+            ? undefined
+            : Buffer.concat(chunks),
+        }),
+        env,
+      ),
+    );
+    response.headers.set(
+      "X-Campus-Guard-Conflicts",
+      String(trace.guardConflicts),
     );
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));

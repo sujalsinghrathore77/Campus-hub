@@ -1,4 +1,7 @@
 import pg from "pg";
+import { createWriteStream } from "node:fs";
+import { blankDetails } from "../../src/data/communityFixtures";
+import { addDays, todayIST } from "../../src/features/bookings/bookingCalendar";
 import { PostgresDatabase } from "../data/postgres/database";
 import { migratePostgres } from "../data/postgres/migrate";
 import { spawn } from "node:child_process";
@@ -38,12 +41,18 @@ process.on("exit", () => {
 const mode = process.argv[2] ?? "soak",
   duration = Number(process.argv[3] ?? 1800),
   rps = Number(process.argv[4] ?? 20),
-  out = "../retirement-milestone";
+  out = process.env.CAMPUS_EVIDENCE_DIR ?? "../retirement-milestone";
 await mkdir(out, { recursive: true });
 const stamp = crypto.randomUUID().replaceAll("-", ""),
   role = "campus_bench_" + stamp.slice(0, 16),
   password = randomBytes(24).toString("hex"),
   key = randomBytes(32).toString("hex");
+const mixed = mode === "mixed",
+  sustained = mode === "sustained",
+  capacityModel = mixed || mode === "nat",
+  serverConnections = capacityModel ? 50 : 5,
+  instanceCount = capacityModel ? 1 : 4,
+  clientDeadline = capacityModel ? 30000 : 7000;
 const gatewayPort = mode === "soak" ? 18801 : 18800,
   workerBase = mode === "soak" ? 18910 : 18810,
   poolPort = mode === "soak" ? 56433 : 56432;
@@ -54,30 +63,97 @@ const direct =
 if (du.hostname !== "127.0.0.1" || du.pathname !== "/campus_test_scale")
   throw new Error("Local synthetic database only");
 const control = new pg.Pool({ connectionString: direct, max: 2 });
-const schemas = (
-  await control.query(
-    "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'scale_load_%' ORDER BY oid DESC LIMIT 10",
-  )
-).rows;
 let schema = "";
-for (const row of schemas) {
-  if (!/^scale_load_[a-f0-9]+$/.test(row.nspname)) continue;
-  const n = Number(
-    (await control.query(`SELECT count(*) n FROM ${row.nspname}.users`)).rows[0]
-      .n,
-  );
-  if (n === 500000) {
-    schema = row.nspname;
-    break;
+if (process.env.CAMPUS_BENCH_FRESH === "1") {
+  schema = "nat_load_" + stamp;
+  await control.query("CREATE SCHEMA " + schema);
+} else {
+  const schemas = (
+    await control.query(
+      "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'scale_load_%' ORDER BY oid DESC LIMIT 10",
+    )
+  ).rows;
+
+  for (const row of schemas) {
+    if (!/^scale_load_[a-f0-9]+$/.test(row.nspname)) continue;
+    const n = Number(
+      (await control.query(`SELECT count(*) n FROM ${row.nspname}.users`))
+        .rows[0].n,
+    );
+    if (n === 500000) {
+      schema = row.nspname;
+      break;
+    }
   }
+  if (!schema) throw new Error("Seed 500k first");
 }
-if (!schema) throw new Error("Seed 500k first");
 const migrated = new PostgresDatabase({
   connectionString: direct,
   max: 2,
   options: "-c search_path=" + schema + ",public",
 });
 await migratePostgres(migrated);
+if (process.env.CAMPUS_BENCH_FRESH === "1") {
+  const now = new Date().toISOString();
+  await migrated.pool.query(
+    "INSERT INTO colleges VALUES('c1','Synthetic single college',0,0)",
+  );
+  await migrated.pool.query(
+    "INSERT INTO users SELECT 'u'||i,'u'||i||'@invalid.test','Synthetic student',$1 FROM generate_series(1,5000)i",
+    [now],
+  );
+  await migrated.pool.query(
+    "INSERT INTO college_memberships SELECT 'c1','u'||i,1,1 FROM generate_series(1,5000)i",
+  );
+  await migrated.pool.query(
+    "INSERT INTO clubs VALUES('c1','club1','Synthetic club','SC',1)",
+  );
+  await migrated.pool.query(
+    "INSERT INTO club_memberships VALUES('c1','lead1','club1','u1','lead')",
+  );
+  await migrated.pool.query(
+    "INSERT INTO venue_resources VALUES('c1','v1','Synthetic room',$1,540,1200,30,'[]')",
+    [
+      JSON.stringify({
+        id: "v1",
+        name: "Synthetic room",
+        department: "CS",
+        capacity: 10000,
+      }),
+    ],
+  );
+  const details = {
+    ...blankDetails("club1", "u1", now),
+    status: "published",
+    capacity: null,
+    seedRegistrationCount: 0,
+    seedInterestedCount: 0,
+    eventDate: "2030-12-20",
+    startTime: "16:00",
+    endTime: "20:00",
+    registrationOpensAt: "2026-01-01T00:00:00Z",
+    registrationClosesAt: "2030-12-20T00:00:00Z",
+    waitlistEnabled: true,
+  };
+  await migrated.pool.query(
+    "INSERT INTO events VALUES('c1','hot','club1','u1','published',$1,$2)",
+    [
+      now,
+      JSON.stringify({
+        id: "hot",
+        title: "Synthetic event",
+        type: "event",
+        club: "Synthetic club",
+        initials: "SC",
+        venue: "Synthetic room",
+        date: "2030-12-20",
+        time: "16:00",
+        details,
+      }),
+    ],
+  );
+}
+
 const template = JSON.parse(
   (
     await migrated.pool.query(
@@ -90,7 +166,7 @@ template.id = eventId;
 template.title = "Synthetic HTTP " + mode;
 Object.assign(template.details, {
   status: "published",
-  capacity: mode === "burst" ? 200 : null,
+  capacity: ["burst", "nat"].includes(mode) ? 200 : null,
   seedRegistrationCount: 0,
   seedInterestedCount: 0,
   eventDate: "2030-12-20",
@@ -123,12 +199,125 @@ await control.query(
 );
 await control.query("ALTER ROLE " + role + " SET statement_timeout='5s'");
 await control.query("ALTER ROLE " + role + " SET lock_timeout='2s'");
+
+const shardIds: string[] = [],
+  approvalIds: string[] = [],
+  bookVenues: string[] = [];
+if (mixed || sustained) {
+  const today = todayIST(),
+    reqs = sustained ? 3000 : 250;
+  for (let i = 0; i < 50; i++) {
+    const id = eventId + "-shard-" + i;
+    shardIds.push(id);
+    const e = structuredClone(template);
+    e.id = id;
+    e.details.capacity = null;
+    await migrated.pool.query(
+      "INSERT INTO events VALUES('c1',$1,'club1','u1','published',$2,$3)",
+      [id, new Date().toISOString(), JSON.stringify(e)],
+    );
+  }
+  const venues: string[] = [];
+  for (let i = 0; i < 100; i++) {
+    const id = "bench-" + stamp + "-v" + i;
+    venues.push(id);
+    if (i >= 50) bookVenues.push(id);
+    const v = {
+      id,
+      name: "Synthetic venue " + i,
+      department: "CS",
+      capacity: 10000,
+    };
+    await migrated.pool.query(
+      "INSERT INTO venue_resources VALUES('c1',$1,$2,$3,540,1200,30,'[]')",
+      [id, v.name, JSON.stringify(v)],
+    );
+    await migrated.pool.query(
+      "INSERT INTO workflow_chains VALUES('c1',$1,1,$2)",
+      [
+        id,
+        JSON.stringify([
+          {
+            id: "faculty",
+            role: "faculty",
+            label: "Faculty coordinator",
+            position: 0,
+          },
+          {
+            id: "resource",
+            role: "resource-admin",
+            label: "Resource admin",
+            position: 1,
+          },
+        ]),
+      ],
+    );
+  }
+  for (let i = 2; i <= 501; i++)
+    await migrated.pool.query(
+      "INSERT INTO workflow_staff VALUES('c1',$1,'faculty','[\"CS\"]','[]','[]') ON CONFLICT(college_id,user_id) DO UPDATE SET role=excluded.role,departments=excluded.departments,venues=excluded.venues",
+      ["u" + i],
+    );
+  await migrated.pool.query(
+    "INSERT INTO workflow_staff VALUES('c1','u600','resource-admin','[]',$1,'[]') ON CONFLICT(college_id,user_id) DO UPDATE SET venues=excluded.venues",
+    [JSON.stringify(venues)],
+  );
+  for (let i = 751; i <= 1250; i++)
+    await migrated.pool.query(
+      "INSERT INTO club_memberships VALUES('c1',$1,'club1',$2,'lead') ON CONFLICT DO NOTHING",
+      ["bench-lead-" + i, "u" + i],
+    );
+  for (let i = 0; i < reqs; i++) {
+    const id = "approval-" + stamp + "-" + i;
+    approvalIds.push(id);
+    const date = addDays(today, 7 + Math.floor(i / 50)),
+      b = {
+        id,
+        ownerId: "u751",
+        clubId: "club1",
+        clubName: "Synthetic club",
+        venueId: venues[i % 50],
+        department: "CS",
+        eventName: "Synthetic review " + i,
+        purpose: "A synthetic student event for the isolated HTTP workload.",
+        attendees: 100,
+        date,
+        start: 10,
+        end: 12,
+        recruit: false,
+        status: "pending",
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 2 * 86400000).toISOString(),
+        revision: 1,
+        chainVersion: 1,
+        chain: [
+          {
+            id: "faculty",
+            role: "faculty",
+            label: "Faculty coordinator",
+            position: 0,
+          },
+          {
+            id: "resource",
+            role: "resource-admin",
+            label: "Resource admin",
+            position: 1,
+          },
+        ],
+        step: 0,
+      };
+    await migrated.pool.query(
+      "INSERT INTO booking_requests VALUES('c1',$1,'u751',$2,$3,600,720,'pending',$4,$5)",
+      [id, b.venueId, date, b.expiresAt, JSON.stringify(b)],
+    );
+  }
+}
 const local = ".local-data/pool-" + stamp;
 await mkdir(local, { recursive: true });
 await writeFile(local + "/users.txt", `"${role}" "${password}"\n`, {
   mode: 0o600,
 });
-const config = `[databases]\ncampus_test_scale = host=127.0.0.1 port=55432 dbname=campus_test_scale user=${role} password=${password}\n[pgbouncer]\nlisten_addr=127.0.0.1\nlisten_port=${poolPort}\nunix_socket_dir=\nauth_type=plain\nauth_file=${process.cwd()}/${local}/users.txt\npool_mode=transaction\ndefault_pool_size=5\nmax_db_connections=5\nmax_user_connections=5\nreserve_pool_size=0\nmax_client_conn=200\nquery_wait_timeout=2\nquery_timeout=5\nserver_idle_timeout=30\nadmin_users=${role}\nlog_connections=0\nlog_disconnections=0\nlog_pooler_errors=1\n`;
+const config = `[databases]\ncampus_test_scale = host=127.0.0.1 port=55432 dbname=campus_test_scale user=${role} password=${password}\n[pgbouncer]\nlisten_addr=127.0.0.1\nlisten_port=${poolPort}\nunix_socket_dir=\nauth_type=plain\nauth_file=${process.cwd()}/${local}/users.txt\npool_mode=transaction\ndefault_pool_size=${serverConnections}\nmax_db_connections=${serverConnections}\nmax_user_connections=${serverConnections}\nreserve_pool_size=0\nmax_client_conn=200\nquery_wait_timeout=2\nquery_timeout=5\nserver_idle_timeout=30\nadmin_users=${role}\nlog_connections=0\nlog_disconnections=0\nlog_pooler_errors=1\n`;
 await writeFile(local + "/pgbouncer.ini", config, { mode: 0o600 });
 const poollog = await open(out + "/pgbouncer-" + mode + ".log", "w"),
   bouncer = spawn(
@@ -179,6 +368,8 @@ async function startWorker(slot: number) {
           CAMPUS_TEST_POSTGRES_URL: poolURL.href,
           CAMPUS_BENCH_KEY: key,
           CAMPUS_BENCH_PORT: String(port),
+          CAMPUS_BENCH_POOL_MAX: capacityModel ? "50" : "2",
+          CAMPUS_BENCH_ACQUIRE_MS: capacityModel ? "10000" : "250",
         },
         stdio: ["ignore", instanceLog.fd, instanceLog.fd, "ipc"],
       },
@@ -211,7 +402,7 @@ async function startWorker(slot: number) {
   workers[slot] = w;
   generations++;
 }
-for (let i = 0; i < 4; i++) await startWorker(i);
+for (let i = 0; i < instanceCount; i++) await startWorker(i);
 let rotate = 0,
   firstAdmission = Infinity,
   lastAdmission = 0,
@@ -235,7 +426,7 @@ const gateway = createServer(async (req, res) => {
         "X-CampusEvent-CSRF": "same-origin",
       },
       body: req.method === "POST" ? await collect(req) : undefined,
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(capacityModel ? 29000 : 6000),
     });
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
@@ -262,6 +453,7 @@ type Result = {
   ms: number;
   requestId?: string;
   registration?: string;
+  guardConflicts?: number;
 };
 function call(
   index: number,
@@ -277,7 +469,7 @@ function call(
         {
           method: body ? "POST" : "GET",
           agent,
-          signal: AbortSignal.timeout(7000),
+          signal: AbortSignal.timeout(clientDeadline),
           headers: {
             Cookie: cookies[index % 5000],
             "Content-Type": "application/json",
@@ -296,6 +488,9 @@ function call(
                 code: value.error?.code,
                 requestId: String(res.headers["x-request-id"] ?? ""),
                 registration: value.result?.status,
+                guardConflicts: Number(
+                  res.headers["x-campus-guard-conflicts"] ?? 0,
+                ),
                 ms: performance.now() - t,
               });
             } catch {
@@ -343,32 +538,268 @@ const stats = (rows: Result[]) => ({
   missingRequestIds: rows.filter((r) => r.status && !r.requestId).length,
 });
 const base = {
-  population: 500000,
+  population: process.env.CAMPUS_BENCH_FRESH === "1" ? 5000 : 500000,
+  communityGuard: process.env.CAMPUS_BENCH_COMMUNITY_GUARD ?? "college",
+  isolatedFreshSchema: process.env.CAMPUS_BENCH_FRESH === "1",
+  ipMapping: process.env.CAMPUS_BENCH_NAT_IP ?? "50 synthetic NATs",
+  sourcePolicy:
+    process.env.CAMPUS_BENCH_OLD_API === "1" ? "captured-before" : "current",
   pgbouncer: "1.26.1",
   poolMode: "transaction",
-  serverConnections: 5,
-  instances: 4,
-  applicationPoolPerInstance: 2,
-  applicationAcquireTimeoutMs: 250,
+  serverConnections,
+  instances: instanceCount,
+  applicationPoolPerInstance: capacityModel ? 50 : 2,
+  applicationAcquireTimeoutMs: capacityModel ? 10000 : 250,
   poolerQueryWaitTimeoutMs: 2000,
   poolerQueryTimeoutMs: 5000,
-  httpClientDeadlineMs: 7000,
+  httpClientDeadlineMs: clientDeadline,
   identity:
-    "Local-only signed synthetic cookies; roles/college from DB; 50 server-mapped synthetic NATs",
+    "Local-only signed synthetic cookies; roles/college from DB; server-controlled synthetic NAT/IP mapping",
   scope:
-    "Real loopback HTTP gateway+4 child processes+PgBouncer+container Postgres; no hosted/WAN claim",
+    "Real loopback HTTP gateway+configured child process count+PgBouncer+container Postgres; no hosted/WAN claim",
 };
+
+const parentTimer = setInterval(
+  () =>
+    memory.push({
+      at: performance.now(),
+      slot: "gateway",
+      generation: process.pid,
+      type: "memory",
+      ...process.memoryUsage(),
+    }),
+  5000,
+);
+const raw = createWriteStream(out + "/raw-" + mode + "-" + stamp + ".jsonl", {
+  flags: "wx",
+});
+const retained: any[] = [];
+function operation(index: number, kind: string, seq: number) {
+  let user = 2000 + (seq % 500),
+    path = "/api/mutations",
+    body: any;
+  const event = shardIds[((seq % 50) + Math.floor(seq / 500)) % 50];
+  const keyId = "bench-" + stamp + "-" + index;
+  if (kind === "register")
+    body = { operation: "register", args: [event, true] };
+  else if (kind === "ask")
+    body = {
+      operation: "ask",
+      args: [
+        event,
+        "Synthetic discussion question " + index + " about the programme.",
+      ],
+    };
+  else if (kind === "approve") {
+    user = 1 + (seq % 250);
+    path = "/api/workflow";
+    body = {
+      kind: "decide",
+      key: keyId,
+      id: approvalIds[seq],
+      expectedRevision: 1,
+      stepId: "faculty",
+      decision: "approve",
+      reason: "Synthetic faculty review completed.",
+    };
+  } else if (kind === "submit") {
+    user = 750 + (seq % 250);
+    path = "/api/workflow";
+    body = {
+      kind: "submit",
+      key: keyId,
+      clubId: "club1",
+      venueId: bookVenues[seq % 50],
+      eventName: "Synthetic submitted event " + seq,
+      purpose:
+        "A synthetic programme for the isolated single-college HTTP workload.",
+      attendees: 100,
+      date: addDays(todayIST(), 7 + Math.floor(seq / 50)),
+      start: 16,
+      end: 18,
+      recruit: false,
+    };
+  } else if (kind === "feed") path = "/api/data/feed";
+  else if (kind === "availability")
+    path =
+      "/api/bookings/availability?venueId=" +
+      bookVenues[seq % 50] +
+      "&date=" +
+      addDays(todayIST(), 7);
+  else path = "/api/session?limit=20";
+  return { user, path, body, keyId };
+}
+async function measured(index: number, kind: string, seq: number, attempt = 0) {
+  const op = operation(index, kind, seq),
+    t = performance.now(),
+    r = await call(op.user, op.path, op.body, op.keyId);
+  const row = { index, kind, sequence: seq, attempt, atMs: t, ...r };
+  retained.push(row);
+  raw.write(JSON.stringify(row) + "\n");
+  return row;
+}
 try {
-  if (mode === "burst") {
+  if (mixed) {
+    const concurrency = Number(process.env.CAMPUS_BENCH_CONCURRENCY ?? 50),
+      total = 1000,
+      kinds = ["register", "approve", "submit", "ask"],
+      start = performance.now();
+    let cursor = 0;
+    const first: any[] = [];
+    await Promise.all(
+      Array.from({ length: concurrency }, async () => {
+        while (cursor < total) {
+          const i = cursor++;
+          first[i] = await measured(i, kinds[i % 4], Math.floor(i / 4));
+        }
+      }),
+    );
+    const firstMs = performance.now() - start;
+    const failed = first.filter((r) => r.status !== 200);
+    let ri = 0;
+    await Promise.all(
+      Array.from({ length: 20 }, async () => {
+        while (ri < failed.length) {
+          const row = failed[ri++];
+          for (let n = 1; n <= 3; n++) {
+            const retry = await measured(row.index, row.kind, row.sequence, n);
+            if (retry.status === 200) break;
+          }
+        }
+      }),
+    );
+    const result = {
+      ...base,
+      mode,
+      concurrency,
+      total,
+      elapsedMs: firstMs,
+      throughputRps: (total * 1000) / firstMs,
+      initial: stats(first),
+      internalGuardConflicts: first.reduce(
+        (n, r) => n + (r.guardConflicts ?? 0),
+        0,
+      ),
+      guardRetryRequestRate:
+        first.filter((r) => r.guardConflicts > 0).length / total,
+      clientRetryRequestRate: failed.length / total,
+      byKind: Object.fromEntries(
+        kinds.map((k) => [k, stats(first.filter((r) => r.kind === k))]),
+      ),
+      allAttempts: stats(retained),
+      rawSamples: retained.length,
+      memorySamples: memory,
+    };
+    await writeFile(
+      out + "/mixed-" + concurrency + ".json",
+      JSON.stringify(result, null, 2),
+    );
+    console.log(JSON.stringify(result));
+  } else if (sustained) {
+    let start = performance.now();
+    const pending = new Set<Promise<void>>(),
+      counts: Record<string, number> = {},
+      warmup = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await call(
+        2000 + i,
+        "/api/bookings/availability?venueId=" +
+          bookVenues[i] +
+          "&date=" +
+          addDays(todayIST(), 7),
+      );
+      warmup.push(r);
+    }
+    start = performance.now();
+    let tick = 0,
+      missed = 0,
+      lastMinute = 0;
+    while (performance.now() - start < duration * 1000) {
+      const due = start + (tick * 1000) / rps;
+      await new Promise((r) =>
+        setTimeout(r, Math.max(0, due - performance.now())),
+      );
+      const i = tick++,
+        slot = i % 20,
+        kind =
+          slot < 8
+            ? "feed"
+            : slot < 14
+              ? "availability"
+              : slot < 16
+                ? "session"
+                : slot === 16
+                  ? "register"
+                  : slot === 17
+                    ? "ask"
+                    : slot === 18
+                      ? "approve"
+                      : "submit",
+        seq = counts[kind] ?? 0;
+      counts[kind] = seq + 1;
+      if (pending.size >= 200) {
+        missed++;
+        continue;
+      }
+      const p = measured(i, kind, seq)
+        .then(() => {})
+        .finally(() => pending.delete(p));
+      pending.add(p);
+      const minute = Math.floor((performance.now() - start) / 60000);
+      if (minute > lastMinute) {
+        lastMinute = minute;
+        console.log(
+          JSON.stringify({
+            minute,
+            offered: tick,
+            returned: retained.length,
+            pending: pending.size,
+            missed,
+            pooled: stats(retained),
+            memorySamples: memory.length,
+          }),
+        );
+      }
+    }
+    await Promise.all(pending);
+    const result = {
+      ...base,
+      durationSeconds: (performance.now() - start) / 1000,
+      requestedRps: rps,
+      offered: tick,
+      missed,
+      warmup,
+      mix: counts,
+      pooled: stats(retained),
+      byKind: Object.fromEntries(
+        Object.keys(counts).map((k) => [
+          k,
+          stats(retained.filter((r) => r.kind === k)),
+        ]),
+      ),
+      memorySamples: memory,
+      rawSamples: retained.length,
+      recycles: 0,
+    };
+    await writeFile(out + "/sustained.json", JSON.stringify(result, null, 2));
+    console.log(
+      JSON.stringify({
+        ...result,
+        memorySamples: "retained in sustained.json",
+      }),
+    );
+  } else if (["burst", "nat"].includes(mode)) {
+    const count =
+      mode === "nat" ? Number(process.env.CAMPUS_BENCH_USERS ?? 5000) : 5000;
     const rows: Result[] = [],
       started = performance.now(),
       promises: Promise<void>[] = [];
-    for (let group = 0; group < 200; group++) {
+    for (let group = 0; group < Math.ceil(count / 25); group++) {
       const due = started + group * 45;
       await new Promise((r) =>
         setTimeout(r, Math.max(0, due - performance.now())),
       );
-      for (let j = 0; j < 25; j++) {
+      for (let j = 0; j < Math.min(25, count - group * 25); j++) {
         const i = group * 25 + j;
         promises.push(
           call(i, "/api/mutations", {
@@ -386,7 +817,7 @@ try {
       initialAdmissions = admissions;
     const retryRows: Result[] = [];
     let cursor = 0;
-    const failed = rows
+    const failed = (mode === "nat" ? [] : rows)
       .map((r, i) => ({ r, i }))
       .filter((x) => x.r.status !== 200);
     await Promise.all(
@@ -419,7 +850,7 @@ try {
     ).rows[0];
     const report = {
       ...base,
-      offered: 5000,
+      offered: count,
       offeredMs,
       initialAdmissions,
       totalAdmissionsIncludingRetries: admissions,
@@ -430,7 +861,17 @@ try {
       counts,
       unique,
     };
-    await writeFile(out + "/http-burst.json", JSON.stringify(report, null, 2));
+    await writeFile(
+      out +
+        (mode === "nat"
+          ? "/nat-" +
+            count +
+            "-" +
+            (process.env.CAMPUS_BENCH_POLICY ?? "before") +
+            ".json"
+          : "/http-burst.json"),
+      JSON.stringify(report, null, 2),
+    );
     console.log(JSON.stringify(report));
   } else if (mode === "exhaustion") {
     const blockers = Array.from(
@@ -609,6 +1050,8 @@ try {
     );
   } else throw new Error("Unknown mode");
 } finally {
+  clearInterval(parentTimer);
+  await new Promise<void>((resolve) => raw.end(resolve));
   agent.destroy();
   await new Promise<void>((r) => gateway.close(() => r()));
   for (const w of workers)
