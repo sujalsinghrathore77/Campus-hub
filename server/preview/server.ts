@@ -6,8 +6,8 @@ import { networkInterfaces } from "node:os";
 import { extname, resolve, sep } from "node:path";
 import { api } from "../http/api";
 import { drainDeliveries } from "../data/targeted/outbox";
-import { MemoryBucket } from "../testing/sqlite";
-import { accounts, previewDatabase } from "./fixtures";
+import {previewStatus} from "./status";
+import { accounts, previewDatabase, previewBucket, resetPreview } from "./fixtures";
 import { previewEnabled, previewUnavailable } from "./settings";
 const enabled = previewEnabled(process.env);
 const port = Number(process.env.CAMPUS_PREVIEW_PORT || 5182);
@@ -27,8 +27,9 @@ const hosts = new Set(
   ].map((ip) => ip + ":" + port),
 );
 const sessions = new Map<string, string>();
-let db = enabled ? previewDatabase() : null,
-  bucket = new MemoryBucket();
+const db = enabled ? previewDatabase(process.env.CAMPUS_PREVIEW_DB_FILE) : null;
+const bucket=db?previewBucket(db):undefined;
+const reachable=new Set<string>();
 const root = resolve(".local-data/preview-"+port+"/ui");
 let activeRequests = 0;
 const uuid =
@@ -49,6 +50,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(404).end();
       return;
     }
+    if(path==="/preview-status"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}).end(previewStatus(db,reachable,sessions.size));return}
     const sid =
         /\bpreview_session=([a-f0-9]+)/.exec(req.headers.cookie || "")?.[1] ||
         "",
@@ -115,12 +117,7 @@ const server = createServer(async (req, res) => {
         res.writeHead(409).end("A request is active. Retry the reset.");
         return;
       }
-      const fresh = previewDatabase();
-      const old = db;
-      db = fresh;
-      bucket = new MemoryBucket();
-      sessions.clear();
-      old.close();
+      resetPreview(db);sessions.clear();
       redirect("/__preview/workspace");
       return;
     }
@@ -223,12 +220,17 @@ for (const [index, address] of addresses.entries()) {
   const listener = index
     ? createServer(server.listeners("request")[0])
     : server;
+  const guidance="LAN connectivity check failed. Join the same private hotspot, allow the server through the firewall and turn off client isolation.";
+  listener.on("error",error=>{console.error(guidance,error.message);if(!index)process.exit(1)});
   listener.listen(port, address, async () => {
     const url = "http://" + address + ":" + port + "/";
     console.log(url);
     if (index) {
+      try{const check=await fetch(url+"preview-status",{signal:AbortSignal.timeout(2500)});if(!check.ok)throw Error(String(check.status));await check.text();reachable.add(url)}catch(error){console.warn(guidance,error);return}
       const qr = await import("qrcode-terminal" as string);
       qr.default.generate(url, { small: true });
     }
   });
 }
+
+if(process.argv.includes("--lan")&&!privateIps.length)console.warn("No private LAN interface. Connect the laptop and phones to the same private hotspot and restart preview:lan.");

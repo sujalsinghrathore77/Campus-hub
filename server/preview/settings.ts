@@ -13,7 +13,7 @@ export function previewEnabled(env: Record<string, string | undefined>) {
   return enabled;
 }
 export function previewUnavailable(path: string, enabled = false) {
-  return !enabled && (path === "/__preview" || path.startsWith("/__preview/"))
+  return !enabled && (path === "/preview-status" || path === "/__preview" || path.startsWith("/__preview/"))
     ? new Response("Not found", { status: 404 })
     : null;
 }

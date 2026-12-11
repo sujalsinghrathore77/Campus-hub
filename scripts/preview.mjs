@@ -1,3 +1,4 @@
+import {buildInfo} from "./build-info.mjs";
 import { build } from "esbuild";
 import { spawn } from "node:child_process";
 if (
@@ -23,7 +24,8 @@ if (process.argv.includes("--reset")) {
 console.log(
   "Anyone on this network can act as any fixture user. Use a private hotspot.",
 );
-const launchEnv = { ...process.env, CAMPUS_PREVIEW_IDENTITIES: "1" };
+const info=buildInfo();
+const launchEnv = { CAMPUS_BUILD_DATE:info.date,CAMPUS_BUILD_COMMIT:info.commit, ...process.env, CAMPUS_PREVIEW_IDENTITIES: "1" };
 const { build: ui } = await import("vite");
 await ui({
   build: { outDir: ".local-data/preview-"+port+"/ui", emptyOutDir: true },
