@@ -1,3 +1,4 @@
+import {demoPrefix} from "../../config/staticDemo";
 import { sharedMode, request } from "../shared/runtime";
 import type { PosterAsset } from "../../data/models";
 import { appError } from "../../lib/errors";
@@ -68,7 +69,7 @@ function openDatabase(name: string): Promise<IDBDatabase> {
   });
 }
 export class PosterStore {
-  constructor(private databaseName = "campusevent.posters.v1") {}
+  constructor(private databaseName = demoPrefix+"campusevent.posters.v1") {}
   private async transact<T>(
     mode: IDBTransactionMode,
     action: (store: IDBObjectStore) => IDBRequest<T>,

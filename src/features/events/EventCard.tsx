@@ -1,3 +1,4 @@
+import {assetUrl} from "../../config/staticDemo";
 import { sharedMode, modeBase } from "../../services/shared/runtime";
 import {
   ArrowRight,
@@ -233,7 +234,7 @@ export function EventCard({
           ) : (
             <img
               className="poster-image"
-              src="/techfest-poster.svg"
+              src={assetUrl("techfest-poster.svg")}
               alt="TechFest Opening Night, near-black poster with indigo and lime circles"
             />
           )}
@@ -260,7 +261,7 @@ export function EventCard({
                       ) : (
                         <img
                           className="full-poster"
-                          src="/techfest-poster.svg"
+                          src={assetUrl("techfest-poster.svg")}
                           alt="TechFest Opening Night, indigo and lime artwork"
                         />
                       )}

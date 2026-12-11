@@ -1,3 +1,4 @@
+import {staticBuild} from "../../config/staticDemo";
 import { Link } from "react-router-dom";
 import "./welcome.css";
 
@@ -9,7 +10,7 @@ export function Welcome() {
       <h1>Book it. Post it.<br/>Prove you were there.</h1>
       <p>One app for venues, club events and volunteering at AIT.</p>
       <Link className="welcome-primary" to="/workspace">Explore demo roles</Link>
-      <a className="welcome-login" href="/sign-in">College sign-in</a>
+      {!staticBuild && <a className="welcome-login" href="/sign-in">College sign-in</a>}
     </section>
   </main>;
 }

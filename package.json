@@ -17,7 +17,9 @@
     "capture:demo": "node scripts/e2e/capture.mjs",
     "preview:lan": "node scripts/preview.mjs --lan",
     "preview:reset": "node scripts/preview.mjs --reset",
-    "preview:local": "node scripts/preview.mjs"
+    "preview:local": "node scripts/preview.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
+    "serve:demo": "node scripts/serve-demo.mjs"
   },
   "dependencies": {
     "@stacksjs/ts-webp": "0.1.7",

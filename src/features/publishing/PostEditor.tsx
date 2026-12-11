@@ -1,3 +1,4 @@
+import {demoPrefix} from "../../config/staticDemo";
 import {demoWorkspace} from "../../services/demo/workspaceSession";
 import { readEditorRecovery, keepEditorRecovery } from "../../services/persistence/editorRecovery";
 import { samplePosterFile } from "../../services/samplePoster";
@@ -41,7 +42,7 @@ export function PostEditor({ show }: { show: Show }) {
   const [query, setQuery] = useSearchParams();
   const navigate = useNavigate();
   const event = state.events.find((e) => e.id === eventId);
-  const recoveryKey = `campusevent.shared-draft:${community.currentUser().id}:${eventId}`;
+  const recoveryKey = demoPrefix+`campusevent.shared-draft:${community.currentUser().id}:${eventId}`;
   const recovered = () => readEditorRecovery(recoveryKey, true);
   const [values, setValues] = useState<PostInput>(
     () => recovered() ?? (event ? inputFromEvent(event) : blankInput()),

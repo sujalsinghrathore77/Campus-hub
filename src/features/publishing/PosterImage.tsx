@@ -1,3 +1,4 @@
+import {assetUrl} from "../../config/staticDemo";
 import { useEffect, useState } from "react";
 import { posters } from "../../services/persistence/posters";
 export function PosterImage({
@@ -13,7 +14,7 @@ export function PosterImage({
   const [error, setError] = useState("");
   useEffect(() => {
     if (id === "bundled:srujana") {
-      setUrl("/srujana-historical-sample.jpeg");
+      setUrl(assetUrl("srujana-historical-sample.jpeg"));
       setError("");
       return;
     }

@@ -1,3 +1,4 @@
+import {demoPrefix} from "../../config/staticDemo";
 import { appError } from "../../lib/errors";
 export type StoragePort = Pick<Storage, "getItem" | "setItem">;
 let simulatedFailure: "read" | "write" | null = null;
@@ -38,10 +39,10 @@ export function writeStorage(storage: StoragePort, key: string, value: string) {
 export const browserStorage: StoragePort = {
   getItem(key) {
     simulate("read");
-    return globalThis.localStorage.getItem(key);
+    return globalThis.localStorage.getItem(demoPrefix+key);
   },
   setItem(key, value) {
     simulate("write");
-    globalThis.localStorage.setItem(key, value);
+    globalThis.localStorage.setItem(demoPrefix+key, value);
   },
 };

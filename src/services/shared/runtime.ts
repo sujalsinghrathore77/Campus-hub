@@ -1,3 +1,4 @@
+import {staticBuild} from "../../config/staticDemo";
 import {retryDelay,setRequestBusy} from "./busy";
 import {exclusiveDemo} from "../persistence/demoData";
 import type { CommunityService } from "../communityService";
@@ -5,9 +6,9 @@ import type { SharedSession } from "../../../server/types";
 import { clubs, demoUsers, memberships } from "../../data/communityFixtures";
 import { venues } from "../../data/fixtures";
 import { BOOKING_RULES } from "../../features/bookings/bookingCalendar";
-export const sharedMode =
+export const sharedMode = !staticBuild &&
   typeof location !== "undefined" && !/^\/demo(?:\/|$)/.test(location.pathname);
-export const modeBase =
+export const modeBase = staticBuild ? staticBuild.base.replace(/\/$/,"") :
   typeof location !== "undefined" && /^\/demo(?:\/|$)/.test(location.pathname)
     ? "/demo"
     : "";
@@ -28,6 +29,7 @@ async function requestInner<T>(
   body?: unknown,
   keepKey = false,
 ): Promise<T> {
+  if(staticBuild)throw Error("Shared services are unavailable in the static demo.");
   const fingerprint =
     body === undefined
       ? ""

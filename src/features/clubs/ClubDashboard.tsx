@@ -1,3 +1,4 @@
+import {assetUrl} from "../../config/staticDemo";
 import { SharedPaging } from "../../components/SharedPaging";
 import { sharedMode } from "../../services/shared/runtime";
 import { ArrowRight, Plus } from "lucide-react";
@@ -131,7 +132,7 @@ export function ClubDashboard({ show }: { show: Show }) {
                 <>
                   <img
                     className="sample-poster"
-                    src="/srujana-historical-sample.jpeg"
+                    src={assetUrl("srujana-historical-sample.jpeg")}
                     alt="Srujana live music poster showing a band collage, Saturday 24 October, 3 PM"
                   />
                   <p>

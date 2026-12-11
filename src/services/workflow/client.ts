@@ -1,3 +1,4 @@
+import {demoPrefix} from "../../config/staticDemo";
 import type {WorkflowCommitted} from "./committed";
 import {readLegacy} from "../persistence/legacyStorage";
 import {fixtureSchedule} from "../../data/fixtures";
@@ -29,6 +30,6 @@ export const workflow = {
   },
 };
 export interface BookingIntent {clubId:string;venueId:string;eventName:string;purpose:string;attendees:number}
-const intentKey="campusevent.booking-intent.v1";
+const intentKey=demoPrefix+"campusevent.booking-intent.v1";
 export function saveBookingIntent(intent:BookingIntent){sessionStorage.setItem(intentKey,JSON.stringify(intent));}
 export function readBookingIntent():BookingIntent|null{try{const s=JSON.parse(sessionStorage.getItem(intentKey)||"null");return s&&typeof s.clubId==="string"&&typeof s.purpose==="string"&&Number.isInteger(s.attendees)?s:null;}catch{return null;}}

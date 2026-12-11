@@ -1,3 +1,5 @@
+import {staticBuild} from "../config/staticDemo";
+import {StaticDemoDrawer} from "../features/workspace/StaticDemoDrawer";
 import { sharedMode, session } from "../services/shared/runtime";
 import { ArrowLeft, ArrowRight, Bookmark, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -6,11 +8,12 @@ import { useNavigationGuard } from "../app/providers/NavigationGuard";
 import { community } from "../services/communityService";
 import { Button, type Overlay } from "./ui";
 export type Show = (overlay: Overlay | null) => void;
-export function DemoToolbar({ show: _show, staff = false }: { show: Show; staff?: boolean }) {
+export function DemoToolbar({ show, staff = false }: { show: Show; staff?: boolean }) {
   const { unsaved } = useNavigationGuard();
   const user = community.currentUser();
   const lead = community.leadMemberships().length > 0;
-  if (staff) return <div className="demo-toolbar staff-demo-toolbar"><Link className="plain demo-user" to={sharedMode ? "/profile" : "/workspace"}><UsersRound size={13}/> {sharedMode ? session?.college.name : "Local demo"} · {user.name}</Link><div id="staff-toolbar-actions"/><Link className="workspace-link" to={sharedMode ? "/profile" : "/workspace"}>Switch workspace</Link>{sharedMode&&<a href="/signout-with-chatgpt?return_to=/" target="_top">Sign out</a>}</div>;
+  const controls=staticBuild && <button className="plain" onClick={()=>show({title:"Demo controls",sheet:true,body:<StaticDemoDrawer/>})}>Demo controls</button>;
+  if (staff) return <div className="demo-toolbar staff-demo-toolbar"><Link className="plain demo-user" to={sharedMode ? "/profile" : "/workspace"}><UsersRound size={13}/> {sharedMode ? session?.college.name : "Local demo"} · {user.name}</Link>{controls}<div id="staff-toolbar-actions"/><Link className="workspace-link" to={sharedMode ? "/profile" : "/workspace"}>Switch workspace</Link>{sharedMode&&<a href="/signout-with-chatgpt?return_to=/" target="_top">Sign out</a>}</div>;
   if (sharedMode)
     return (
       <div className="demo-toolbar">
@@ -41,6 +44,7 @@ export function DemoToolbar({ show: _show, staff = false }: { show: Show; staff?
       >
         <UsersRound size={13} /> Local demo · {user.name}
       </Link>
+      {controls}
       {lead ? (
         <Link to="/club" className="workspace-link">
           Club workspace <ArrowRight size={12} />

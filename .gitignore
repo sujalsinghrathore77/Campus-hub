@@ -27,3 +27,4 @@ server/generated-assets.ts
 *.zip
 /evidence/
 /coverage/
+/dist-demo/
