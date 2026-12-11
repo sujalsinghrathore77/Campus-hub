@@ -1,3 +1,4 @@
+import {previewUnavailable} from "./server/preview/settings";
 import { reviewEntryLocation } from "./src/config/reviewEntry";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -8,6 +9,7 @@ export default defineConfig({
       name: "review-entry",
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
+          if(previewUnavailable(new URL(req.url ?? "/", "http://local.test").pathname)){res.statusCode=404;res.end();return}
           const entry = reviewEntryLocation(
             new URL(req.url ?? "/", "http://local.test"),
             req.method ?? "GET",

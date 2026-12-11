@@ -9,14 +9,15 @@ export type DeliveryInput = {
   kind: string;
   title: string;
   message: string;
-  audience?: "all" | "registered";
+  audience?: "all" | "registered" | "followers";
   leads?: boolean;
   userId?: string;
 };
 export function deliveryInsert(x: DeliveryInput) {
   const now = new Date(Date.now()).toISOString();
+  const followersOnly = x.audience === "followers";
   return {
-    sql: "INSERT INTO notification_outbox(id,college_id,event_id,kind,title,message,created_at,available_at,audience_cutoff,club_id,audience_kind,with_leads) SELECT ?,?,?,?,?,?,?,?,COALESCE(MAX(id),0)+1,?,?,? FROM delivery_clock WHERE 1=1 ON CONFLICT DO NOTHING",
+    sql: "INSERT INTO notification_outbox(id,college_id,event_id,kind,title,message,created_at,available_at,audience_cutoff,club_id,audience_kind,with_leads) SELECT ?,?,?,?,?,?,?,?,COALESCE(MAX(id),0)+1,?,?,? FROM delivery_clock WHERE 1=1" + (followersOnly ? " HAVING EXISTS (SELECT 1 FROM follows WHERE college_id=? AND club_id=?)" : "") + " ON CONFLICT DO NOTHING",
     values: [
       x.id,
       x.college,
@@ -29,6 +30,7 @@ export function deliveryInsert(x: DeliveryInput) {
       x.club,
       x.userId ? "user:" + x.userId : (x.audience ?? "all"),
       x.leads ? 1 : 0,
+      ...(followersOnly ? [x.college,x.club] : []),
     ],
   };
 }
@@ -45,6 +47,7 @@ type Job = {
   kind: string;
   title: string;
   message: string;
+  created_at: string;
   cursor_order: number;
   cursor_id: string;
   audience_cutoff: number;
@@ -268,7 +271,10 @@ export async function drainDeliveries(
                 job.with_leads,
                 take,
               ];
-        const rows = job.audience_kind.startsWith("user:")
+        const rows = job.audience_kind === "followers"
+          ? (await db.prepare("SELECT 0 AS id,user_id FROM follows WHERE college_id=? AND club_id=? AND user_id>? AND created_at<=? ORDER BY user_id LIMIT ?")
+              .bind(job.college_id,job.club_id,job.cursor_id || "",job.created_at,take).all<{id:number;user_id:string}>()).results
+          : job.audience_kind.startsWith("user:")
           ? cursor < 0
             ? [{ id: 0, user_id: job.audience_kind.slice(5) }]
             : []
@@ -357,6 +363,7 @@ export async function drainDeliveries(
           }
         }
         if (rows.length) {
+          if (job.audience_kind === "followers") job.cursor_id = rows.at(-1)!.user_id;
           cursor = Number(rows.at(-1)!.id);
           audienceRows += rows.length;
         } else if (job.kind.startsWith("cancellation:")) {

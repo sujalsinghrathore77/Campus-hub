@@ -1,3 +1,4 @@
+import { localVolunteer } from "./local";
 import { request, sharedMode } from "../shared/runtime";
 import type {
   VolunteerCommand,
@@ -5,33 +6,30 @@ import type {
   ApplicantPage,
   VolunteerHub,
 } from "./contracts";
-const safe = () => {
-  if (!sharedMode)
-    throw Error("Real volunteering is available only in shared mode.");
-};
 export const volunteering = {
   roles: (params: Record<string, string> = {}) => {
-    safe();
+    if (!sharedMode) return Promise.resolve(localVolunteer.roles(params));
     return request<RolePage>(
       "/api/volunteering/roles?" + new URLSearchParams(params),
     );
   },
   applicants: (roleId: string, cursor = "") => {
-    safe();
+    if (!sharedMode) return Promise.resolve(localVolunteer.applicants(roleId));
     return request<ApplicantPage>(
       "/api/volunteering/applicants?" + new URLSearchParams({ roleId, cursor }),
     );
   },
   hub: () => {
-    safe();
+    if (!sharedMode) return Promise.resolve(localVolunteer.hub());
     return request<VolunteerHub>("/api/volunteering/hub");
   },
   command: async (command: VolunteerCommand) => {
-    safe();
-    const result = await request<{ roleId: string; status: string }>(
-      "/api/volunteering",
-      command,
-    );
+    const result = !sharedMode
+      ? await localVolunteer.command(command)
+      : await request<{ roleId: string; status: string }>(
+          "/api/volunteering",
+          command,
+        );
     window.dispatchEvent(new Event("campusevent:volunteer-change"));
     return result;
   },

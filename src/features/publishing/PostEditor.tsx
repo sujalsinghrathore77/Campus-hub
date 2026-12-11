@@ -1,3 +1,4 @@
+import {demoWorkspace} from "../../services/demo/workspaceSession";
 import { readEditorRecovery, keepEditorRecovery } from "../../services/persistence/editorRecovery";
 import { samplePosterFile } from "../../services/samplePoster";
 import { sharedMode } from "../../services/shared/runtime";
@@ -96,9 +97,17 @@ export function PostEditor({ show }: { show: Show }) {
         <Link to={`/club/posts/${event.id}`}>Manage event</Link>
       </div>
     );
-  const club = clubs.find((c) => c.id === event.details.clubId)!;
+  const club = clubs.find((c) => c.id === event.details.clubId) ?? {name:event.club};
   const set = <K extends keyof PostInput>(key: K, value: PostInput[K]) => {
-    setValues((v) => ({ ...v, [key]: value }));
+    setValues((v) => {
+      const next = { ...v, [key]: value };
+      const start = (input:PostInput) => Date.parse(input.eventDate+"T"+input.startTime+":00+05:30");
+      if ((key === "eventDate" || key === "startTime") && Number.isFinite(start(next))) {
+        if (!v.registrationClosesAt || Date.parse(v.registrationClosesAt) === start(v)) next.registrationClosesAt = new Date(start(next)).toISOString();
+        if (!v.registrationOpensAt) next.registrationOpensAt = event.details.createdAt;
+      }
+      return next;
+    });
     setNotice("");
     setError("");
   };
@@ -218,9 +227,7 @@ export function PostEditor({ show }: { show: Show }) {
       if (issues.length) throw new Error(issues.join(" "));
       await community.publish(event!.id);
       show({
-        title: sharedMode
-          ? "Published to the college feed"
-          : "Published to the demo feed",
+        title: "Posted. Students can now see it.",
         body: (
           <>
             <p>
@@ -228,6 +235,15 @@ export function PostEditor({ show }: { show: Show }) {
                 ? "Your event is now visible to students with access to this college pilot."
                 : "Your event is now visible in the student panel in this browser."}
             </p>
+            <Button onClick={() => {show(null);
+              if(!sharedMode)demoWorkspace.select("student");
+              if(sharedMode && document.querySelector("[data-preview-workspace]")){
+                const form=document.createElement("form");form.method="post";form.action="/__preview/session";
+                for(const [name,value] of [["user","asha"],["event",event!.id]]){const field=document.createElement("input");field.type="hidden";field.name=name;field.value=value;form.append(field)}
+                document.body.append(form);form.submit();return;
+              }
+              navigate("/events/"+event!.id)}}>View as student</Button>
+            <Button onClick={() => {show(null);navigate("/club/volunteering?eventId="+encodeURIComponent(event!.id))}}>Add volunteer call</Button>
             <p className="muted">
               {sharedMode
                 ? "The feed refreshes every 30 seconds and when the app regains focus. Students can also refresh manually."

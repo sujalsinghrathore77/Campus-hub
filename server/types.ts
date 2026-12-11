@@ -43,6 +43,7 @@ export interface Bucket {
   delete(key: string): Promise<void>;
 }
 export interface Env {
+  CAMPUS_PREVIEW_IDENTITIES?: string;
   CAMPUS_ACCOUNT_DELETION_GRACE_HOURS?: string;
   CAMPUS_GOOGLE_SIGNIN_PATH?: string;
   CAMPUS_RATE_UNAUTH_IP_LIMIT?: string;

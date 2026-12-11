@@ -20,6 +20,7 @@ export function initialiseDemoSession(
   }
   if (readStorage(storage, COMMUNITY_KEY) !== null) return;
   const state = readCommunity(storage);
+  state.follows.push({userId:"student-asha",clubId:"ieee"});
   for (const event of state.events) {
     const offset: Record<string, number> = { techfest: 2, robo: 5, alumni: 7 };
     if (!(event.id in offset)) continue;

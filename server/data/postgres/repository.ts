@@ -128,7 +128,7 @@ export class PostgresRepository {
       JSON.stringify([cursor, limit]),
       async () => {
         const rows = await this.db.pool.query(
-          `SELECT e.data FROM events e WHERE e.college_id=$1 AND e.status='published' AND ($2::text IS NULL OR e.created_at<$2 OR(e.created_at=$2 AND e.id>$3)) ORDER BY e.created_at DESC,e.id LIMIT $4`,
+          `SELECT e.data,e.created_at FROM events e WHERE e.college_id=$1 AND e.status='published' AND ($2::text IS NULL OR e.created_at<$2 OR(e.created_at=$2 AND e.id>$3)) ORDER BY e.created_at DESC,e.id LIMIT $4`,
           [
             a.collegeId,
             cursor?.createdAt ?? null,
@@ -142,7 +142,7 @@ export class PostgresRepository {
           items: page.map((r) => data<EventPost>(r)),
           next: more
             ? {
-                createdAt: JSON.parse(page.at(-1)!.data).details.createdAt,
+                createdAt: page.at(-1)!.created_at,
                 id: JSON.parse(page.at(-1)!.data).id,
               }
             : null,

@@ -101,12 +101,15 @@ export async function volunteerRoles(
     id = q.get("roleId") ?? "",
     mine = q.get("manage") === "1",
     c = decodeCursor(q.get("cursor") ?? "");
+  const club=q.get("clubId")??"";
+  if(mine && club)await lead(db,a,club);
+  const pending=mine && club ? await one(db,"SELECT count(*) total FROM volunteer_role_applications x JOIN volunteer_roles r ON r.college_id=x.college_id AND r.id=x.role_id WHERE r.college_id=? AND r.club_id=? AND x.status='applied'",a.collegeId,club):null;
   const rows = await many(
     db,
     roleSelect +
-      ` WHERE r.college_id=? AND (?='' OR r.event_id=?) AND (?='' OR r.id=?) AND ${mine ? "EXISTS(SELECT 1 FROM club_memberships cm WHERE cm.college_id=r.college_id AND cm.club_id=r.club_id AND cm.user_id=? AND cm.role='lead')" : visible} AND (?='' OR r.created_at>? OR(r.created_at=? AND r.id>?)) ORDER BY r.created_at,r.id LIMIT 21`,
+      ` WHERE r.college_id=? AND (?='' OR r.club_id=?) AND (?='' OR r.event_id=?) AND (?='' OR r.id=?) AND ${mine ? "EXISTS(SELECT 1 FROM club_memberships cm WHERE cm.college_id=r.college_id AND cm.club_id=r.club_id AND cm.user_id=? AND cm.role='lead')" : visible} AND (?='' OR r.created_at>? OR(r.created_at=? AND r.id>?)) ORDER BY r.created_at,r.id LIMIT 21`,
     a.id,
-    a.collegeId,
+    a.collegeId,club,club,
     event,
     event,
     id,
@@ -120,6 +123,7 @@ export async function volunteerRoles(
   const page = rows.slice(0, 20);
   return {
     items: page.map(projection),
+    ...(pending?{pendingApplicants:Number(pending.total)}:{}),
     nextCursor:
       rows.length > 20
         ? JSON.stringify([page.at(-1)!.created_at, page.at(-1)!.id])
@@ -453,6 +457,7 @@ export async function volunteerCommand(
             now,
           ),
       );
+      writes.push(enqueue(db,{id:JSON.stringify(["call",a.collegeId,roleId]),college:a.collegeId,event:eventId,club:event.club_id,kind:"call",title:"Volunteer call: "+v.title.trim(),message:JSON.parse(event.data).title,audience:"followers"}));
       status = "create";
     } else if (
       cmd.kind === "edit" ||

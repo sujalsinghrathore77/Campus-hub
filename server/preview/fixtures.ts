@@ -1,0 +1,236 @@
+import { SqliteDatabase } from "../testing/sqlite";
+import { blankDetails } from "../../src/data/communityFixtures";
+export const accounts = [
+  ["asha", "Asha", "Student", "/home"],
+  ["member", "Riya", "Club member", "/home"],
+  ["isha", "Isha", "Club lead", "/club/overview"],
+  ["faculty", "Prof. Kavya", "Faculty", "/workflow/queue"],
+  ["hod", "Dr. Rao", "HOD", "/workflow/queue"],
+  ["resource", "Kiran", "Resource admin", "/workflow/calendar"],
+  ["super", "Dr. Sen", "Super admin", "/admin"],
+] as const;
+export function previewDatabase() {
+  if (process.env.CAMPUS_TEST_POSTGRES_URL)
+    throw Error("Preview requires isolated in-memory SQLite");
+  const db = new SqliteDatabase();
+  db.migrate();
+  const now = new Date().toISOString(),
+    c = db.connection;
+  c.exec(
+    "INSERT INTO colleges VALUES('preview','Preview College',1,0); INSERT INTO college_domains VALUES('preview','preview.invalid'); INSERT INTO clubs VALUES('preview','ieee','IEEE Student Branch','IE',1)",
+  );
+  for (const [id, name] of accounts) {
+    c.prepare("INSERT INTO users VALUES(?,?,?,?)").run(
+      id,
+      id + "@preview.invalid",
+      name,
+      now,
+    );
+    c.prepare("INSERT INTO college_memberships VALUES('preview',?,2,1)").run(
+      id,
+    );
+    c.prepare("INSERT INTO member_profiles VALUES('preview',?,'ISE')").run(id);
+  }
+  c.exec(
+    "INSERT INTO club_memberships VALUES('preview','ieee-lead','ieee','isha','lead'),('preview','ieee-member','ieee','member','member')",
+  );
+  for (const [id, role] of [
+    ["faculty", "faculty"],
+    ["hod", "hod"],
+    ["resource", "resource-admin"],
+    ["super", "super-admin"],
+  ])
+    c.prepare("INSERT INTO workflow_staff VALUES('preview',?,?,?, ?,?)").run(
+      id,
+      role,
+      '["ISE"]',
+      '["ana"]',
+      '["ieee"]',
+    );
+  c.prepare(
+    "INSERT INTO follows VALUES('preview','asha-ieee',?,?, 'asha','ieee')",
+  ).run(now, JSON.stringify({ userId: "asha", clubId: "ieee" }));
+  const venue = {
+    id: "ana",
+    name: "Main Auditorium",
+    department: "ISE",
+    capacity: 800,
+    location: "Test block",
+    category: "Halls",
+    availability: "Check dates",
+    tone: "green",
+    approvals: ["Faculty", "HOD", "Resource admin"],
+  };
+  db.connection
+    .prepare(
+      `INSERT INTO venue_resources VALUES('preview','ana',?,?,540,1200,30,'["Faculty","HOD","Resource admin"]')`,
+    )
+    .run(venue.name, JSON.stringify(venue));
+  const chain = ["faculty", "hod", "resource-admin"].map((role, i) => ({
+    id: role,
+    role,
+    label: ["Faculty coordinator", "HOD", "Resource admin"][i],
+    position: i,
+  }));
+  db.connection
+    .prepare("INSERT INTO workflow_chains VALUES('preview','ana',1,?)")
+    .run(JSON.stringify(chain));
+  const day = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    d = {
+      ...blankDetails("ieee", "isha", now),
+      status: "published",
+      publishedAt: now,
+      eventDate: day,
+      startTime: "17:00",
+      endTime: "20:00",
+      venueMode: "external",
+      venueName: "Main Auditorium",
+      description:
+        "A synthetic campus programme for local volunteering review.",
+      caption: "Meet the student organisers.",
+      entryRules: "Bring your student ID.",
+      contact: "Ask the organising club.",
+      eligibility: "College students",
+      registrationOpensAt: new Date(Date.now() - 86400000).toISOString(),
+      registrationClosesAt: new Date(day + "T17:00:00+05:30").toISOString(),
+      capacity: 200,
+      historicalDemo: false,
+    };
+  db.connection.prepare("INSERT INTO events VALUES(?,?,?,?,?,?,?)").run(
+    "preview",
+    "review-event",
+    "ieee",
+    "isha",
+    "published",
+    now,
+    JSON.stringify({
+      id: "review-event",
+      type: "event",
+      title: "TechFest",
+      club: "IEEE Student Branch",
+      initials: "IE",
+      venue: d.venueName,
+      date: day,
+      time: "17:00",
+      details: d,
+    }),
+  );
+  for (const [i, step] of [
+    [0, 0],
+    [1, 1],
+    [2, 2],
+  ]) {
+    const date = new Date(Date.now() + (8 + i) * 86400000)
+        .toISOString()
+        .slice(0, 10),
+      b = {
+        id: "review-request-" + i,
+        ownerId: "isha",
+        clubId: "ieee",
+        clubName: "IEEE Student Branch",
+        venueId: "ana",
+        department: "ISE",
+        eventName:
+          i === 2 ? "Robotics Workshop" : "TechFest booking " + (i + 1),
+        purpose: "Synthetic staff review fixture.",
+        attendees: 100,
+        date,
+        start: 16,
+        end: 18,
+        recruit: false,
+        status: i === 2 ? "confirmed" : "pending",
+        createdAt: now,
+        expiresAt: new Date(Date.now() + 2 * 86400000).toISOString(),
+        revision: step + 1,
+        chainVersion: 1,
+        chain,
+        step,
+        reminderMinutes: [60, 15],
+      };
+    db.connection
+      .prepare("INSERT INTO booking_requests VALUES(?,?,?,?,?,?,?,?,?,?)")
+      .run(
+        "preview",
+        b.id,
+        "isha",
+        "ana",
+        date,
+        960,
+        1080,
+        b.status,
+        b.expiresAt,
+        JSON.stringify(b),
+      );
+  }
+  const booking = JSON.parse(
+    (
+      c
+        .prepare(
+          "SELECT data FROM booking_requests WHERE college_id='preview' AND status='confirmed'",
+        )
+        .get() as { data: string }
+    ).data,
+  );
+  const details = {
+    ...d,
+    status: "draft",
+    publishedAt: null,
+    eventDate: booking.date,
+    bookingId: booking.id,
+    linkedBookingId: booking.id,
+    venueMode: "booking",
+    venueState: "confirmed",
+    startTime: "16:00",
+    endTime: "18:00",
+  };
+  c.prepare(
+    "INSERT INTO events VALUES('preview','workshop','ieee','isha','draft',?,?)",
+  ).run(
+    now,
+    JSON.stringify({
+      id: "workshop",
+      type: "event",
+      title: "Robotics Workshop",
+      club: "IEEE Student Branch",
+      initials: "IE",
+      venue: venue.name,
+      date: booking.date,
+      time: "16:00",
+      details,
+    }),
+  );
+  const ms = Date.now(),
+    today = new Date(ms + 19800000).toISOString().slice(0, 10);
+  const live = { ...d, eventDate: today, startTime: "00:00", endTime: "24:00" };
+  c.prepare(
+    "INSERT INTO events VALUES('preview','live','ieee','isha','published',?,?)",
+  ).run(
+    now,
+    JSON.stringify({
+      id: "live",
+      type: "event",
+      title: "Stage rehearsal",
+      club: "IEEE Student Branch",
+      initials: "IE",
+      venue: venue.name,
+      date: today,
+      time: "00:00",
+      details: live,
+    }),
+  );
+  const start = Date.parse(today + "T00:00:00+05:30");
+
+  c.prepare(
+    "INSERT INTO volunteer_roles(college_id,id,event_id,club_id,title,description,spots,start_ms,end_ms,deadline_ms,status,created_at,updated_at) VALUES('preview','stage','live','ieee','Stage managers','Coordinate the stage team',5,?,?,?,'open',?,?)",
+  ).run(
+    Math.max(start, ms - 1800000),
+    Math.min(start + 86400000, ms + 7200000),
+    start - 3600000,
+    now,
+    now,
+  );
+  c.prepare(
+    "INSERT INTO volunteer_role_applications(college_id,role_id,user_id,status,active_shift,reason,created_at,updated_at,start_ms,end_ms) SELECT college_id,id,'member','accepted',1,'Preview shift',?,?,start_ms,end_ms FROM volunteer_roles WHERE college_id='preview' AND id='stage'",
+  ).run(now, now);
+  return db;
+}

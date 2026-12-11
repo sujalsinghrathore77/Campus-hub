@@ -14,7 +14,10 @@
     "test:worker": "node scripts/smoke-worker.mjs",
     "reminders": "node scripts/reminders.mjs",
     "test:e2e": "playwright test",
-    "capture:demo": "node scripts/e2e/capture.mjs"
+    "capture:demo": "node scripts/e2e/capture.mjs",
+    "preview:lan": "node scripts/preview.mjs --lan",
+    "preview:reset": "node scripts/preview.mjs --reset",
+    "preview:local": "node scripts/preview.mjs"
   },
   "dependencies": {
     "@stacksjs/ts-webp": "0.1.7",
@@ -38,6 +41,7 @@
     "drizzle-kit": "0.31.11",
     "esbuild": "0.28.2",
     "fake-indexeddb": "^6.2.4",
+    "qrcode-terminal": "^0.12.0",
     "typescript": "~5.9.3",
     "vite": "^7.2.2",
     "vitest": "^4.0.9"

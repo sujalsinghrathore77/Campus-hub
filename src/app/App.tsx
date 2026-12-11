@@ -1,3 +1,5 @@
+import { useEffect, useState, lazy, Suspense } from "react";
+import { Welcome } from "../features/workspace/Welcome";
 const Administration = lazy(() =>
   import("../features/account/AdminScreens").then((m) => ({
     default: m.Administration,
@@ -32,13 +34,14 @@ import {
   StaffPreview,
 } from "../features/workspace/DemoWorkspace";
 import { sharedMode } from "../services/shared/runtime";
-import { useEffect, useState, lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { DemoToolbar } from "../components/communityUI";
 import { Modal, Navigation, type Overlay } from "../components/ui";
 import type { DemoState } from "../data/models";
 import { readState } from "../features/bookings/bookingService";
-import { ClubDashboard } from "../features/clubs/ClubDashboard";
+import {LeadWorkspace,LeadNav} from "../features/clubs/LeadWorkspace";
+import {Attendance} from "../features/attendance/Attendance";
+import {Navigate} from "react-router-dom";
 import { ManageEvent } from "../features/clubs/ManageEvent";
 import { EventDetail, HistoricalSample } from "../features/events/EventScreens";
 import { StudentFeed } from "../features/feed/FeedScreen";
@@ -170,19 +173,17 @@ function AppScreens() {
               path="/events/:eventId"
               element={<EventDetail show={show} />}
             />
-            {sharedMode && (
               <Route
                 path="/club/volunteering"
                 element={<VolunteerLead show={show} />}
               />
-            )}
-            {sharedMode && (
               <Route
                 path="/club/volunteering/:roleId"
                 element={<VolunteerLead show={show} />}
               />
-            )}
-            <Route path="/club" element={<ClubDashboard show={show} />} />
+            <Route path="/club" element={<Navigate to="/club/overview" replace/>}/>
+            {["overview","events","bookings","volunteers"].map(page=><Route key={page} path={"/club/"+page} element={<LeadWorkspace show={show}/>}/>)}
+            <Route path="/club/volunteers/attendance/:id/:view/*" element={<Attendance/>}/>
             <Route
               path="/club/posts/:eventId/edit"
               element={
@@ -205,7 +206,8 @@ function AppScreens() {
           </Routes>
         </Suspense>
       </main>
-      {!slot && !staffPage && (
+      {location.pathname.startsWith("/club/") && !location.pathname.startsWith("/club/volunteers/attendance/") && <LeadNav/>}
+      {!location.pathname.startsWith("/club/") && !slot && !staffPage && (
         <Navigation
           profile={() =>
             show({
@@ -228,6 +230,7 @@ function AppScreens() {
 }
 export default function App() {
   const location = useLocation();
+  if (!sharedMode && location.pathname === "/start") return <Welcome />;
   if (sharedMode && location.pathname === "/sign-in") return <SignIn />;
   if (
     sharedMode &&

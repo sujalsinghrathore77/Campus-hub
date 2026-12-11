@@ -1,3 +1,4 @@
+import {localVolunteer} from "../../services/volunteering/local";
 import {RealVolunteerHub} from './RealVolunteering';
 import { sharedMode } from "../../services/shared/runtime";
 import { Badge, Button, Card, type Overlay } from "../../components/ui";
@@ -26,7 +27,7 @@ export function Volunteer({ show }: { show: Show }) {
       ),
     });
   }
-  if (sharedMode) return <RealVolunteerHub show={show}/>;
+  if (sharedMode || localVolunteer.hub().next) return <RealVolunteerHub show={show}/>;
   return (
     <div className="volunteer-screen">
       <header>

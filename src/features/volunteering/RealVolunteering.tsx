@@ -293,14 +293,14 @@ const localInput = (ms: number) =>
   })
     .format(ms)
     .replace(" ", "T");
-export function VolunteerLead({ show }: { show: Show }) {
+export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: Show;clubId?:string;applicantsOnly?:boolean }) {
   const saveLock=useRef(false);
   const { state } = useCommunity(),
     { roleId } = useParams(),
     [q] = useSearchParams();
   const eligible = state.events.filter(
     (e) =>
-      e.details.status === "published" &&
+      e.details.status === "published" && (!clubId || e.details.clubId===clubId) &&
       community.leadMemberships().some((m) => m.clubId === e.details.clubId),
   );
   const firstEligibleId = eligible[0]?.id;
@@ -322,7 +322,7 @@ export function VolunteerLead({ show }: { show: Show }) {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [saving, setSaving] = useState(false);
-  const load = useCallback(() => volunteering.roles({ manage: "1" }), []),
+  const load = useCallback(() => volunteering.roles({ manage: "1",clubId }), [clubId]),
     roles = useLoad(load);
   const appLoad = useCallback(
       () => (roleId ? volunteering.applicants(roleId) : Promise.resolve(null)),
@@ -402,7 +402,7 @@ export function VolunteerLead({ show }: { show: Show }) {
       <Link className="text-button" to="/club">
         Back to club workspace
       </Link>
-      <h1>{roleId ? "Volunteer applicants" : "Volunteer calls"}</h1>
+      <h1>{roleId || applicantsOnly ? "Volunteer applicants" : "Volunteer calls"}</h1>
       {!roleId && <SharedPaging />}
       <Failure
         error={roles.error || apps.error}
@@ -496,7 +496,7 @@ export function VolunteerLead({ show }: { show: Show }) {
         </>
       ) : (
         <>
-          <Card>
+          {!applicantsOnly&&<Card>
             <h2>{editing ? "Edit volunteer call" : "Post a volunteer call"}</h2>
             {!eligible.length ? (
               <p>Publish an event before creating a volunteer call.</p>
@@ -628,7 +628,8 @@ export function VolunteerLead({ show }: { show: Show }) {
                 )}
               </form>
             )}
-          </Card>
+          </Card>}
+          {roles.value && !roles.value.items.length&&<p>No volunteer calls for this club.</p>}
           {roles.busy && !roles.value && (
             <p role="status">Loading your roles…</p>
           )}
@@ -647,7 +648,7 @@ export function VolunteerLead({ show }: { show: Show }) {
                 >
                   View applicants
                 </Link>
-                {r.status !== "cancelled" && (
+                {!applicantsOnly && r.status !== "cancelled" && (
                   <div className="real-volunteer-actions">
                     <Button className="secondary" onClick={() => setEditing(r)}>
                       Edit
@@ -696,7 +697,7 @@ export function VolunteerLead({ show }: { show: Show }) {
               onClick={async () => {
                 try {
                   const p = await volunteering.roles({
-                    manage: "1",
+                    manage: "1",clubId,
                     cursor: (roleCursor === undefined
                       ? roles.value!.nextCursor
                       : roleCursor)!,

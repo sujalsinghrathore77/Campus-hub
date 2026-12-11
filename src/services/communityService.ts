@@ -369,6 +369,8 @@ export class CommunityService {
         throw appError("VALIDATION", errors.join(" "), "community", "publish");
       e.details.status = "published";
       e.details.publishedAt = this.stamp();
+      if(e.details.registrationOpensAt===e.details.createdAt)e.details.registrationOpensAt=e.details.publishedAt;
+      if(!this.directory)for(const f of state.follows.filter(f=>f.clubId===e.details.clubId))this.notify(state,f.userId,e,"New event: "+e.title,e.club+" posted an event.");
       this.touch(e);
       return e;
     });

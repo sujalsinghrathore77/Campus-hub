@@ -327,6 +327,10 @@ export async function mutateCommunity(
       )
         (result as any).details.seedRegistrationCount = originalSeed;
       const sideWrites: import("../types").Statement[] = [];
+      if (operation === "publish" && snapshot.state.events[0]?.details.status !== "published") {
+        const event = state.events[0];
+        sideWrites.push(enqueue(db,{id:JSON.stringify(["published",account.collegeId,event.id]), college:account.collegeId,event:event.id,club:event.details.clubId,kind:"published",title:"New event: "+event.title,message:event.club+" posted an event.",audience:"followers"}));
+      }
       for (const update of state.updates.filter(
         (u) => !snapshot.state.updates.some((old) => old.id === u.id),
       )) {

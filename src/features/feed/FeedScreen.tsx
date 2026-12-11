@@ -133,7 +133,7 @@ export function StudentFeed({
           Refresh feed
         </button>
       )}
-      {sharedMode&&!savedOnly&&["All","Volunteer calls"].includes(filter)&&<RealVolunteerRoles show={show}/>}
+      {!savedOnly&&["All","Volunteer calls"].includes(filter)&&<RealVolunteerRoles show={show}/>}
       <div className="feed">
         {events.map((e) =>
           !sharedMode && ["techfest", "robo", "alumni"].includes(e.id) ? (

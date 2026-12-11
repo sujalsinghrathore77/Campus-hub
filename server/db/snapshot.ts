@@ -22,7 +22,7 @@ function upsert(
       club_id: d.clubId,
       author_id: d.authorId,
       status: d.status,
-      created_at: d.createdAt,
+      created_at: d.publishedAt ?? d.createdAt,
     });
   } else {
     for (const [key, column] of Object.entries({
@@ -42,6 +42,7 @@ function upsert(
   const updates = names.filter(
     (n) => !["id", "college_id", "created_at", "queue_order"].includes(n),
   );
+  if(kind==="event")updates.push("created_at");
   return db
     .prepare(
       `INSERT INTO ${table}(${names.join(",")}) VALUES(${names.map(() => "?").join(",")}) ON CONFLICT(college_id,id) DO UPDATE SET ${updates.map((n) => `${n}=excluded.${n}`).join(",")}`,
