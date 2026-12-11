@@ -9,6 +9,13 @@ if (
   throw Error("Refusing production or external database configuration");
 const port = Number(process.env.CAMPUS_PREVIEW_PORT || 5182);
 if (process.argv.includes("--reset")) {
+  if(!process.argv.includes("--yes")){
+    if(!process.stdin.isTTY)throw Error("Confirmation required. Run interactively or pass --yes to confirm reset.");
+    const {createInterface}=await import("node:readline/promises");
+    const prompt=createInterface({input:process.stdin,output:process.stdout});
+    try{if((await prompt.question("Reset Preview College and end all preview sessions? Type RESET: ")).trim()!=="RESET")process.exitCode=1;}finally{prompt.close()}
+    if(process.exitCode)process.exit(process.exitCode);
+  }
   const origin = "http://127.0.0.1:" + port;
   const result = await fetch(origin + "/__preview/reset", {
     method: "POST",

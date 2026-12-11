@@ -9,51 +9,110 @@ export const accounts = [
   ["resource", "Kiran", "Resource admin", "/workflow/calendar"],
   ["super", "Dr. Sen", "Super admin", "/admin"],
 ] as const;
-const marker="campusevent_preview_v1";
-export function previewDatabase(file?:string) {
-  if (process.env.CAMPUS_TEST_POSTGRES_URL) throw Error("Preview requires isolated SQLite");
-  const db=new SqliteDatabase(file);
-  try{
-    const c=db.connection;
-    const existing=c.prepare("SELECT name FROM sqlite_master WHERE type='table' LIMIT 1").get();
-    if(existing && !c.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(marker))throw Error("Refusing a database that does not belong to Preview College");
+const marker = "campusevent_preview_v1";
+export function previewDatabase(file?: string) {
+  if (process.env.CAMPUS_TEST_POSTGRES_URL)
+    throw Error("Preview requires isolated SQLite");
+  const db = new SqliteDatabase(file);
+  try {
+    const c = db.connection;
+    const existing = c
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' LIMIT 1")
+      .get();
+    if (
+      existing &&
+      !c
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+        .get(marker)
+    )
+      throw Error(
+        "Refusing a database that does not belong to Preview College",
+      );
     db.migrate();
-    if(!existing){
+    if (!existing) {
       c.exec("BEGIN IMMEDIATE");
-      try{
-        c.exec("CREATE TABLE "+marker+"(id INTEGER PRIMARY KEY); CREATE TABLE preview_objects(key TEXT PRIMARY KEY, bytes BLOB NOT NULL)");
-        seed(db);c.exec("COMMIT");
-      }catch(error){c.exec("ROLLBACK");throw error}
+      try {
+        c.exec(
+          "CREATE TABLE " +
+            marker +
+            "(id INTEGER PRIMARY KEY); CREATE TABLE preview_objects(key TEXT PRIMARY KEY, bytes BLOB NOT NULL)",
+        );
+        seed(db);
+        c.exec("COMMIT");
+      } catch (error) {
+        c.exec("ROLLBACK");
+        throw error;
+      }
     }
     return db;
-  }catch(error){db.close();throw error}
-}
-export function resetPreview(db:SqliteDatabase){
-  const c=db.connection;
-  if(!c.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(marker) || c.prepare("SELECT 1 FROM colleges WHERE id<>'preview' LIMIT 1").get())throw Error("Refusing to reset a non-preview database");
-  c.exec("PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE");
-  try{
-    const triggers=c.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger'").all();
-    const quote=(name:unknown)=>'"'+String(name).replaceAll('"','""')+'"';
-    for(const t of triggers)c.exec("DROP TRIGGER "+quote(t.name));
-    for(const t of c.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()){
-      if(t.name!==marker && t.name!=="local_schema_migrations")c.exec("DELETE FROM "+quote(t.name));
-    }
-    for(const t of triggers)c.exec(String(t.sql));
-    seed(db);
-    if(c.prepare("PRAGMA foreign_key_check").get())throw Error("Preview seed integrity check failed");
-    c.exec("COMMIT");
-  }catch(error){c.exec("ROLLBACK");throw error}finally{c.exec("PRAGMA foreign_keys=ON")}
-}
-export function previewBucket(db:SqliteDatabase){
-  const c=db.connection;
-  return {
-    async put(key:string,body:ArrayBuffer|Uint8Array){c.prepare("INSERT OR REPLACE INTO preview_objects VALUES(?,?)").run(key,new Uint8Array(body))},
-    async get(key:string){const row=c.prepare("SELECT bytes FROM preview_objects WHERE key=?").get(key);return row?{arrayBuffer:async()=>new Uint8Array(row.bytes as Uint8Array).buffer}:null},
-    async delete(key:string){c.prepare("DELETE FROM preview_objects WHERE key=?").run(key)}
+  } catch (error) {
+    db.close();
+    throw error;
   }
 }
-function seed(db:SqliteDatabase){
+export function resetPreview(db: SqliteDatabase) {
+  const c = db.connection;
+  if (
+    !c
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+      .get(marker) ||
+    c.prepare("SELECT 1 FROM colleges WHERE id<>'preview' LIMIT 1").get()
+  )
+    throw Error("Refusing to reset a non-preview database");
+  c.exec("PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE");
+  try {
+    const triggers = c
+      .prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger'")
+      .all();
+    const quote = (name: unknown) =>
+      '"' + String(name).replaceAll('"', '""') + '"';
+    for (const t of triggers) c.exec("DROP TRIGGER " + quote(t.name));
+    for (const t of c
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+      )
+      .all()) {
+      if (t.name !== marker && t.name !== "local_schema_migrations")
+        c.exec("DELETE FROM " + quote(t.name));
+    }
+    for (const t of triggers) c.exec(String(t.sql));
+    seed(db);
+    if (c.prepare("PRAGMA foreign_key_check").get())
+      throw Error("Preview seed integrity check failed");
+    c.exec("COMMIT");
+  } catch (error) {
+    c.exec("ROLLBACK");
+    throw error;
+  } finally {
+    c.exec("PRAGMA foreign_keys=ON");
+  }
+}
+export function previewBucket(db: SqliteDatabase) {
+  const c = db.connection;
+  return {
+    async put(key: string, body: ArrayBuffer | Uint8Array) {
+      c.prepare("INSERT OR REPLACE INTO preview_objects VALUES(?,?)").run(
+        key,
+        new Uint8Array(body),
+      );
+    },
+    async get(key: string) {
+      const row = c
+        .prepare("SELECT bytes FROM preview_objects WHERE key=?")
+        .get(key);
+      return row
+        ? {
+            arrayBuffer: async () =>
+              new Uint8Array(row.bytes as Uint8Array).buffer,
+          }
+        : null;
+    },
+    async delete(key: string) {
+      c.prepare("DELETE FROM preview_objects WHERE key=?").run(key);
+    },
+  };
+}
+function seed(db: SqliteDatabase) {
   const now = new Date().toISOString(),
     c = db.connection;
   c.exec(
@@ -115,7 +174,9 @@ function seed(db:SqliteDatabase){
   db.connection
     .prepare("INSERT INTO workflow_chains VALUES('preview','ana',1,?)")
     .run(JSON.stringify(chain));
-  const day = new Date(Date.now() + 19800000 + 7 * 86400000).toISOString().slice(0, 10),
+  const day = new Date(Date.now() + 19800000 + 7 * 86400000)
+      .toISOString()
+      .slice(0, 10),
     d = {
       ...blankDetails("ieee", "isha", now),
       status: "published",
