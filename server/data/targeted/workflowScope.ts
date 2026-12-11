@@ -283,7 +283,7 @@ export async function workflowScope(
     events.push(...ers.results.map((r) => JSON.parse(String(r.data))));
     const leads = await db
       .prepare(
-        `SELECT m.id,m.user_id userId,m.club_id clubId,m.role FROM booking_requests b JOIN club_memberships m ON m.college_id=b.college_id AND m.user_id=b.user_id AND m.club_id=json_extract(b.data,'$.clubId') AND m.role='lead' WHERE b.college_id=? AND b.id IN(${ph}) LIMIT 40`,
+        `SELECT m.id,m.user_id userId,m.club_id clubId,m.role FROM booking_requests b JOIN club_memberships m ON m.college_id=b.college_id AND m.user_id=CASE WHEN json_extract(b.data,'$.requestedByStaff') IS NOT NULL THEN (SELECT MIN(l.user_id) FROM club_memberships l WHERE l.college_id=b.college_id AND l.club_id=json_extract(b.data,'$.clubId') AND l.role='lead') ELSE b.user_id END AND m.club_id=json_extract(b.data,'$.clubId') AND m.role='lead' WHERE b.college_id=? AND b.id IN(${ph}) LIMIT 40`,
       )
       .bind(col, ...chunk)
       .all();

@@ -4,6 +4,8 @@ export type BookingStatus = "pending" | "confirmed" | "declined" | "expired" | "
 export interface Actor { id:string; name:string; collegeId:string; role:StaffRole|"lead"|"student"|"system"; clubIds:string[]; departments:string[]; venueIds:string[] }
 export interface WorkflowVenue { id:string; name:string; department:string; capacity:number; version:number; steps:ApprovalStep[]; hours?:{opens:number;closes:number;increment:number} }
 export interface WorkflowBooking {
+  requestedStepId?:string;
+  requestedByStaff?:boolean;
   eventId?:string;
   reminderMinutes?:number[];
   id:string; venueId:string; eventName:string; purpose:string; attendees:number; clubId:string; clubName:string; department:string; ownerId:string;
@@ -75,12 +77,13 @@ export function applyWorkflow(s:WorkflowState,a:Actor,c:WorkflowCommand,now:numb
   if(c.kind==="chain")requireWorkflow(Array.isArray(c.steps)&&c.steps.every(x=>x&&typeof x.id==="string"&&typeof x.label==="string"),"VALIDATION","Enter valid approval steps.",400);
   let resultId="";
   if(c.kind==="submit"){
-    requireWorkflow(a.clubIds.includes(c.clubId)&&a.role==="lead","PERMISSION","Only this club’s assigned lead can request a venue.",403);
+    requireWorkflow((a.clubIds.includes(c.clubId)&&a.role==="lead") || a.role==="faculty" || a.role==="hod","PERMISSION","Only this club’s assigned lead can request a venue.",403);
     const v=s.venues.find(v=>v.id===c.venueId);requireWorkflow(v,"NOT_FOUND","Venue not available.",404);
     validateChain(s,v,v.steps,c.clubId);validPeriod(s,v,c,now);
     requireWorkflow(typeof c.eventName==="string"&&c.eventName.trim().length>=3&&c.eventName.length<=100&&typeof c.purpose==="string"&&c.purpose.trim().length>=10&&c.purpose.length<=600&&Number.isInteger(c.attendees)&&c.attendees>0&&c.attendees<=v.capacity,"VALIDATION","Enter an event name, a purpose (10–600 characters) and attendees within venue capacity.",400);
     requireWorkflow(!s.requests.some(b=>b.venueId===v.id&&b.date===c.date&&live(b,now)&&overlaps(b,c))&&!s.blocks.some(b=>b.venueId===v.id&&b.date===c.date&&overlaps(b,c)),"SLOT_CONFLICT","This time is held, confirmed or blocked. Refresh and choose another slot.");
     const id=crypto.randomUUID(),b:WorkflowBooking={...c,id,ownerId:a.id,clubName:c.clubId,department:v.department,eventName:c.eventName.trim(),purpose:c.purpose.trim(),status:"pending",createdAt:new Date(now).toISOString(),expiresAt:new Date(now+s.ttlMinutes*60000).toISOString(),revision:1,chainVersion:v.version,chain:structuredClone(v.steps),step:0};
+    if(a.role==="faculty"||a.role==="hod"){requireWorkflow(scope(a,{venueId:v.id,department:v.department,clubId:c.clubId}),"PERMISSION","Venue outside your assignment.",403);b.requestedByStaff=true;b.requestedStepId=b.chain.find(step=>step.role===a.role)?.id;if(b.requestedStepId){audit(s,a,b.id,"requested by","unreviewed",b.requestedStepId,"Requester holds this step",now);if(b.chain[0].id===b.requestedStepId)b.step++;}}
     s.requests.push(b);audit(s,a,id,"submit","none","pending","Venue request submitted",now);resultId=id;
   } else if(c.kind==="chain"){
     requireWorkflow(a.role==="super-admin","PERMISSION","Only the assigned super admin can edit chains.",403);
@@ -112,13 +115,14 @@ export function applyWorkflow(s:WorkflowState,a:Actor,c:WorkflowCommand,now:numb
     } else {
       requireWorkflow(b.status==="pending"&&Date.parse(b.expiresAt)>now,"TERMINAL","This request is no longer awaiting a decision.");
       requireWorkflow(b.clubId&&b.attendees>0&&!b.purpose.startsWith("Legacy hold"),"CONFIGURATION","An operator must verify the legacy club, purpose and attendance before approval.",503);
+      requireWorkflow(b.ownerId!==a.id,"PERMISSION","You cannot decide your own request.",403);
       const step=b.chain[b.step];
       requireWorkflow(step&&step.id===c.stepId&&step.role===a.role,"WRONG_STEP","This request is not at your approval step.",403);
       requireWorkflow(c.decision==="approve"||c.decision==="decline","VALIDATION","Choose Approve or Decline.",400);
       requireWorkflow(c.decision!=="decline"||c.reason.trim().length>=5,"VALIDATION","Enter a decline reason of at least 5 characters.",400);
       const previous="pending:"+step.label;
       if(c.decision==="decline"){b.status="declined";notify(s,b,`Declined · ${b.eventName}: ${c.reason}`,now);}
-      else {b.step++;if(b.step===b.chain.length){b.status="confirmed";notify(s,b,"Confirmed · "+b.eventName,now);}}
+      else {b.step++;if(b.requestedStepId && b.chain[b.step]?.id===b.requestedStepId)b.step++;if(b.step===b.chain.length){b.status="confirmed";notify(s,b,"Confirmed · "+b.eventName,now);}}
       b.revision++;audit(s,a,b.id,c.decision,previous,b.status==="pending"?"pending:"+b.chain[b.step].label:b.status,c.reason||"Approved after review",now);
     }
     resultId=b.id;

@@ -29,11 +29,12 @@ export function reconcileBookingEvents(workflow:WorkflowState,state:CommunitySta
   for(const b of workflow.requests){
     let event=state.events.find(e=>e.details.linkedBookingId===b.id);
     const venue=workflow.venues.find(v=>v.id===b.venueId),club=directory.clubs.find(c=>c.id===b.clubId);
-    if(!event&&b.status==="confirmed"&&venue&&club&&b.attendees>0&&directory.memberships.some(m=>m.clubId===b.clubId&&m.userId===b.ownerId&&m.role==="lead")){
+    const publisher=directory.memberships.find(m=>m.clubId===b.clubId&&m.role==="lead"&&(m.userId===b.ownerId||b.requestedByStaff));
+    if(!event&&b.status==="confirmed"&&venue&&club&&b.attendees>0&&publisher){
       if(b.attendees>venue.capacity)throw appError("VALIDATION","Expected attendees exceed the current venue capacity. Request a suitable venue before confirmation.","booking-events","create");
       const id="booking-event-"+b.id;
       if(state.events.some(e=>e.id===id))throw appError("CONFLICT","The automatic event ID is already in use. Nothing was changed.","booking-events","create");
-      const details=blankDetails(b.clubId,b.ownerId,stamp);
+      const details=blankDetails(b.clubId,publisher.userId,stamp);
       Object.assign(details,{linkedBookingId:b.id,bookingId:b.id,venueMode:"booking",venueName:venue.name,eventDate:b.date,startTime:bookingClock(b.start),endTime:bookingClock(b.end),capacity:b.attendees,description:b.purpose,eligibility:"Members of this college",registrationOpensAt:stamp,registrationClosesAt:new Date(eventInstant(b.date,bookingClock(b.start))).toISOString()});
       event={id,type:"event",title:b.eventName,club:club.name,initials:club.initials,venue:venue.name,date:b.date,time:bookingClock(b.start),details};state.events.push(event);b.eventId=id;changed=true;
       workflow.audit.push({id:"event-draft:"+b.id,actorId:"system",actorName:"CampusEvent",role:"system",requestId:b.id,action:"event-draft",previousState:"none",newState:"draft",occurredAt:stamp,reason:"Created one draft event from the confirmed booking."});

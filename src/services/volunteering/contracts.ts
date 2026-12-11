@@ -61,7 +61,7 @@ export type VolunteerCommand =
       expectedRevision: number;
       reason: string;
     };
-export type RolePage = { items: VolunteerRole[]; nextCursor: string | null };
+export type RolePage = { pendingApplicants?:number; items: VolunteerRole[]; nextCursor: string | null };
 export type ApplicantPage = {
   items: VolunteerApplication[];
   nextCursor: string | null;

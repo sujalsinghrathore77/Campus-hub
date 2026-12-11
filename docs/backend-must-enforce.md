@@ -75,3 +75,17 @@ Local tests/load/drills are evidence for the local adapter only. Keep cutover bl
 - Notifications combine private event/system/own-club booking notices via bounded keysets. Read commands check ownership. Profile fields come from server records; real hours/points remain0 and certificates empty.
 - Optional Google path is trusted deployment configuration, never a client-supplied provider URL/identity. An unconfigured provider produces a visible error. No new hosted provider or public Site access is implied by these routes.
 - Staff command acknowledgement and its receipt include committed id/status/revision. GET refresh is separate; no projected success can conceal a failed commit.503 retry keeps one key and one in-flight submission, with bounded attempts/deadline and visible exhaustion.
+
+## Club lead redesign permission matrix
+
+| Actor | Availability | Submit a venue request | Review attendance |
+|---|---|---|---|
+| Student or club member | Read the venue calendar | Denied by the API | No |
+| Assigned club lead | Read | Only for their own club | Demo notes, exception requests and submission |
+| Faculty coordinator | Read | On behalf of a verified club, within assigned venue and department or club scope | Demo exception decisions and list review |
+| HOD | Read | On behalf of a verified club within assignment | No |
+| Resource admin | Assigned calendar | No new requester grant | No |
+
+The workflow stores the staff requester on the booking. It records the requester's applicable step as “requested by” and skips that step. Other assigned steps still require decisions. The requester cannot decide the request, including after a role change. An optional field on the stored booking carries the skipped step ID. Existing bookings retain their existing chains. A staff-requested confirmed booking can generate a draft for an assigned club lead. If there are several leads, the database selects the lowest user ID for reproducibility. No lead is assigned automatically.
+
+Attendance uses separate browser-local demo storage. Shared Attendance reads the existing managed volunteer roles endpoint. Server-side attendance verification, exceptions, hours, credits and certificates are outside this milestone.

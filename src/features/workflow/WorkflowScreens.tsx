@@ -1,5 +1,5 @@
+import {Attendance} from "../attendance/Attendance";
 import {createPortal} from "react-dom";
-import {Plus} from "lucide-react";
 import {clubs} from "../../data/communityFixtures";
 import {StaffNavigation,StaffSheet,ChainProgress} from "./StaffChrome";
 import { changeDemoBookingClock } from "../../services/workflow/demoStore";
@@ -55,28 +55,29 @@ function Shell(){
     <header className="workflow-header"><div><Badge>{role}</Badge><h1>{lead&&location.pathname.includes("bookings")?(view?.requests[0]?.clubName??"Your club"):title}</h1>{lead&&<p className="muted">Club lead · {view?.actor.name}</p>}</div>{view&&<span className="staff-avatar" aria-label={view.actor.name}>{view.actor.name.split(" ").map(n=>n[0]).slice(0,2).join("")}</span>}</header>
     {error&&<div className="recovery-banner" role="alert"><p>{error}</p><button className="button secondary" onClick={()=>void reload()}>Refresh records</button></div>}
     {!view&&!error&&<p className="workflow-body" role="status">Loading booking records…</p>}
-    {view&&<>{busy&&<p className="workflow-body" role="status">Saving…</p>}<Routes><Route path="bookings" element={<ClubBookings/>}/><Route path="book" element={<ClubBookingForm/>}/><Route path="requests/:id" element={<BookingDetail/>}/><Route path="queue" element={<ReviewQueue/>}/><Route path="queue/history" element={<ReviewQueue history/>}/><Route path="calendar" element={<CalendarPanel/>}/><Route path="chains" element={<ChainEditor/>}/><Route path="*" element={<p className="workflow-body">Choose a booking view from navigation.</p>}/></Routes><StaffNavigation role={view.actor.role}/></>}
+    {view&&<>{busy&&<p className="workflow-body" role="status">Saving…</p>}<Routes><Route path="bookings" element={<ClubBookings/>}/><Route path="book" element={<ClubBookingForm/>}/><Route path="requests/:id" element={<BookingDetail/>}/><Route path="queue" element={<ReviewQueue/>}/><Route path="attendance" element={<Attendance faculty/>}/><Route path="queue/history" element={<ReviewQueue history/>}/><Route path="calendar" element={<CalendarPanel/>}/><Route path="chains" element={<ChainEditor/>}/><Route path="*" element={<p className="workflow-body">Choose a booking view from navigation.</p>}/></Routes><StaffNavigation role={view.actor.role}/></>}
   </div>;
 }
 export function WorkflowRoot(){return <WorkflowProvider><Shell/></WorkflowProvider>;}
-export function ClubBookings(){
-  const{view}=useWorkflow();if(!view)return null;
+export function ClubBookingList({clubId}:{clubId?:string}){return <WorkflowProvider><ClubBookings clubId={clubId}/></WorkflowProvider>}
+export function ClubBookings({clubId}:{clubId?:string}={}){
+  const{view,error,reload}=useWorkflow();const [filter,setFilter]=useState("All");if(!view)return <p role="status">{error||"Loading bookings…"} {error&&<button onClick={()=>void reload()}>Retry</button>}</p>;
+  const matches=(b:WorkflowBooking,f:string)=>(!clubId||b.clubId===clubId)&&(f==="All"||(f==="Pending"?b.status==="pending":f==="Confirmed"?b.status==="confirmed":!["pending","confirmed"].includes(b.status)));
   if(view.actor.role!=="lead")return <p className="workflow-body" role="alert">Select Club lead in the demo workspace to see club bookings.</p>;
   return <div className="workflow-body staff-club-bookings">
-    <div className="staff-quick-actions"><Link to="/workflow/book" className="dark"><Plus size={20}/><strong>Book a venue</strong></Link><Link to="/club"><Plus size={20}/><strong>Post event</strong></Link><Link to="/club" className="lime"><Plus size={20}/><strong>Volunteer call</strong></Link></div>
-    <h2>Your bookings</h2>
+    <div className="lead-chips">{["All","Pending","Confirmed","Past"].map(f=><button key={f} className={"chip "+(f===filter?"selected":"")} aria-pressed={f===filter} onClick={()=>setFilter(f)}>{f} {view.requests.filter(b=>matches(b,f)).length}</button>)}</div>
     {view.notices.length>0&&<details className="workflow-notices"><summary>Club updates ({view.notices.length}) · decisions and reasons</summary><Card className="workflow-card">{view.notices.slice(-6).reverse().map(n=><p key={n.id}><Link to={"/workflow/requests/"+n.requestId}>{n.message}</Link><br/><small>{ist(n.createdAt)}</small></p>)}</Card></details>}
-    {!view.requests.length&&<Card className="workflow-card"><p>No requests yet. Book a venue to begin.</p></Card>}
-    {view.requests.slice().reverse().map(b=><Card className="workflow-card staff-booking-card" key={b.id}><div className="workflow-card-top"><div><h2>{b.eventName}</h2><p className="muted">{view.venues.find(v=>v.id===b.venueId)?.name} · {formatBookingDate(b.date)}</p></div><Badge tone={b.status==="confirmed"?"green":b.status==="pending"?"amber":"red"}>{b.status==="pending"?"Waiting on "+(b.chain[b.step]?.label??"assignment"):b.status[0].toUpperCase()+b.status.slice(1)}</Badge></div><ChainProgress steps={b.chain.length} current={b.step} status={b.status}/><p className="muted">{formatRange(b.start,b.end)} IST · {deadline(b,view)}</p><Link className="text-button" to={"/workflow/requests/"+b.id}>View chain and history →</Link>{b.status==="confirmed"&&b.eventId&&<Link className="button link-button" to={"/club/posts/"+b.eventId+"/edit"}>Publish event</Link>}</Card>)}
+    {!view.requests.some(b=>matches(b,filter))&&<Card className="workflow-card"><p>No requests yet. Book a venue to begin.</p></Card>}
+    {view.requests.filter(b=>matches(b,filter)).reverse().map(b=><Card className="workflow-card staff-booking-card" key={b.id}><div className="workflow-card-top"><div><h2>{b.eventName}</h2><p className="muted">{view.venues.find(v=>v.id===b.venueId)?.name} · {formatBookingDate(b.date)}</p></div><Badge tone={b.status==="confirmed"?"green":b.status==="pending"?"amber":"red"}>{b.status==="pending"?"Waiting on "+(b.chain[b.step]?.label??"assignment"):b.status[0].toUpperCase()+b.status.slice(1)}</Badge></div><ChainProgress steps={b.chain.length} current={b.step} status={b.status}/><p className="muted">{formatRange(b.start,b.end)} IST · {deadline(b,view)}</p><Link className="text-button" to={"/workflow/requests/"+b.id}>View chain and history →</Link>{b.status==="confirmed"&&b.eventId&&<Link className="button link-button" to={"/club/posts/"+b.eventId+"/edit"}>Create event post</Link>}</Card>)}
   </div>;
 }
 export function ClubBookingForm(){
   const{view}=useWorkflow(),navigate=useNavigate();const[error,setError]=useState("");
   const[clubId,setClub]=useState(""),[venueId,setVenue]=useState(""),[eventName,setName]=useState(""),[purpose,setPurpose]=useState(""),[attendees,setAttendees]=useState(100);
-  if(!view)return null;if(view.actor.role!=="lead")return <p className="workflow-body" role="alert">Only a club’s assigned lead can request its venue.</p>;
-  function submit(e:FormEvent){e.preventDefault();try{const c=clubId||view!.actor.clubIds[0],v=venueId||view!.venues[0]?.id;if(!c||!v||purpose.trim().length<10)throw Error("Choose a club/venue and enter a purpose of at least 10 characters.");saveBookingIntent({clubId:c,venueId:v,eventName,purpose,attendees});navigate(`/book/${v}/slot?clubBooking=1`);}catch(e){setError((e as Error).message);}}
+  if(!view)return null;const eligible=view.actor.role==="lead"?view.actor.clubIds:clubs.filter(c=>c.verified).map(c=>c.id);if(!["lead","faculty","hod"].includes(view.actor.role))return <p className="workflow-body" role="alert">Only a club’s assigned lead can request its venue.</p>;
+  function submit(e:FormEvent){e.preventDefault();try{const c=clubId||eligible[0],v=venueId||view!.venues[0]?.id;if(!c||!v||purpose.trim().length<10)throw Error("Choose a club/venue and enter a purpose of at least 10 characters.");saveBookingIntent({clubId:c,venueId:v,eventName,purpose,attendees});navigate(`/book/${v}/slot?clubBooking=1`);}catch(e){setError((e as Error).message);}}
   return <form className="workflow-body workflow-form" onSubmit={submit}><Card className="workflow-card"><p>Club details first, then choose a free time in the existing 90-day calendar.</p>
-    <label>Requesting club<select value={clubId||view.actor.clubIds[0]} onChange={e=>setClub(e.target.value)}>{view.actor.clubIds.map(c=><option key={c} value={c}>{c==="ieee"?"IEEE Student Branch":c}</option>)}</select></label>
+    <label>Requesting club<select value={clubId||eligible[0]} onChange={e=>setClub(e.target.value)}>{eligible.map(c=><option key={c} value={c}>{c==="ieee"?"IEEE Student Branch":c}</option>)}</select></label>
     <label>Venue<select value={venueId||view.venues[0]?.id} onChange={e=>setVenue(e.target.value)}>{view.venues.map(v=><option key={v.id} value={v.id}>{v.name} · {v.capacity} seats</option>)}</select></label>
     <label>Event name<input value={eventName} onChange={e=>setName(e.target.value)} minLength={3} maxLength={100} required/></label>
     <label>Event purpose<textarea value={purpose} onChange={e=>setPurpose(e.target.value)} minLength={10} maxLength={600} required rows={3}/></label>
@@ -86,7 +87,7 @@ export function ClubBookingForm(){
 export function BookingDetail(){
   const{id}=useParams(),{view,busy,run}=useWorkflow(),[reason,setReason]=useState("");
   if(!view)return null;const b=view.requests.find(b=>b.id===id);if(!b)return <p className="workflow-body" role="alert">Request not available to this account.</p>;
-  const canDecide=b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b);
+  const canDecide=b.ownerId!==view.actor.id&&b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b);
   async function decide(decision:"approve"|"decline"){await run({kind:"decide",key:freshKey(),id:b!.id,expectedRevision:b!.revision,stepId:b!.chain[b!.step].id,decision,reason});}
   const venue=view.venues.find(v=>v.id===b.venueId),verified=clubs.find(c=>c.id===b.clubId)?.verified;
   const clash=view.blocks.some(p=>p.venueId===b.venueId&&p.date===b.date&&overlaps(p,b))||view.requests.some(p=>p.id!==b.id&&p.venueId===b.venueId&&p.date===b.date&&live(p,Date.parse(view.serverTime))&&overlaps(p,b));
@@ -110,7 +111,7 @@ export function ReviewQueue({history=false}:{history?:boolean}){
   const{view}=useWorkflow();if(!view)return null;
   const requests=view.requests.filter(b=>history?view.audit.some(e=>e.requestId===b.id&&e.actorId===view.actor.id&&["approve","decline","override"].includes(e.action)):b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b));
   const pending=view.requests.filter(b=>b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b)).length;
-  return <div className="workflow-body staff-review-queue"><div className="staff-filter-chips"><Link className={!history?"selected":""} to="/workflow/queue">Bookings {pending}</Link><button disabled title="Attendance remains deferred">Attendance</button><Link className={history?"selected":""} to="/workflow/queue/history">History</Link></div>
+  return <div className="workflow-body staff-review-queue"><Link className="button secondary" to="/workflow/book">+ Book a venue</Link><div className="staff-filter-chips"><Link className={!history?"selected":""} to="/workflow/queue">Bookings {pending}</Link>{!sharedMode&&view.actor.role==="faculty"?<Link to="/workflow/attendance">Attendance</Link>:<button disabled>Attendance</button>}<Link className={history?"selected":""} to="/workflow/queue/history">History</Link></div>
     {!requests.length&&<Card className="workflow-card"><h2>{history?"No decisions yet":"No requests awaiting you"}</h2><p>Refresh to check for new work.</p></Card>}
     {requests.map(b=>{const clash=view.blocks.some(p=>p.venueId===b.venueId&&p.date===b.date&&overlaps(p,b))||view.requests.some(p=>p.id!==b.id&&p.venueId===b.venueId&&p.date===b.date&&live(p,Date.parse(view.serverTime))&&overlaps(p,b));return <Card className="workflow-card staff-request-card" key={b.id}><div className="workflow-card-top"><div><h2>{b.eventName}</h2><p className="muted">{b.clubName} · by {view.audit.find(a=>a.requestId===b.id&&a.action==="submit")?.actorName??b.ownerId}</p></div><Badge tone={clash?"red":"green"}>{clash?"Clash detected":"No clashes"}</Badge></div>
       <div className="workflow-venue"><strong>{view.venues.find(v=>v.id===b.venueId)?.name}</strong><p>{formatBookingDate(b.date)} · {formatRange(b.start,b.end)} IST · {b.attendees} attendees</p></div>

@@ -189,6 +189,15 @@ for (const width of [358, 390])
           2,
         ),
       );
+      if(name==="slot"){
+        // Slot is the one explicitly redesigned student surface. Keep an exact golden,
+        // and retain the historical diff above for inspection.
+        const expected=decode(await readFile(`e2e/references/slot-view-only/current-slot-${width}.png`));
+        expect(b.width).toBe(expected.width);
+        expect(b.height).toBe(expected.height);
+        expect(Buffer.compare(Buffer.from(b.data),Buffer.from(expected.data))).toBe(0);
+        return;
+      }
       expect(states[1].geometry).toEqual(states[0].geometry);
       expect(changed).toBe(0);
     });

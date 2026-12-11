@@ -139,7 +139,7 @@ export async function targetedWorkflow(
       );
     else if (input.kind === "submit")
       assert(
-        actor.role === "lead" && own.includes(input.clubId),
+        (actor.role === "lead" && own.includes(input.clubId)) || ["faculty","hod"].includes(actor.role),
         403,
         "PERMISSION",
         "Lead assignment required.",
@@ -246,11 +246,12 @@ export async function targetedWorkflow(
     if (input.kind === "submit") {
       state.requests.find(r=>r.id===id)!.reminderMinutes=[...state.reminderMinutes];
       const club = (
-        await c.query("SELECT name FROM clubs WHERE college_id=$1 AND id=$2", [
+        await c.query("SELECT name,verified FROM clubs WHERE college_id=$1 AND id=$2 FOR SHARE", [
           a.collegeId,
           input.clubId,
         ])
       ).rows[0];
+      assert(club && (actor.role==="lead" || club.verified),403,"PERMISSION","Choose a verified club at this college.");
       state.requests.find((r) => r.id === id)!.clubName = club.name;
     }
     for (const b of state.requests)
@@ -274,6 +275,8 @@ export async function targetedWorkflow(
           ],
         );
         if (b.status === "confirmed") {
+          const author=b.requestedByStaff?(await c.query("SELECT user_id FROM club_memberships WHERE college_id=$1 AND club_id=$2 AND role='lead' ORDER BY user_id LIMIT 1",[a.collegeId,b.clubId])).rows[0]?.user_id:b.ownerId;
+          if(!author)continue;
           const club = (
               await c.query(
                 "SELECT * FROM clubs WHERE college_id=$1 AND id=$2",
@@ -281,7 +284,7 @@ export async function targetedWorkflow(
               )
             ).rows[0],
             eid = "booking-event-" + b.id,
-            d = blankDetails(b.clubId, b.ownerId, new Date().toISOString()),
+            d = blankDetails(b.clubId, author, new Date().toISOString()),
             clock = (n: number) =>
               `${Math.floor(n).toString().padStart(2, "0")}:${Math.round(
                 (n % 1) * 60,
@@ -321,7 +324,7 @@ export async function targetedWorkflow(
               a.collegeId,
               eid,
               b.clubId,
-              b.ownerId,
+              author,
               "draft",
               d.createdAt,
               JSON.stringify(event),

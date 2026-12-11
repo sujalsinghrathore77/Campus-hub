@@ -286,7 +286,7 @@ export function PostDetailsStep({
       </Card>
       {!sharedMode&&(      <Card className="editor-section">
         <h2>
-          Volunteer recruitment <span className="muted">optional</span>
+          <span id="volunteer-recruitment">Volunteer recruitment</span> <span className="muted">optional</span>
         </h2>
         <Field label="Volunteer role">
           <input

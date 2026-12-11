@@ -1,0 +1,370 @@
+.lead-stack {
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lead-stack .lead-stack {
+  padding: 0;
+}
+.lead-stack h1,
+.lead-stack h2,
+.lead-stack p {
+  margin: 0;
+}
+.lead-stack h1 {
+  font-size: 26px;
+}
+.lead-stack h2 {
+  font-size: 17px;
+}
+.lead-stack .card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  min-width: 0;
+}
+.lead-row,
+.lead-stack .lead-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+.lead-row small,
+.lead-stack label,
+.lead-stats strong,
+.lead-row strong {
+  display: block;
+}
+.lead-stats,
+.lead-chips {
+  display: flex;
+  gap: 6px;
+}
+.lead-stats > * {
+  flex: 1;
+  min-width: 0;
+  border-radius: 10px;
+  padding: 8px;
+  background: var(--bg);
+}
+.lead-stats strong {
+  font-size: 18px;
+}
+.lead-feature {
+  background: var(--ink);
+  color: white;
+}
+.lead-feature .lead-stats > * {
+  background: #272936;
+}
+.lead-lime {
+  background: #edf8cf;
+}
+.lead-chips {
+  overflow: auto;
+  text-transform: capitalize;
+}
+.lead-stack button,
+.lead-stack a,
+.lead-stack summary {
+  min-height: 44px;
+}
+.lead-stack a {
+  display: inline-flex;
+  align-items: center;
+}
+.lead-stack .selected {
+  background: var(--ink);
+  color: white;
+}
+.lead-stack input:not([type="checkbox"]),
+.lead-stack textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+}
+.lead-stack .badge {
+  justify-self: start;
+}
+.lead-stack form {
+  display: grid;
+  gap: 10px;
+}
+.lead-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.lead-feature.card {
+  background: var(--ink);
+  color: white;
+}
+.lead-feature .button:first-child {
+  background: var(--lime);
+  color: var(--ink);
+}
+.lead-lime.card {
+  background: #ecf8c8;
+}
+.lead-stack .lead-stats {
+  flex-wrap: wrap;
+}
+.lead-stack .lead-chips {
+  min-width: 0;
+}
+.lead-chips > * {
+  flex-shrink: 0;
+}
+.lead-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lead-row .avatar {
+  flex: none;
+}
+.lead-stack .staff-club-bookings {
+  padding: 0;
+}
+.lead-stack .card a:not(.button) {
+  color: var(--primary);
+}
+.lead-home,
+.attendance-detail {
+  padding: var(--page);
+  gap: var(--space);
+}
+.lead-home .button,
+.lead-home .chip,
+.lead-stack .link-button {
+  text-decoration: none;
+  justify-content: center;
+}
+.lead-home .lead-row button {
+  font-size: 13px;
+}
+.lead-attention.card {
+  display: block;
+  padding: 4px 14px;
+}
+.lead-attention.card a {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 650;
+}
+.lead-attention a + a {
+  border-top: 1px solid var(--line);
+}
+.lead-attention a svg:first-child {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: 50%;
+  background: var(--pale-indigo);
+  color: var(--primary);
+}
+.lead-attention a svg:last-child {
+  margin-left: auto;
+}
+.lead-attention small,
+.lead-row small {
+  display: block;
+  color: var(--muted);
+  font-weight: 450;
+}
+.lead-stack .compact-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lead-stack .compact-actions > *:only-child {
+  grid-column: 1/-1;
+}
+.lead-stack .compact-actions > * {
+  justify-content: center;
+  min-height: 44px;
+}
+.lead-create {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.lead-create button.card {
+  align-content: center;
+  gap: 6px;
+  text-align: left;
+  font-weight: 700;
+  font-size: 13px;
+}
+.lead-create button:last-child {
+  background: #ecf8c8;
+}
+.lead-create svg {
+  color: var(--primary);
+}
+.lead-home .lead-stats {
+  text-transform: capitalize;
+}
+.lead-home .lead-feature .badge {
+  background: #292c34;
+  color: var(--lime);
+}
+.lead-stack .lead-feature .button.secondary {
+  background: #292c34;
+  color: white;
+}
+.attendance-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.attendance-header h1 {
+  font-size: 20px;
+}
+.attendance-header p {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.attendance-header .icon-button {
+  font-size: 24px;
+  text-decoration: none;
+  justify-content: center;
+  color: var(--ink);
+}
+.attendance-detail .lead-row.card {
+  justify-content: flex-start;
+}
+.attendance-detail .lead-row .badge {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.attendance-detail .lead-stats .card {
+  background: #fff0c7;
+  border: 0;
+  gap: 3px;
+  padding: 10px;
+}
+.attendance-detail .lead-stats .card:first-child {
+  background: #def3e5;
+}
+.attendance-detail .lead-stats .card:last-child {
+  background: #eae9e4;
+}
+.attendance-review .lead-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.attendance-detail label:not(:has(input[type="checkbox"])) {
+  background: white;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+}
+.attendance-detail label input:not([type="checkbox"]) {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font-weight: 650;
+  min-height: 30px;
+}
+.attendance-detail fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.attendance-detail .attendance-footer {
+  display: grid;
+  gap: 10px;
+}
+.attendance-footer p {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.attendance-detail .attendance-simulator {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.shift-list progress {
+  accent-color: var(--ink);
+  width: 100%;
+}
+.lead-stack .badge.dark {
+  background: var(--ink);
+  color: var(--lime);
+}
+.lead-stack .badge.neutral {
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.create-options .card {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  color: var(--ink);
+  text-align: left;
+  gap: 12px;
+}
+.create-options .card svg {
+  flex: none;
+  box-sizing: content-box;
+  padding: 10px;
+  background: var(--pale-indigo);
+  border-radius: 50%;
+}
+.create-options .card:nth-child(3),
+.offsite-info.card {
+  background: #ecf8c8;
+}
+.create-options .card small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.shift-picker {
+  max-height: 200px;
+  overflow: auto;
+}
+.shift-picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.shift-live .compact-actions > a:first-child {
+  background: var(--ink);
+  color: white;
+}
+.shift-live .compact-actions > a:nth-child(2),
+.shift-not_set_up .compact-actions > a {
+  background: white;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.attendance-live .compact-actions > button {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: var(--ink);
+}
+.attendance-timeline {
+  background: var(--bg);
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  display: grid;
+  gap: 8px;
+}
+.attendance-timeline p {
+  margin: 0;
+}
+.attendance-off-site .offsite-info {
+  background: var(--pale-indigo);
+}

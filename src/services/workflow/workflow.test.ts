@@ -68,3 +68,14 @@ describe("booking workflow domain and local transactions",()=>{
     expect(WORKFLOW_KEY).toContain("campusevent");
   });
 });
+it.each(["faculty","hod"] as const)("records the %s requester and skips only that assigned step",role=>{
+ const actor=demoReviewers().find(a=>a.role===role)!;
+ const id=applyWorkflow(s,actor,{kind:"submit",key:crypto.randomUUID(),clubId:"ieee",venueId:s.venues[0].id,date:s.requests[0].date,start:18,end:20,eventName:"Department forum",attendees:40,purpose:"Department student forum",recruit:false},now);
+ const b=s.requests.find(r=>r.id===id)!;
+ expect(b.ownerId).toBe(actor.id);
+ expect(s.audit.some(a=>a.requestId===id && a.actorId===actor.id && a.action==="requested by")).toBe(true);
+ expect(()=>decide(s,actor,id)).toThrow(/own request/);
+ decide(s,demoReviewers()[role==="faculty"?1:0],id);
+ expect(b.chain[b.step].role).toBe("resource-admin");
+ decide(s,demoReviewers()[2],id);expect(b.status).toBe("confirmed");
+});

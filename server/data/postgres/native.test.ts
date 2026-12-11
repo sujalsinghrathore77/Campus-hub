@@ -161,6 +161,21 @@ check(
       await expect(
         readWorkflow(db, account("outsider", "beta"), {}),
       ).rejects.toMatchObject({ status: 403 });
+      for(const [requester,step,other,next] of [["student-a","faculty","student-c","hod"],["student-c","hod","student-a","faculty"]]){
+        const input={kind:"submit" as const,key:crypto.randomUUID(),clubId:"club-a",venueId:"ana",date:addDays(todayIST(),requester==="student-a"?8:9),start:16,end:18,eventName:"Research forum",purpose:"Present student research",attendees:30,recruit:false};
+        const result=await targetedWorkflow(db,account(requester),input);
+        const b=(await readWorkflow(db,account("student-b"),{})).requests.find(r=>r.id===result.id)!;
+        expect(b.requestedStepId).toBe(step);
+        expect(b.ownerId).toBe(requester);
+        await expect(targetedWorkflow(db,account(requester),{...c,id:b.id,key:crypto.randomUUID(),stepId:step})).rejects.toMatchObject({code:"PERMISSION"});
+        await targetedWorkflow(db,account(other),{...c,id:b.id,key:crypto.randomUUID(),stepId:next});
+        const after=await readWorkflow(db,account("student-b"),{});
+        expect(after.requests.find(r=>r.id===b.id)!.step).toBe(2);
+        expect(after.audit.some(a=>a.requestId===b.id&&a.action==="requested by"&&a.actorId===requester)).toBe(true);
+        await targetedWorkflow(db,account("student-b"),{...c,id:b.id,key:crypto.randomUUID(),stepId:"resource-admin",expectedRevision:2});
+        const draft=await db.pool.query("SELECT author_id FROM events WHERE college_id=$1 AND id=$2",["alpha","booking-event-"+b.id]);
+        expect(draft.rows[0]?.author_id).toBe("lead-a");
+      }
     } finally {
       await f.close();
     }

@@ -2,11 +2,11 @@ import { expect, it } from "vitest";
 import { reviewEntryLocation } from "./reviewEntry";
 it("redirects only the bare read entry and preserves its query", () => {
   expect(reviewEntryLocation(new URL("https://campus.test/"), "GET")).toBe(
-    "/demo/",
+    "/demo/start",
   );
   expect(
     reviewEntryLocation(new URL("https://campus.test/?review=1"), "HEAD"),
-  ).toBe("/demo/?review=1");
+  ).toBe("/demo/start?review=1");
   expect(
     reviewEntryLocation(new URL("https://campus.test/"), "POST"),
   ).toBeNull();

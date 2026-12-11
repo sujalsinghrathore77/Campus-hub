@@ -161,3 +161,11 @@ it("removes revoked staff access and refuses malformed commands without exposing
   const r=await api(new Request("https://campus.test/api/workflow",{method:"POST",headers:{"oai-authenticated-user-id":"faculty","oai-authenticated-user-email":"faculty@pilot.test","Origin":"https://campus.test","X-CampusEvent-CSRF":"same-origin","Content-Type":"application/json"},body:JSON.stringify(body)}),env);expect([400,403]).toContain(r.status);
  }
 });
+it.each(["faculty","hod"])("allows %s to request a verified club and audits requester step",async role=>{
+ const input:WorkflowCommand={kind:"submit",key:crypto.randomUUID(),clubId:"club-a",venueId:"main",date:addDays(todayIST(),8),start:10,end:12,eventName:"Student research forum",purpose:"Showcase student research",attendees:35,recruit:false};
+ const {id}=await workflowCommand(db,account(role),env,input);
+ let view=await workflowRead(db,account("resource-admin"),env);
+ const b=view.requests.find(r=>r.id===id)!;expect(b.ownerId).toBe(role);expect(b.requestedStepId).toBeTruthy();
+ expect(view.audit.some(a=>a.requestId===id&&a.action==="requested by"&&a.actorId===role)).toBe(true);
+ await expect(workflowCommand(db,account(role),env,{...input,key:crypto.randomUUID(),clubId:"another-college-club"})).rejects.toMatchObject({status:403});
+});

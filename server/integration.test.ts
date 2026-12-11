@@ -155,14 +155,15 @@ describe("shared server/database boundaries", () => {
         eventName: "Shared hold",
         recruit: false,
       };
+    expect((await request("student-a", "/api/bookings", input)).status).toBe(403);
     const results = await Promise.all([
-      request("student-a", "/api/bookings", input),
-      request("student-b", "/api/bookings", input),
+      request("lead-a", "/api/bookings", input),
+      request("lead-b", "/api/bookings", input),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(
       (
-        await request("student-b", "/api/bookings", {
+        await request("lead-b", "/api/bookings", {
           ...input,
           start: 12,
           end: 14,
@@ -183,7 +184,7 @@ describe("shared server/database boundaries", () => {
         eventName: "Expire test",
         recruit: false,
       };
-    const response = await request("student-a", "/api/bookings", body);
+    const response = await request("lead-a", "/api/bookings", body);
     const result = (await response.json()) as any;
     expect(
       (
@@ -202,7 +203,7 @@ describe("shared server/database boundaries", () => {
       )
     ).json()) as any;
     expect(avail.blocks).toEqual([]);
-    expect((await request("student-b", "/api/bookings", body)).status).toBe(
+    expect((await request("lead-b", "/api/bookings", body)).status).toBe(
       200,
     );
   });

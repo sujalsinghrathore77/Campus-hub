@@ -429,13 +429,16 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
         },
         traceId,
       );
-    if (url.pathname === "/api/bookings")
+    if (url.pathname === "/api/bookings") {
+      const lead = await env.DB.prepare("SELECT club_id FROM club_memberships WHERE college_id=? AND user_id=? AND role='lead' LIMIT 2").bind(account.collegeId,account.id).all();
+      assert(lead.results.length === 1, 403, "PERMISSION", "Students can view availability. Use a club booking workspace to request a venue.");
       return reply(
         env.DATA
           ? await env.DATA.hold(account, body, id, env)
           : await holdBooking(env.DB, account, body, id, env),
         traceId,
       );
+    }
     if (url.pathname === "/api/bookings/cancel")
       return reply(
         env.DATA

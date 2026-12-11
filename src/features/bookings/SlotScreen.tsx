@@ -1,5 +1,6 @@
 import { workflow,readBookingIntent } from "../../services/workflow/client";
-import { sharedMode, serverNow } from "../../services/shared/runtime";
+import { demoWorkspace } from "../../services/demo/workspaceSession";
+import { sharedMode, session, serverNow } from "../../services/shared/runtime";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -29,14 +30,12 @@ import {
   formatTime,
   loadAvailability,
   readState,
-  submitBooking,
   validateBooking,
 } from "./bookingService";
 type Show = (overlay: Overlay | null) => void;
 type Loaded = Awaited<ReturnType<typeof loadAvailability>> & { key: string };
 export function Slot({
   state,
-  update,
   show,
 }: {
   state: DemoState;
@@ -47,6 +46,8 @@ export function Slot({
     navigate = useNavigate();
   const [search] = useSearchParams(), clubMode = search.get("clubBooking") === "1";
   const [clubDraft] = useState(() => clubMode ? readBookingIntent() : null);
+  const bookingRole = sharedMode ? (session?.bookingRole ?? (session?.memberships.some(m => m.userId === session?.user.id && m.role === "lead") ? "lead" : "student")) : demoWorkspace.read().role;
+  const canRequest = clubMode && ["faculty","hod","lead"].includes(bookingRole);
   const venue = venues.find((v) => v.id === venueId);
   const [now, setNow] = useState(serverNow),
     [date, setDate] = useState(todayIST);
@@ -192,57 +193,13 @@ export function Slot({
     }
   }
   async function submit() {
-    if (lock.current || !ready || validation || noRemaining) return;
+    if (!canRequest || lock.current || !ready || validation || noRemaining) return;
     lock.current = true;
     setBusy(true);
     try {
-      if(clubMode){
-        if(!clubDraft)throw Error("Club booking details are missing. Return to the club workspace and choose Book a venue.");
-        const result=await workflow.command({kind:"submit",key:crypto.randomUUID(),clubId:clubDraft.clubId,venueId,date,start,end,eventName:name,purpose:clubDraft.purpose,attendees:clubDraft.attendees,recruit});
-        navigate("/workflow/requests/"+result.id);return;
-      }
-      const result = await submitBooking({
-        venueId,
-        date,
-        start,
-        end,
-        eventName: name,
-        recruit,
-      });
-      update(result.state);
-      setError("");
-      show({
-        title: "Request sent · pending approval",
-        body: (
-          <>
-            <p>
-              <strong>{name.trim()}</strong>
-              <br />
-              {venue!.name}
-              <br />
-              {formatBookingDate(date)} · {formatRange(start, end)}
-            </p>
-            <p>
-              Waiting on{" "}
-              {venue!.approvals[0]?.toLowerCase() ?? "college review"}. Approval
-              chain: {approvalText(venue!.approvals)}.
-            </p>
-            <p>
-              {sharedMode
-                ? "This pending hold is shared with your college. It expires automatically and is not a confirmed reservation."
-                : "This request is saved on this device for the demo; it does not reserve a real venue across devices."}
-            </p>
-            <p className="muted">
-              {recruit
-                ? "Recruitment preference saved for after approval. No volunteer call has been posted."
-                : "Volunteer recruitment is turned off."}
-            </p>
-          </>
-        ),
-        actionLabel: "Back to spaces",
-        dismissLabel: "Close",
-        action: () => navigate("/book"),
-      });
+      if(!clubDraft)throw Error("Club booking details are missing. Return to the booking workspace to choose a venue.");
+      const result=await workflow.command({kind:"submit",key:crypto.randomUUID(),clubId:clubDraft.clubId,venueId,date,start,end,eventName:name,purpose:clubDraft.purpose,attendees:clubDraft.attendees,recruit});
+      navigate("/workflow/requests/"+result.id);
     } catch (e) {
       setError((e as Error).message);
       setRetry((v) => v + 1);
@@ -448,7 +405,7 @@ export function Slot({
                   {formatRange(b.start, b.end)}
                 </div>
               ))}
-              {!noRemaining && validRange && (
+              {canRequest && !noRemaining && validRange && (
                 <button
                   className={`schedule-block selection ${timeValidation ? "conflict" : ""}`}
                   style={{
@@ -472,7 +429,7 @@ export function Slot({
               )}
             </div>
           </Card>
-          {timeValidation && (
+          {canRequest && timeValidation && (
             <div className="booking-time-error">
               <p className="error" id="time-error" role="alert">
                 {timeValidation}
@@ -506,7 +463,7 @@ export function Slot({
           )}
         </>
       )}
-      <label className="card event-name">
+      {canRequest ? <><label className="card event-name">
         <span className="muted">Event name</span>
         <input
           value={name}
@@ -561,7 +518,7 @@ export function Slot({
             ? "Pending holds are shared and expire automatically. Staff approval is not yet available."
             : "Demo availability and pending holds stay on this device."}
         </p>
-      </div>
+      </div></> : <Card>Students can view availability. Club leads, faculty and HOD can request a venue.</Card>}
     </div>
   );
 }

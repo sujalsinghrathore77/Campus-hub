@@ -46,7 +46,7 @@ const call = (path, body, user = "student-a") =>
 try {
   const entry = await call("/");
   assert.equal(entry.status, 302);
-  assert.equal(entry.headers.get("Location"), "/demo/");
+  assert.equal(entry.headers.get("Location"), "/demo/start");
   for (const path of [
     "/events/shared-deep-link",
     "/book",

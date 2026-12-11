@@ -313,6 +313,7 @@ export async function workflowCommand(
     });
     // Recheck access before a receipt replay; a revoked identity cannot retrieve old results.
     projectWorkflow(s, actor, Date.now());
+    if(input.kind==="submit" && ["faculty","hod"].includes(actor.role)) assert(snapshot.directory.clubs.some(c=>c.id===input.clubId && c.verified),403,"PERMISSION","Choose a verified club at this college.");
     const prior = await priorMutation(db, account, input.key, fingerprint);
     if (prior)
       return prior.result.status ? prior.result : workflowCommitted(s,String(prior.result.id));

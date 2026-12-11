@@ -574,7 +574,9 @@ test("bare URL preserves populated demo actions and role switches without any AP
     if (new URL(r.url()).pathname.startsWith("/api/")) apiCalls.push(r.url());
   });
   await page.goto("/");
-  await expect(page).toHaveURL(/\/demo\/$/);
+  await page.getByRole("link", {name:"Explore demo roles"}).click();
+  await page.getByRole("link", {name:"Open student app"}).click();
+  await expect(page).toHaveURL(/\/demo\/?$/);
   await expect(
     page.getByRole("heading", { name: "What's on", exact: true }),
   ).toBeVisible();
@@ -608,16 +610,8 @@ test("bare URL preserves populated demo actions and role switches without any AP
   await page
     .getByRole("button", { name: "Tue, 17 Nov, 2026, Free", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Hold slot and request", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", {
-      name: "Request sent · pending approval",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect(page.getByText("Students can view availability. Club leads, faculty and HOD can request a venue.")).toBeVisible();
+  await expect(page.getByRole("button", {name:"Hold slot and request"})).toHaveCount(0);
   await page.goto("/demo/");
   await page.reload();
   await expect(
@@ -631,7 +625,7 @@ test("bare URL preserves populated demo actions and role switches without any AP
     .getByRole("link", { name: "Open club dashboard", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Club workspace", exact: true }),
+    page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
   await page
     .getByRole("link", { name: "Edit post", exact: true })

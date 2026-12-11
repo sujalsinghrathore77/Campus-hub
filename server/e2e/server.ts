@@ -1,3 +1,4 @@
+import { reviewEntryLocation } from "../../src/config/reviewEntry";
 import { finalizeDeletedAccounts } from "../jobs/accountFinalization";
 /** Loopback synthetic browser fixture only. Never imported into the Worker. */
 import { createServer } from "node:http";
@@ -350,8 +351,9 @@ const server = createServer(async (req, res) => {
         .end(await response.text());
       return;
     }
-    if (u.pathname === "/") {
-      res.writeHead(302, { location: "/demo/" }).end();
+    const entry = reviewEntryLocation(u, req.method ?? "GET");
+    if (entry) {
+      res.writeHead(302, { location: entry }).end();
       return;
     }
     const file = /\.(?:js|css|woff2|svg|png|jpeg|jpg|webp)$/.test(u.pathname)
