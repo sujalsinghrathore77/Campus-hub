@@ -1,3 +1,5 @@
+import {contributions} from "../services/contributions";
+import {facultyRecords} from "../services/faculty";
 import {accountProfile,noticePage,markNotice,administrationPage,administrationCommand,deleteAccount,administrationAudit} from "../services/accounts";
 import type {AdminCommand} from "../../src/services/account/contracts";
 import { withVolunteerAdmission } from "./volunteerAdmission";
@@ -123,6 +125,10 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
         "This request is too large.",
       );
     }
+    if(url.pathname.startsWith("/api/contributions/")){
+      let body;if(request.method==="POST"){assert(["assignments","consent"].includes(url.pathname.split("/").at(-1)!),405,"METHOD","Read-only record.");try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,8192)))}catch{throw new HttpError(400,"VALIDATION","Invalid request.")}assert(body&&typeof body==="object"&&!Array.isArray(body),400,"VALIDATION","Invalid request.");}
+      return reply(await contributions(env.DB,account,url,body),traceId);
+    }
     if(request.method==='GET'&&url.pathname==='/api/account/profile')return reply(await accountProfile(env.DB,account,env),traceId);
     if(request.method==='GET'&&url.pathname==='/api/account/notifications')return reply(await noticePage(env.DB,account,url.searchParams),traceId);
     if(request.method==='GET'&&url.pathname==='/api/admin/audit')return reply(await administrationAudit(env.DB,account,url.searchParams),traceId);
@@ -179,6 +185,7 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       );
     if (request.method === "GET" && url.pathname === "/api/volunteering/hub")
       return reply(await volunteerHub(env.DB, account), traceId);
+    if(request.method==="GET" && ["/api/staff/history","/api/staff/decision-count","/api/staff/mentees","/api/staff/mentee-record"].includes(url.pathname))return reply(await facultyRecords(env.DB,account,url),traceId);
     if (url.pathname === "/api/workflow") {
       if (request.method === "GET")
         return reply(

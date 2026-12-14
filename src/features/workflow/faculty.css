@@ -1,0 +1,252 @@
+.faculty {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.faculty .card {
+  padding: 14px;
+  min-width: 0;
+}
+.faculty h2 {
+  font-size: 16px;
+}
+.faculty .card p {
+  margin: 6px 0;
+}
+.faculty label {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.faculty input,
+.faculty select {
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  background: white;
+  border: 0;
+}
+.faculty-chips,
+.faculty-week,
+.faculty-person {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.faculty-chips {
+  overflow-x: auto;
+  padding: 3px;
+}
+.faculty-week button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font: inherit;
+  font-size: 12px;
+}
+.faculty-week b,
+.faculty small {
+  display: block;
+}
+.faculty-week [aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.faculty-pair,
+.faculty-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.faculty-counts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.faculty-counts strong {
+  font-size: 20px;
+}
+.faculty-row {
+  display: block;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.faculty-timeline {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  min-height: 265px;
+}
+.faculty-timeline > div:first-child {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.faculty-track {
+  position: relative;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--line) 0 1px,
+    transparent 1px 9.09%
+  );
+}
+.faculty-period {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: 8px;
+  padding: 3px 6px;
+  overflow: auto;
+  background: #ffebb6;
+  color: #492c00;
+  font-size: 12px;
+}
+.faculty-period.blocked {
+  background: repeating-linear-gradient(45deg, #f5cccc 0 6px, #ffe7e7 6px 12px);
+  color: #702020;
+}
+.faculty-period.booked {
+  background: #d9f3e2;
+  color: #135c32;
+}
+.faculty-period.awaiting {
+  background: var(--primary);
+  color: white;
+}
+.faculty .button {
+  text-align: center;
+}
+.faculty-person {
+  margin-bottom: 12px;
+}
+.faculty-person small {
+  overflow-wrap: anywhere;
+}
+
+.faculty-calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+}
+.faculty-calendar-head h1 {
+  margin-top: 8px;
+}
+.faculty-person > .badge:last-child {
+  margin-left: auto;
+}
+.faculty-counts strong {
+  display: block;
+}
+.faculty details > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.workflow-body.faculty > label,
+.faculty-pair > label {
+  background: white;
+  border-color: #d8d5cb;
+}
+.faculty .card .badge + .badge {
+  margin-left: 4px;
+}
+.faculty form,
+.faculty > * {
+  min-width: 0;
+}
+.faculty-chips .chip {
+  flex: none;
+}
+.workflow-body.faculty > .faculty-calendar-head .button {
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.faculty-record-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.faculty-record-stats strong {
+  font-size: 20px;
+}
+.faculty-record-stats .card:nth-child(1) {
+  background: #ddf3e4;
+  color: #14532d;
+}
+.faculty-record-stats .card:nth-child(2) {
+  background: var(--pale-indigo);
+}
+.faculty-record-stats .card:nth-child(3) {
+  background: #eeece7;
+}
+.faculty-record-stats .card:nth-child(4) {
+  background: #ffe9b8;
+  color: #6b4400;
+}
+
+/* Faculty account page at the mobile reference's 390px design width. */
+.staff-surface .workflow-page:has(.faculty-profile) > .workflow-header {
+  padding: 21px 20px 10px;
+}
+.staff-surface .workflow-page:has(.faculty-profile) > .workflow-header h1 {
+  margin: 0;
+  line-height: 33px;
+}
+.real-mode .screen-scroll:has(.faculty-profile) > .staff-demo-toolbar {
+  display: none;
+}
+.staff-surface .workflow-body.faculty-profile {
+  display: grid;
+  padding: 0 20px 20px;
+  gap: 10px;
+  font-size: 14px;
+}
+.faculty-profile > .card:first-of-type { padding: 16px; }
+.faculty-profile .faculty-person { gap: 12px; margin: 0 0 12px; }
+.faculty-profile .staff-avatar {
+  height: 56px; width: 56px; background: var(--primary); color: white;
+  font-size: 18px; font-weight: 700;
+}
+.staff-surface .faculty-profile .faculty-person h2 { font-size: 19px; line-height: 26px; }
+.staff-surface .faculty-profile .faculty-person p,
+.staff-surface .faculty-profile .faculty-person small {
+  color: var(--muted); line-height: 21px; font-size: 13px; margin: 0;
+}
+.faculty-profile .profile-role-list {
+  display: flex; flex-wrap: wrap; gap: 5px 6px; max-width: 295px;
+}
+.faculty-profile .profile-role-list .badge { padding: 6px 10px; line-height: 14px; }
+.faculty-profile .profile-role-list .badge + .badge { margin: 0; }
+.faculty-profile .faculty-counts { gap: 8px; }
+.staff-surface .faculty-profile .faculty-counts .card {
+  padding: 10px 11px; min-height: 93px; border-radius: 16px;
+}
+.faculty-profile .faculty-counts strong { font-size: 22px; line-height: 29px; }
+.faculty-profile .faculty-counts small { font-size: 12px; line-height: 21px; color: var(--muted); }
+.staff-surface .faculty-profile .profile-responsibilities { padding: 12px 14px 2px; }
+.staff-surface .faculty-profile .profile-responsibilities h2 { font-size: 14px; }
+.staff-surface .faculty-profile .profile-responsibilities :is(p,a),
+.staff-surface .faculty-profile .profile-settings a {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  min-height: 42px; margin: 0; padding: 7px 0; border-bottom: 1px solid var(--line);
+  font-size: 14px; line-height: 19px; font-weight: 400; text-decoration: none; color: var(--ink);
+}
+.faculty-profile .profile-responsibilities span:last-child,
+.faculty-profile .profile-settings a span { color: var(--muted); text-align: right; }
+.staff-surface .faculty-profile .profile-settings { padding: 1px 14px; }
+.staff-surface .faculty-profile .profile-settings a:last-child { border-bottom: 0; color: #8a1515; }
+.staff-surface .faculty-profile > .button.secondary { min-height: 44px; }
+@media (max-width:599px) {
+  body:has(.preview-bar) .app-surface:has(.faculty-profile) { height: calc(100dvh - 30px); }
+  body:has(.preview-bar) .workflow-page:has(.faculty-profile) > .workflow-header { padding-top: 10px; }
+  body:has(.preview-bar) .workflow-body.faculty-profile { gap: 8px; }
+}

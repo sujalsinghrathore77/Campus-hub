@@ -169,3 +169,42 @@ it.each(["faculty","hod"])("allows %s to request a verified club and audits requ
  expect(view.audit.some(a=>a.requestId===id&&a.action==="requested by"&&a.actorId===role)).toBe(true);
  await expect(workflowCommand(db,account(role),env,{...input,key:crypto.randomUUID(),clubId:"another-college-club"})).rejects.toMatchObject({status:403});
 });
+
+async function staffApi(user:string,path:string,body?:unknown){
+  return api(new Request("https://campus.test"+path,{method:body?"POST":"GET",headers:{"oai-authenticated-user-id":user,"oai-authenticated-user-email":user+"@pilot.test","Origin":"https://campus.test","X-CampusEvent-CSRF":"same-origin","Content-Type":"application/json"},body:body?JSON.stringify(body):undefined}),env);
+}
+it("validates department submissions through the API, skips faculty and refuses overlaps",async()=>{
+  const c={kind:"submit",key:crypto.randomUUID(),bookFor:"department",clubId:"",venueId:"main",date:addDays(todayIST(),9),start:10,end:12,eventName:"Department seminar",purpose:"Research progress presentations",attendees:25,recruit:false};
+  const result=await staffApi("faculty","/api/workflow",c);
+  expect(result.status).toBe(200);
+  const b=JSON.parse(String(db.connection.prepare("SELECT data FROM booking_requests WHERE user_id='faculty'").get()?.data));
+  expect(b).toMatchObject({ownerId:"faculty",step:1,clubName:"CS department"});
+  expect((await staffApi("faculty","/api/workflow",{...c,key:crypto.randomUUID()})).status).toBe(409);
+  expect((await staffApi("lead-a","/api/workflow",{...c,key:crypto.randomUUID()})).status).toBe(403);
+  expect((await staffApi("faculty","/api/workflow",{...c,key:crypto.randomUUID(),bookFor:"club",clubId:"outside"})).status).toBe(403);
+  await decision(b.id,"hod");await decision(b.id,"resource-admin");expect((await booking(b.id)).status).toBe("confirmed");
+  expect(await (await staffApi("hod","/api/staff/decision-count")).json()).toEqual({count:1});
+});
+it("paginates personal history by a stable tie-breaker and scopes mentees to their faculty",async()=>{
+  db.connection.exec("INSERT INTO mentor_assignments VALUES('test-mentor','alpha','student-a','faculty','hod',CURRENT_DATE,NULL,'A001')");
+  const get=async(user:string,path:string)=>{const r=await staffApi(user,path);expect(r.status).toBe(200);return r.json()};
+  expect(JSON.stringify(await get("faculty","/api/staff/mentees"))).toContain("A001");
+  expect((await staffApi("hod","/api/staff/mentees")).status).toBe(403);
+  expect((await staffApi("student-a","/api/staff/history")).status).toBe(403);
+  const id=await submit();for(let i=0;i<22;i++){db.connection.prepare("INSERT INTO booking_audit VALUES('alpha',?,'faculty',?,?,?)").run("review-"+i,id,"2026-01-01T00:00:00Z",JSON.stringify({action:"approve",reason:"Reviewed"}))}
+  const first=await get("faculty","/api/staff/history?tab=decisions");expect(first.items).toHaveLength(20);
+  const second=await get("faculty","/api/staff/history?tab=decisions&cursor="+encodeURIComponent(first.next));expect(second.items).toHaveLength(2);
+  expect(new Set([...first.items,...second.items].map(r=>r.id)).size).toBe(22);expect((await get("hod","/api/staff/history?tab=decisions")).items).toHaveLength(0);
+});
+it("lets an HOD read their own seminar chain while other HODs cannot approve a missing step",async()=>{
+ const input:WorkflowCommand={kind:"submit",key:crypto.randomUUID(),clubId:"club-a",venueId:"ana",date:addDays(todayIST(),8),start:10,end:12,eventName:"Engineering seminar",purpose:"Department research session",attendees:35,recruit:false};
+ const {id}=await workflowCommand(db,account("hod"),env,input);
+ expect((await workflowRead(db,account("hod"),env)).requests.some(b=>b.id===id)).toBe(true);
+ await expect(decision(id,"hod")).rejects.toMatchObject({code:"PERMISSION"});
+});
+it("keeps individual student summaries private to an assigned faculty mentor",async()=>{
+ db.connection.exec("INSERT INTO mentor_assignments VALUES('test-mentor','alpha','student-a','faculty','hod',CURRENT_DATE,NULL,'A001')");
+ expect((await staffApi("faculty","/api/staff/mentee-record?id=student-a")).status).toBe(200);
+ expect((await staffApi("faculty","/api/staff/mentee-record?id=student-b")).status).toBe(404);
+ expect((await staffApi("hod","/api/staff/mentee-record?id=student-a")).status).toBe(404);
+});

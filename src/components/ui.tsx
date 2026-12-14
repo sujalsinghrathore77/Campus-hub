@@ -58,7 +58,7 @@ export function Chips<T extends string>({
     </div>
   );
 }
-export function Navigation({ profile }: { profile: () => void }) {
+export function Navigation() {
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
       {[
@@ -81,12 +81,7 @@ export function Navigation({ profile }: { profile: () => void }) {
           {label}
         </NavLink>
       ))}
-      {sharedMode?<NavLink to="/profile" className={({isActive})=>isActive?"active":""}><span><UserRound size={19} strokeWidth={1.8}/></span>Profile</NavLink>:<button onClick={profile}>
-        <span>
-          <UserRound size={19} strokeWidth={1.8} />
-        </span>
-        Profile
-      </button>}
+      <NavLink to="/profile" className={({isActive})=>isActive?"active":""}><span><UserRound size={19} strokeWidth={1.8}/></span>Profile</NavLink>
     </nav>
   );
 }

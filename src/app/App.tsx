@@ -1,3 +1,4 @@
+import {Contribution} from "../features/records/Screens";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { Welcome } from "../features/workspace/Welcome";
 const Administration = lazy(() =>
@@ -33,8 +34,11 @@ import {
   DemoWorkspace,
   StaffPreview,
 } from "../features/workspace/DemoWorkspace";
-import { sharedMode } from "../services/shared/runtime";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { StaffNavigation } from "../features/workflow/StaffChrome";
+import { StaffProfile,useMentees } from "../features/workflow/FacultyScreens";
+import {demoWorkspace} from "../services/demo/workspaceSession";
+import { sharedMode,session } from "../services/shared/runtime";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
 import { DemoToolbar } from "../components/communityUI";
 import { Modal, Navigation, type Overlay } from "../components/ui";
 import type { DemoState } from "../data/models";
@@ -81,12 +85,15 @@ function AppScreens() {
   }, []);
   const show = (o: Overlay | null) => setOverlay(o);
   const workflowPage = location.pathname.startsWith("/workflow/");
-  const staffPage =
+  const role=sharedMode?session?.bookingRole:demoWorkspace.read().role;
+  const staff=!!role&&["faculty","hod","resource-admin","super-admin","department-reviewer"].includes(role);
+  const mentorNav=useMentees(!workflowPage&&staff?role!:"");
+  const staffPage = staff ||
     workflowPage ||
     location.pathname.startsWith("/admin") ||
     location.pathname === "/workspace/department-reviewer";
   const wideWorkflow =
-    /workflow\/(calendar|chains)/.test(location.pathname) ||
+    (!["faculty","hod"].includes(role??"")&&/workflow\/(calendar|chains)/.test(location.pathname)) ||
     location.pathname.startsWith("/admin");
   const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);
   return (
@@ -137,7 +144,9 @@ function AppScreens() {
             {sharedMode && (
               <Route path="/admin/*" element={<Administration />} />
             )}
-            {sharedMode && <Route path="/profile" element={<Profile />} />}
+            {!sharedMode&&staff&&["notices","privacy","terms","delete-account"].map(key=><Route key={key} path={"/profile/"+key} element={<section className="workflow-body faculty"><h1>{{notices:"Notifications",privacy:"Privacy policy",terms:"Terms of use","delete-account":"Delete account"}[key]}</h1><p>{{notices:"No personal staff notifications in the local demo.",privacy:"The demo stores simulated activity in this browser.",terms:"This workspace uses simulated accounts for testing.", "delete-account":"Simulated roles have no account to delete. Use Reset demo data in the workspace to clear local changes."}[key]}</p><Link to="/profile">Back to profile</Link></section>}/>)}
+            {<Route path="/profile" element={staff?(role==="department-reviewer"?<><h1>Profile</h1><StaffProfile role={role}/></>:<Navigate to="/workflow/profile" replace/>):<Contribution />} />}
+            <Route path="/record" element={<Contribution full/>}/>{sharedMode&&<Route path="/account/settings" element={<Profile/>}/>}
             {sharedMode && (
               <Route path="/notifications" element={<NotificationsCentre />} />
             )}
@@ -207,16 +216,9 @@ function AppScreens() {
         </Suspense>
       </main>
       {location.pathname.startsWith("/club/") && !location.pathname.startsWith("/club/volunteers/attendance/") && <LeadNav/>}
+      {staff&&!workflowPage&&!location.pathname.startsWith("/club/")&&location.pathname!=="/workspace/department-reviewer"&&<StaffNavigation role={role!} hasMentees={mentorNav.total>0}/>}
       {!location.pathname.startsWith("/club/") && !slot && !staffPage && (
-        <Navigation
-          profile={() =>
-            show({
-              title: "Profile",
-              body: <p>Profile will be added in the next phase.</p>,
-              sheet: true,
-            })
-          }
-        />
+        <Navigation/>
       )}{" "}
       {overlay && (
         <Modal

@@ -24,6 +24,7 @@ export async function targetedWorkflow(
 ) {
   const fields: Record<string, string[]> = {
     submit: [
+      "bookFor",
       "clubId",
       "venueId",
       "eventName",
@@ -245,6 +246,7 @@ export async function targetedWorkflow(
       id = applyWorkflow(state, actor, input, Date.now());
     if (input.kind === "submit") {
       state.requests.find(r=>r.id===id)!.reminderMinutes=[...state.reminderMinutes];
+      if(input.bookFor!=="department"){
       const club = (
         await c.query("SELECT name,verified FROM clubs WHERE college_id=$1 AND id=$2 FOR SHARE", [
           a.collegeId,
@@ -253,6 +255,7 @@ export async function targetedWorkflow(
       ).rows[0];
       assert(club && (actor.role==="lead" || club.verified),403,"PERMISSION","Choose a verified club at this college.");
       state.requests.find((r) => r.id === id)!.clubName = club.name;
+      }
     }
     for (const b of state.requests)
       if (

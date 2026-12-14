@@ -87,7 +87,7 @@ export function seed(): Model {
     "Karthik N",
     "Sneha K",
     "Rohan P",
-    ...Array.from({ length: 37 }, (_, i) => "Demo volunteer " + (i + 6)),
+    ...Array.from({ length: 37 }, (_, i) => i===0?"Asha":"Demo volunteer " + (i + 6)),
   ];
   return {
     version: 1,

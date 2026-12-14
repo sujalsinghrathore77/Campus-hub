@@ -19,8 +19,8 @@ const cases = {
     "club/volunteers/attendance/ushers/setup",
     "club/volunteers/attendance/stage/off-site/new",
   ],
-  faculty: ["workflow/queue", "workflow/attendance", "workflow/book"],
-  hod: ["workflow/queue", "workflow/book"],
+  faculty: ["workflow/queue", "workflow/attendance", "workflow/calendar", "workflow/book", "workflow/mentees", "workflow/mentees/meera", "workflow/queue/history", "workflow/profile"],
+  hod: ["workflow/queue", "workflow/attendance", "workflow/calendar", "workflow/book", "workflow/queue/history", "workflow/profile"],
   student: ["", "book", "volunteer", "book/main-auditorium/slot"],
 };
 const selector = "button:visible,a[href]:visible,summary:visible";

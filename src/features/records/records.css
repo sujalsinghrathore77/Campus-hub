@@ -1,0 +1,129 @@
+.records {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 12px 20px 24px;
+  font-size: 14px;
+}
+.records h1 {
+  font-size: 26px;
+}
+.records h2 {
+  font-size: 16px;
+}
+.records .card,
+.records > a.record-person {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 18px;
+  padding: 14px;
+}
+.record-person,
+.record-line,
+.record-review {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.records .record-person {
+  color: var(--ink);
+  text-decoration: none;
+}
+.record-person .badge {
+  margin-left: auto;
+}
+.records small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.record-avatar {
+  border-radius: 50%;
+  background: var(--pale-indigo);
+  color: var(--primary);
+  min-width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+.record-line {
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.record-line:last-child {
+  border: 0;
+}
+.record-review {
+  background: #ffe9b8;
+  border: 0;
+  border-radius: 15px;
+  padding: 14px;
+  justify-content: space-between;
+}
+.record-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+.record-stats strong {
+  font-size: 22px;
+}
+.records input[type="search"],
+.records select {
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: white;
+}
+.records summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.records input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+}
+.records a {
+  font-weight: 650;
+}
+.records .mentor-stats {
+  grid-template-columns: 1fr 1fr;
+}
+.records .mentor-stats .card:nth-child(1) {
+  background: #ddf3e4;
+  color: #14532d;
+}
+.records .mentor-stats .card:nth-child(2) {
+  background: var(--pale-indigo);
+}
+.records .mentor-stats .card:nth-child(4) {
+  background: #ffe9b8;
+  color: #6b4400;
+}
+.records .student-stats .card:first-child {
+  background: var(--ink);
+  color: var(--lime);
+}
+.records .student-stats .card:first-child small {
+  color: white;
+}
+.records a.record-person {
+  font-size: 14px;
+  text-decoration: none;
+}
+.record-person .badge {
+  flex-shrink: 0;
+}
+.records .record-review {
+  font-weight: 700;
+}
+.records .record-review b {
+  color: white;
+  background: var(--primary);
+  padding: 8px 12px;
+  border-radius: 12px;
+}

@@ -157,6 +157,8 @@ export async function workflowScope(
       if (actor.role === "hod")
         filter +=
           " AND replace(COALESCE(json_extract(b.data,'$.chain'),wc.steps,''),' ','') LIKE '%\"role\":\"hod\"%'";
+      filter = "("+filter+") OR b.user_id=?";
+      v.push(u);
     }
   }
   if (q.id && !q.command && !q.maintenance) {
@@ -218,7 +220,7 @@ export async function workflowScope(
   const legacy: string[] = [];
   const legacyOwners = new Map<string, string>();
   const missing = rows
-    .filter((r) => !JSON.parse(String(r.data)).clubId)
+    .filter((r) => {const b=JSON.parse(String(r.data));return !b.clubId&&b.bookFor!=="department"})
     .map((r) => String(r.id));
   for (let n = 0; n < missing.length; n += 40) {
     const chunk = missing.slice(n, n + 40);
@@ -240,7 +242,7 @@ export async function workflowScope(
     const b = JSON.parse(String(r.data)),
       venue = venues.find((v) => v.id === r.venue_id);
     let club = b.clubId;
-    if (!club) club = legacyOwners.get(String(r.id)) ?? "";
+    if (!club && b.bookFor!=="department") club = legacyOwners.get(String(r.id)) ?? "";
     if (actor.role === "lead" && !venueId && !actor.clubIds.includes(club))
       actor.clubIds.push(club);
     const x = {

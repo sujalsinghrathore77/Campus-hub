@@ -133,68 +133,30 @@ club/volunteers/attendance/stage/off-site/new | Send to faculty coordinator | Ch
 club/volunteers/attendance/stage/off-site/new | Local demo simulator | Changed route, content, form validation or selection
 
 
-## Faculty
+## Faculty coordinator and HOD
 
-Route | Control | Observed result
----|---|---
-workflow/queue | Local demo · Prof. Kavya | Changed route, content, form validation or selection
-workflow/queue | Demo booking clock | Changed route, content, form validation or selection
-workflow/queue | Switch workspace | Changed route, content, form validation or selection
-workflow/queue | + Book a venue | Changed route, content, form validation or selection
-workflow/queue | Bookings 3 | Already selected
-workflow/queue | Attendance | Changed route, content, form validation or selection
-workflow/queue | History | Changed route, content, form validation or selection
-workflow/queue | Decline | Changed route, content, form validation or selection
-workflow/queue | Approve | Changed route, content, form validation or selection
-workflow/queue | Decline | Changed route, content, form validation or selection
-workflow/queue | Approve | Changed route, content, form validation or selection
-workflow/queue | Decline | Changed route, content, form validation or selection
-workflow/queue | Approve | Changed route, content, form validation or selection
-workflow/queue | Queue | Already selected
-workflow/queue | Calendar | Disabled in fixture
-workflow/queue | History | Changed route, content, form validation or selection
-workflow/queue | Profile | Disabled in fixture
-workflow/attendance | Local demo · Prof. Kavya | Changed route, content, form validation or selection
-workflow/attendance | Demo booking clock | Changed route, content, form validation or selection
-workflow/attendance | Switch workspace | Changed route, content, form validation or selection
-workflow/attendance | Queue | Changed route, content, form validation or selection
-workflow/attendance | Calendar | Disabled in fixture
-workflow/attendance | History | Changed route, content, form validation or selection
-workflow/attendance | Profile | Disabled in fixture
-workflow/book | Local demo · Prof. Kavya | Changed route, content, form validation or selection
-workflow/book | Demo booking clock | Changed route, content, form validation or selection
-workflow/book | Switch workspace | Changed route, content, form validation or selection
-workflow/book | Choose date and time | Changed route, content, form validation or selection
-workflow/book | Queue | Changed route, content, form validation or selection
-workflow/book | Calendar | Disabled in fixture
-workflow/book | History | Changed route, content, form validation or selection
-workflow/book | Profile | Disabled in fixture
+The following is the control manifest for the staff workspace. Expected outcomes apply to both roles unless indicated. The 390px journey in `e2e/faculty.pw.ts` covers the shared preview. The separate control crawler inventories the local demo.
 
-
-## Hod
-
-Route | Control | Observed result
----|---|---
-workflow/queue | Local demo · Dr. Rao | Changed route, content, form validation or selection
-workflow/queue | Demo booking clock | Changed route, content, form validation or selection
-workflow/queue | Switch workspace | Changed route, content, form validation or selection
-workflow/queue | + Book a venue | Changed route, content, form validation or selection
-workflow/queue | Bookings 0 | Already selected
-workflow/queue | Attendance | Disabled in fixture
-workflow/queue | History | Changed route, content, form validation or selection
-workflow/queue | Queue | Already selected
-workflow/queue | Calendar | Disabled in fixture
-workflow/queue | History | Changed route, content, form validation or selection
-workflow/queue | Profile | Disabled in fixture
-workflow/book | Local demo · Dr. Rao | Changed route, content, form validation or selection
-workflow/book | Demo booking clock | Changed route, content, form validation or selection
-workflow/book | Switch workspace | Changed route, content, form validation or selection
-workflow/book | Choose date and time | Changed route, content, form validation or selection
-workflow/book | Queue | Changed route, content, form validation or selection
-workflow/book | Calendar | Disabled in fixture
-workflow/book | History | Changed route, content, form validation or selection
-workflow/book | Profile | Disabled in fixture
-
+| Screen | Control | Expected result |
+| --- | --- | --- |
+| Staff navigation | Approvals, Calendar, History, Profile | Open the corresponding staff screen. |
+| Staff navigation | Mentees | Open assigned students. Appears only for faculty with active assignments. |
+| Approvals | Bookings, Attendance | Show current-step bookings or assigned attendance lists with an empty state. |
+| Approvals | Book a venue, Approve, Decline | Open the booking form or the selected request sheet. |
+| Request sheet | Full request and history, Close or Escape | Expand the captured chain and audit, or return to the queue. |
+| Request sheet | Approve or Decline, reason | Submit the current step once. Decline needs at least five characters. An error keeps the sheet open. |
+| Calendar | Venue, previous/next week, day, date picker | Load occupancy for the selected venue and IST date. Boundary dates outside the 90-day window are disabled. |
+| Calendar | Review, + Book venue | Open the matching request, or open the venue form with the selected day. The form lists assigned venues. |
+| Booking form | Back, club/department choice, club, name, venue, date, times, expected attendees, purpose | Return to Calendar or edit validated request details. The route and availability depend on the venue. |
+| Booking form | Hold slot and request | Submit to the server. Saving disables resubmission. The success sheet opens the chain or returns to personal history. |
+| History | Decisions, Requested by me, Load more, Open chain | Show personal decisions or submissions, continue from a keyset cursor, open the selected chain and audit. |
+| Mentees | Search, All, Active, To confirm, No activity, student row | Filter assigned students by name, USN or activity. Open their summary. |
+| Mentee record | Back, View full record, Review submitted lists | Return to mentees, expand the activity record or open the faculty attendance list when applicable. |
+| Profile | Attendance lists, Notifications, Privacy, Terms | Open the role's list, notification centre or policy page. |
+| Profile | Delete account, Sign out | Open the existing shared deletion confirmation and eligibility checks, or end the session. Simulated accounts have local information and return to the role workspace. |
+| Local toolbar | Workspace, Clock | Switch simulated role, advance the local booking clock, or restore it. |
+| Loading or write failure | Refresh records | Reload the authorized workflow view. |
+| Demo attendance | Decision reason, Approve, Decline | Decide submitted exceptions or lists with the existing faculty attendance service. |
 
 ## Student
 
@@ -356,3 +318,19 @@ book/main-auditorium/slot | Tue, 9 Feb, 2027, Free | Changed route, content, for
 book/main-auditorium/slot | Wed, 10 Feb, 2027, Free | Changed route, content, form validation or selection
 book/main-auditorium/slot | Edit start time | Changed route, content, form validation or selection
 book/main-auditorium/slot | Edit end time | Changed route, content, form validation or selection
+
+## Mentoring and contribution controls
+
+| Screen | Control | Expected outcome |
+| --- | --- | --- |
+| HOD or Super admin profile | Assign mentors | Open the college assignment directory |
+| Assign mentors | Unassigned / Assigned, student checkboxes, mentor selector, next/first page | Choose an eligible student group and replacement mentor |
+| Assign mentors | Assign selected students | Write dated assignment history for each selected student; unavailable without a selection, eligible mentor, or while saving |
+| Faculty mentees | Search, activity filters, Review, next/first page | Narrow the assigned roster or find pending acknowledgments |
+| Faculty mentees | Student row | Open that student's summary |
+| Mentee record | Confirm / Confirm all for this event | Acknowledge one result or all current mentees' confirmed results for the event in the local demo |
+| Student profile | Certificates, View full record, Account settings | Expand certificates, open the timeline or open existing shared account controls |
+| Student profile | Share my record with a club, club selector, consent checkbox, shared record link | Inspect and change that club's grant; opening the link checks the viewer's authority |
+| Contribution timeline | Category, semester, next/first page, back link | Filter or page through the authorized summary and return |
+
+The named 390px journey exercises assignment, mentor search, bulk acknowledgment, student profile and full record. Axe scans each of these screens. Consent and assignment authorization have separate SQLite coverage.

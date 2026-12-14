@@ -133,6 +133,7 @@ function seed(db: SqliteDatabase) {
   c.exec(
     "INSERT INTO club_memberships VALUES('preview','ieee-lead','ieee','isha','lead'),('preview','ieee-member','ieee','member','member')",
   );
+  c.exec("INSERT INTO mentor_assignments VALUES('fixture-asha','preview','asha','faculty','super',CURRENT_DATE,NULL,'PREVIEW001'),('fixture-member','preview','member','faculty','super',CURRENT_DATE,NULL,'PREVIEW002')");
   for (const [id, role] of [
     ["faculty", "faculty"],
     ["hod", "hod"],
@@ -232,7 +233,7 @@ function seed(db: SqliteDatabase) {
         venueId: "ana",
         department: "ISE",
         eventName:
-          i === 2 ? "Robotics Workshop" : "TechFest booking " + (i + 1),
+          i === 2 ? "Robotics Workshop" : i === 0 ? "TechFest Opening Night" : "Campus forum",
         purpose: "Synthetic staff review fixture.",
         attendees: 100,
         date,
