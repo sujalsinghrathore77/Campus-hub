@@ -206,7 +206,7 @@ export async function noticePage(
             ? reads.some((x) => x.notice_id === kind + ":" + r.id)
             : !!d.read,
         href:
-          kind === "booking"
+          (kind === "booking" || d.requestId)
             ? "/workflow/requests/" + d.requestId
             : d.eventId
               ? "/events/" + d.eventId

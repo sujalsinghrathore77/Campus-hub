@@ -86,7 +86,7 @@ test.beforeAll(async ({ browser }) => {
       db.exec(`BEGIN;
         INSERT INTO venue_resources SELECT college_id,'lab','Research seminar hall',json_set(data,'$.id','lab','$.name','Research seminar hall'),opens_minutes,closes_minutes,increment_minutes,approval_chain FROM venue_resources WHERE id='ana';
         INSERT INTO workflow_chains SELECT college_id,'lab',1,steps FROM workflow_chains WHERE venue_id='ana';
-        UPDATE workflow_staff SET venues='["ana","lab"]';
+        UPDATE workflow_staff SET venues=json_insert(venues,'$[#]','lab');
         INSERT INTO clubs VALUES('preview','nature','Nature Club','NC',1);
         INSERT INTO club_memberships VALUES('preview','nature-lead','nature','member','lead');COMMIT;`);
     }
@@ -408,11 +408,10 @@ test("S5 reviewer and intermediate lead notices", async ({ page, browser }) => {
   const { id } = await ok(await command(page, submission(25)));
   async function notices(user: string) {
     await login(page, user);
-    const { state } = await (await page.request.get("/api/session")).json();
-    const workflow = await view(page, id);
-    return [...state.notifications, ...workflow.notices].filter((n) =>
-      JSON.stringify(n).includes(id),
-    );
+    const response=await page.request.get("/api/account/notifications");
+    expect(response.ok()).toBe(true);
+    const {items}=await response.json();
+    return items.filter((n:{href:string})=>n.href==="/workflow/requests/"+id);
   }
   await expect(count(faculty)).toHaveText("Bookings " + (facultyCount + 1));
   expect
@@ -423,6 +422,12 @@ test("S5 reviewer and intermediate lead notices", async ({ page, browser }) => {
   await expect(count(faculty)).toHaveText("Bookings " + facultyCount);
   expect.soft(await notices("hod"), "HOD next-step notice").toHaveLength(1);
   expect.soft(await notices("isha"), "Lead decision notice").toHaveLength(1);
+  await hod.getByRole("link",{name:"Notifications, unread"}).click();
+  const recipientNotice=hod.locator(".card").filter({has:hod.getByRole("heading",{name:submission(25).eventName,exact:true})});
+  await recipientNotice.getByRole("button",{name:"Mark read"}).click();
+  await expect(recipientNotice.getByText("Read",{exact:true})).toBeVisible();
+  await recipientNotice.getByRole("link",{name:"View details"}).click();
+  await expect(hod).toHaveURL(origin+"/workflow/requests/"+id);
   await faculty.close();
   await hod.close();
 });

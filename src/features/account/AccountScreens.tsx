@@ -1,3 +1,6 @@
+import {demoInbox, readDemoNotice} from "../../services/workflow/demoInbox";
+import {sharedMode, refreshShared} from "../../services/shared/runtime";
+import {useCommunity} from "../../app/providers/CommunityProvider";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Badge, Button, Card, Modal, type Overlay } from "../../components/ui";
@@ -9,6 +12,7 @@ import type {
 } from "../../services/account/contracts";
 import "../../styles/account.css";
 export function NotificationsCentre() {
+  const {state}=useCommunity();
   const [rows, setRows] = useState<NoticeItem[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [error, setError] = useState(""),
@@ -18,7 +22,7 @@ export function NotificationsCentre() {
   async function load(next = "") {
     setLoading(true);
     try {
-      const p = await accountClient.notices(next);
+      const p = sharedMode ? await accountClient.notices(next) : {items:demoInbox(state),nextCursor:null};
       setRows((old) =>
         next
           ? [...new Map([...old, ...p.items].map((x) => [x.id, x])).values()]
@@ -81,7 +85,7 @@ export function NotificationsCentre() {
                   lock.current = true;
                   setSaving(n.id);
                   try {
-                    await accountClient.readNotice(n.id);
+                    if(sharedMode){await accountClient.readNotice(n.id);await refreshShared();}else await readDemoNotice(n.id);
                     setRows((old) =>
                       old.map((x) =>
                         x.id === n.id ? { ...x, read: true } : x,

@@ -1,3 +1,4 @@
+import {addDemoBookingNotices} from "./demoNotices";
 import {reconcileBookingEvents} from "../bookingEvents/domain";
 import {demoData,DemoDataStorage,exclusiveDemo} from "../persistence/demoData";
 import {readCommunity} from "../persistence/communityStorage";
@@ -45,6 +46,8 @@ export function workflowOccupancy(venueId:string,date:string,now=demoBookingNow(
   return [...s.requests.filter(b=>b.venueId===venueId&&b.date===date&&live(b,now)).map(b=>({start:b.start,end:b.end,kind:b.status==="confirmed"?"booked" as const:"held" as const,label:b.status==="confirmed"?"Confirmed booking":"Pending hold"})),...s.blocks.filter(b=>b.venueId===venueId&&b.date===date).map(b=>({start:b.start,end:b.end,kind:"blocked" as const,label:"Blocked · "+b.label}))];
 }
 function persistWorkflow(storage:StoragePort,s:WorkflowState,now:number){
+  const priorAudit = readWorkflow(storage)?.audit.length ?? 0;
+  for (const entry of s.audit.slice(priorAudit)) addDemoBookingNotices(s,entry);
   if(s.requests.some(b=>b.status==="confirmed"||b.eventId)){
     const community=readCommunity(storage);if(reconcileBookingEvents(s,community,{clubs,memberships},now)){
       if(!(storage instanceof DemoDataStorage))throw new WorkflowError("CONFIGURATION","Atomic linked demo storage is required.",503);

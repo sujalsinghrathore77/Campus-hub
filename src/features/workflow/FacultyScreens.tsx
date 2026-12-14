@@ -721,7 +721,7 @@ export function StaffProfile({
               ["Delete account", "/delete-account"],
             ]
           : [
-              ["Notifications", "/profile/notices"],
+              ["Notifications", "/notifications"],
               ["Privacy policy", "/profile/privacy"],
               ["Terms of use", "/profile/terms"],
               ["Delete account", "/profile/delete-account"],

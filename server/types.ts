@@ -94,6 +94,7 @@ export interface Snapshot {
 }
 export interface SharedSession {
   bookingRole?: string;
+  unreadBookingNotices?: boolean;
   user: DemoUser;
   college: { id: string; name: string; pilot: boolean };
   clubs: Club[];

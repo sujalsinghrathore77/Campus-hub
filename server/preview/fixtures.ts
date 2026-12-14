@@ -144,7 +144,7 @@ function seed(db: SqliteDatabase) {
       id,
       role,
       '["ISE"]',
-      '["ana"]',
+      '["ana","ana-seminar","mech-seminar","ece-seminar"]',
       '["ieee"]',
     );
   c.prepare(
@@ -175,6 +175,17 @@ function seed(db: SqliteDatabase) {
   db.connection
     .prepare("INSERT INTO workflow_chains VALUES('preview','ana',1,?)")
     .run(JSON.stringify(chain));
+  for (const [id,name,capacity,stepCount] of [
+    ["ana-seminar","ANA Seminar Hall",120,2],
+    ["mech-seminar","Mech Seminar Hall",100,2],
+    ["ece-seminar","ECE Seminar Hall",110,3],
+  ] as const) {
+    const steps=chain.slice(0,stepCount);
+    const approvals=venue.approvals.slice(0,stepCount);
+    c.prepare("INSERT INTO venue_resources VALUES('preview',?,?,?,540,1200,30,?)")
+      .run(id,name,JSON.stringify({...venue,id,name,capacity,approvals}),JSON.stringify(approvals));
+    c.prepare("INSERT INTO workflow_chains VALUES('preview',?,1,?)").run(id,JSON.stringify(steps));
+  }
   const day = new Date(Date.now() + 19800000 + 7 * 86400000)
       .toISOString()
       .slice(0, 10),

@@ -241,15 +241,15 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       )
         .bind(account.collegeId, account.id)
         .first<{ role: string }>();
-      return reply(
-        {
-          ...(env.DATA
-            ? await env.DATA.session(account, url.searchParams)
-            : await sessionPage(env.DB, account, url.searchParams)),
-          bookingRole: bookingRole?.role,
-        },
-        traceId,
-      );
+      const page = env.DATA ? await env.DATA.session(account, url.searchParams)
+        : await sessionPage(env.DB, account, url.searchParams);
+      const unreadPersonal = await env.DB.prepare(
+        "SELECT 1 FROM system_notifications WHERE college_id=? AND user_id=? AND json_extract(data,'$.requestId') IS NOT NULL AND CAST(json_extract(data,'$.read') AS TEXT) IN ('0','false') LIMIT 1"
+      ).bind(account.collegeId,account.id).first();
+      const unreadClub = await env.DB.prepare(
+        "SELECT 1 FROM club_memberships m JOIN booking_notices n ON n.college_id=m.college_id AND n.club_id=m.club_id WHERE m.college_id=? AND m.user_id=? AND m.role='lead' AND NOT EXISTS(SELECT 1 FROM notice_reads r WHERE r.college_id=n.college_id AND r.user_id=m.user_id AND r.notice_id='booking:'||n.id) LIMIT 1"
+      ).bind(account.collegeId,account.id).first();
+      return reply({...page, bookingRole:bookingRole?.role, unreadBookingNotices:!!unreadClub || !!unreadPersonal},traceId);
     }
     if (
       url.pathname === "/api/bookings/availability" &&

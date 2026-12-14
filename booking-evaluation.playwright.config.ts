@@ -16,6 +16,7 @@ export default defineConfig({
   timeout: 90000,
   expect: { timeout: 10000 },
   use: {
+    trace: "retain-on-failure",
     actionTimeout: 10000,
     baseURL,
     viewport: { width: 390, height: 844 },

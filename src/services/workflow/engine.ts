@@ -15,7 +15,7 @@ export interface WorkflowBooking {
 }
 export interface Period { id:string; venueId:string; date:string; start:number; end:number; label:string; reason:string }
 export interface WorkflowAudit extends AuditEntry { actorName?:string; role:string; previousState:string; newState:string }
-export interface Notice { id:string; requestId:string; clubId:string; message:string; createdAt:string }
+export interface Notice { userId?:string; id:string; requestId:string; clubId:string; message:string; createdAt:string }
 export interface WorkflowState {
   schemaVersion:1; collegeId:string; revision:number; ttlMinutes:number; reminderMinutes:number[];
   venues:WorkflowVenue[]; reviewers:Actor[]; requests:WorkflowBooking[]; blocks:Period[]; audit:WorkflowAudit[]; notices:Notice[];
@@ -154,6 +154,6 @@ export function projectWorkflow(s:WorkflowState,a:Actor,now:number){
   const requests=s.requests.filter(b=>scope(a,b)||(["faculty","hod"].includes(a.role)&&b.ownerId===a.id)),ids=new Set(requests.map(b=>b.id));
   const blockIds=new Set(s.blocks.filter(b=>a.venueIds.includes(b.venueId)).map(b=>b.id));
   const venueIds=new Set(s.venues.filter(v=>a.role==="lead"||requests.some(b=>b.venueId===v.id)||scope(a,{clubId:"",department:v.department,venueId:v.id})).map(v=>v.id));
-  return {...s,receipts:{},requests,venues:s.venues.filter(v=>venueIds.has(v.id)),blocks:s.blocks.filter(b=>venueIds.has(b.venueId)),reviewers:s.reviewers.filter(r=>r.role!=="student"),audit:s.audit.filter(e=>ids.has(e.requestId)||blockIds.has(e.requestId)||(a.role==="super-admin"&&venueIds.has(e.requestId))),notices:s.notices.filter(n=>a.role==="lead"&&a.clubIds.includes(n.clubId)),actor:a,serverTime:new Date(now).toISOString(),window:bookingWindow(now)};
+  return {...s,receipts:{},requests,venues:s.venues.filter(v=>venueIds.has(v.id)),blocks:s.blocks.filter(b=>venueIds.has(b.venueId)),reviewers:s.reviewers.filter(r=>r.role!=="student"),audit:s.audit.filter(e=>ids.has(e.requestId)||blockIds.has(e.requestId)||(a.role==="super-admin"&&venueIds.has(e.requestId))),notices:s.notices.filter(n=>!n.userId&&a.role==="lead"&&a.clubIds.includes(n.clubId)),actor:a,serverTime:new Date(now).toISOString(),window:bookingWindow(now)};
 }
 export type WorkflowView=ReturnType<typeof projectWorkflow>&{page?:{nextCursor:string|null}};

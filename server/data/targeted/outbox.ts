@@ -56,6 +56,7 @@ type Job = {
   with_leads: number;
   phase: number;
   lease_token: string;
+  booking_request_id?: string;
 };
 const batches = <T>(rows: T[], size = 10) =>
   Array.from({ length: Math.ceil(rows.length / size) }, (_, i) =>
@@ -99,7 +100,16 @@ export async function drainDeliveries(
       done = false,
       phase = job.phase;
     try {
-      if (job.kind.startsWith("promotion:")) {
+      if (job.booking_request_id) {
+        const userId = job.audience_kind.slice("user:".length);
+        const data = {id:job.id, userId, requestId:job.booking_request_id, title:job.title,
+          text:job.message, createdAt:job.created_at, read:false};
+        const delivery = db.prepare(
+          "INSERT INTO system_notifications(college_id,id,user_id,created_at,data) SELECT college_id,?,user_id,?,? FROM college_memberships WHERE college_id=? AND user_id=? AND active=1 ON CONFLICT DO NOTHING"
+        ).bind(job.id,job.created_at,JSON.stringify(data),job.college_id,userId);
+        writes.push(notice(delivery));
+        done = true;
+      } else if (job.kind.startsWith("promotion:")) {
         const event = await db
           .prepare(
             "SELECT data FROM events WHERE college_id=? AND id=? LIMIT 1",

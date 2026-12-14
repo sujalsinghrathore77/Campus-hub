@@ -38,7 +38,13 @@ test("S13 local seminar request, two approvals, cross-tab calendar and publicati
   await expect(calendar.getByText("Pending hold")).toBeVisible();
   for (const r of ["faculty", "hod"]) {
     await role(r);
-    await page.goto(detail);
+    await page.goto("/demo/workflow/queue");
+    await page.getByRole("link",{name:"Notifications, unread"}).click();
+    const notice=page.locator(".card").filter({has:page.getByRole("heading",{name:title,exact:true})});
+    await expect(notice).toContainText("Awaiting your approval");
+    await notice.getByRole("button",{name:"Mark read"}).click();
+    await notice.getByRole("link",{name:"View details"}).click();
+    await expect(page).toHaveURL(detail);
     await page
       .getByRole("dialog")
       .getByRole("button", { name: /^Approve/ })

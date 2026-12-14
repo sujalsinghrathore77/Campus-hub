@@ -1,6 +1,6 @@
 # Venue booking evaluation
 
-The fresh shared preview seeds one venue, Main Auditorium (ID `ana`), with Faculty coordinator → HOD → Resource admin, version 1. There is no faculty → HOD venue. The original editor validation also requires the last step to be Resource admin. The test creates a separate seminar hall in its disposable preview database, then uses the super admin editor to remove its final step. Main Auditorium keeps its configured chain.
+Fresh shared previews and confirmed preview resets seed Main Auditorium and ECE Seminar Hall with Faculty → HOD → Resource admin, and ANA and Mech Seminar Halls with Faculty → HOD. Main Auditorium retains ID `ana`. Existing file-backed previews pick up the reference scenario on reset. Booking dates are relative to the current date.
 
 ## Local results
 
@@ -12,7 +12,7 @@ The browser tests use Chromium at 390 × 844 and an isolated SQLite file. The sh
 | S2 · Main Auditorium | PASS | Faculty, HOD and Resource admin approved in independent sessions. The final read showed three approval audit entries and booked availability. [Faculty](../booking-approval-1.png) · [HOD](../booking-approval-2.png) · [Resource admin](../booking-approval-3.png) |
 | S3 · Visibility | PASS | Student and Nature Club lead watched the same date throughout. Both calendars and availability reads transitioned from Pending hold to Confirmed booking. [Calendar](../booking-calendar.png) |
 | S4 · Draft and publication | PASS | Student and unrelated lead could not read the draft. Isha opened the prefilled editor, published, and the follower registered from the live feed with one event notification. [Confirmed](../booking-confirmed.png) · [Published](../booking-published.png) |
-| S5 · Handoff notifications | FAIL | The test expects one faculty submission notice, one HOD handoff notice and one intermediate decision notice for Isha. It found zero for each. Faculty and HOD queue counts updated without a reload and passed their assertions. |
+| S5 · Handoff notifications | PASS | The original run found zero of three required notices. The corrected shared flow delivered one each to Faculty, HOD and the requesting lead. The browser checked the unread badge and opened the linked request. The device-local journey followed both reviewer notices. |
 | S6 · Declines | PASS | Separate faculty and HOD declines released the date, preserved the supplied reason for the lead and produced no draft. |
 | S7 · Conflict and adjacency | PASS | Simultaneous requests from different clubs produced HTTP 200 and 409. The losing club received a next-free-start suggestion, and an adjacent booking succeeded. |
 | S8 · Permissions | PASS | HTTP calls refused a student submission, lead approval, premature HOD decision, repeated faculty decision and another club's event edits/publication. The other-college session could neither retrieve venue availability nor decide. A faculty request skipped its own step and self-approval failed. |
@@ -22,11 +22,11 @@ The browser tests use Chromium at 390 × 844 and an isolated SQLite file. The sh
 | S12 · Recovery | PASS | An observer recovered after 10 seconds offline. A repeated submission with the same key returned one ID. Rapid Hold and Approve clicks persisted one request and one decision. After session expiry Isha selected her account again and returned to club bookings. |
 | S13 · Device-local | PASS | The editor configured the two-step seminar chain, the lead booked, both reviewers approved, and another tab saw both occupancy states. The linked event published and accepted registration. Separate devices have separate demo storage. |
 
-**Open finding, high priority for a staffed pilot.** The workflow engine emits club notices for confirmation and decline. Submission and intermediate approval have no reviewer delivery, and the booking notice projection is scoped to club leads. Reviewer delivery needs an explicit recipient policy and deduplication across authorized accounts. The failing regression stays enabled. The notification bell badge for those missing deliveries remains unverified.
+**Reviewer delivery.** An audited transition snapshots the assigned recipients into the outbox. Its worker delivers personal booking notices in bounded batches. Intermediate approval also tells the requester which step comes next. Decline, expiry and override notify prior approvers alongside the existing club notice. SQLite tests exercised scoped assignment, command and worker replay, terminal recipients and preview reset. A first browser implementation mixed booking notices into the event projection and failed validation. The bell now uses the personal inbox and an unread indicator.
 
 **Fixes exercised.** The editor accepts a terminal HOD, conflict responses suggest an available start, and the two calendars use matching occupancy labels. In the shared preview the booking screens check an authenticated college revision every five seconds while visible. A revision change reloads the data. Errors back off up to 30 seconds. Focus and navigation also refresh. The preview sign-in flow preserves an allowlisted booking destination. Production database timing and background-tab delivery were outside this evaluation.
 
-## Observed delay in seconds
+## Previous evaluation timing in seconds
 
 Timing starts immediately before the write, includes the write round trip, and ends when the observer's rendered text matches. Publish-to-feed starts at the Publish click. The ten-second target applies to each observation.
 
@@ -41,9 +41,10 @@ Timing starts immediately before the write, includes the write round trip, and e
 
 S11 passed in the three consecutive timing rechecks. One idle visible faculty tab made 12 API requests in 60 seconds, all revision checks. An earlier timing trial hit Playwright's 90-second timeout and produced no measurement for that trial. Its cause was not established.
 
-## Reproduction
+## Reviewer notification and timing recheck
 
 - `npm run typecheck` passed.
-- `npx vitest run server/workflow.integration.test.ts server/booking-events.integration.test.ts src/services/workflow/workflow.test.ts server/preview/reliability.test.ts server/preview/preview.test.ts` passed 61 tests in five files.
-- `npx playwright test -c booking-evaluation.playwright.config.ts` runs both specs against a temporary localhost preview. The aggregate run reported 14 passed and two failures: the handoff notices and one timed-out timing trial. The S5 assertions remain enabled.
-- The timing and personal history recheck used `-g 'S3 S4 S11|S10 personal'` with a separate temporary database and passed all four tests. These results apply to the current local checkout, including existing uncommitted staff-history work.
+- `npx vitest run server/workflow.integration.test.ts server/booking-events.integration.test.ts` passed all 48 SQLite tests.
+- `npx playwright test -c booking-evaluation.playwright.config.ts` passed 16 of 16 in 2.8 minutes, including S5 and device-local S13.
+- The full run and two additional invocations filtered with `-g 'S3 S4 S11'` exercised the timing spec three times each. All nine trials passed. Maximum measured write-to-render delay per invocation was 5.337 s, 5.334 s and 5.339 s. The earlier 90-second timeout did not reproduce. The idle staff tab made 12 revision checks in 60 seconds. Playwright retains traces on failure.
+- These results cover local Chromium, SQLite shared preview and the device-local demo. PostgreSQL and hosted delivery were outside this run.

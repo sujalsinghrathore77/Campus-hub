@@ -208,3 +208,73 @@ it("keeps individual student summaries private to an assigned faculty mentor",as
  expect((await staffApi("faculty","/api/staff/mentee-record?id=student-b")).status).toBe(404);
  expect((await staffApi("hod","/api/staff/mentee-record?id=student-a")).status).toBe(404);
 });
+
+it("delivers booking handoffs only to assigned recipients, once across command and worker replay", async()=>{
+  const {drainDeliveries}=await import("./data/targeted/outbox");
+  const {noticePage}=await import("./services/accounts");
+  const c=db.connection;
+  c.exec("INSERT INTO workflow_staff VALUES('alpha','student-b','faculty','[\"CS\"]','[\"mech\"]','[]')");
+  const id=await submit();
+  const notices=async(user:string)=>(await noticePage(db,account(user),new URLSearchParams())).items.filter(n=>n.href==="/workflow/requests/"+id);
+  await drainDeliveries(db,1);
+  expect(await notices("faculty")).toHaveLength(1);
+  expect(await notices("student-b")).toHaveLength(0);
+  expect(await notices("hod")).toHaveLength(0);
+  const command:WorkflowCommand={kind:"decide",key:crypto.randomUUID(),id,expectedRevision:1,stepId:"faculty",decision:"approve",reason:"Reviewed"};
+  await workflowCommand(db,account("faculty"),env,command);
+  await workflowCommand(db,account("faculty"),env,command);
+  await drainDeliveries(db,1);
+  c.prepare("UPDATE notification_outbox SET done=0 WHERE booking_request_id=?").run(id);
+  await drainDeliveries(db,1);
+  expect(await notices("hod")).toHaveLength(1);
+  expect(await notices("lead-a")).toHaveLength(1);
+  expect((await notices("lead-a"))[0].text).toMatch(/faculty approved.*hod/i);
+  await decision(id,"hod","decline","Exam timetable conflict");
+  await drainDeliveries(db,1);
+  expect((await notices("faculty")).filter(n=>n.text.includes("Exam timetable conflict"))).toHaveLength(1);
+  expect(await notices("wrong-resource")).toHaveLength(0);
+  expect(await notices("hod")).toHaveLength(1);
+});
+it("reset restores both seminar routes and the auditorium in the isolated preview",async()=>{
+  const {previewDatabase,resetPreview}=await import("./preview/fixtures");
+  const preview=previewDatabase();
+  try {
+    const read=()=>preview.connection.prepare("SELECT v.name,c.steps FROM venue_resources v JOIN workflow_chains c ON v.college_id=c.college_id AND v.id=c.venue_id ORDER BY v.name").all().map(r=>[r.name,JSON.parse(String(r.steps)).map((s:{role:string})=>s.role)]);
+    const two=["faculty","hod"],three=[...two,"resource-admin"];
+    const expected=[["ANA Seminar Hall",two],["ECE Seminar Hall",three],["Main Auditorium",three],["Mech Seminar Hall",two]];
+    expect(read()).toEqual(expected);
+    preview.connection.exec("UPDATE workflow_chains SET steps='[]' WHERE venue_id='ana-seminar'");
+    resetPreview(preview);
+    expect(read()).toEqual(expected);
+  }finally{preview.close();}
+});
+
+it.each(["expire","override"] as const)("sends %s only to earlier approvers and retains the terminal club notice",async(outcome)=>{
+  const {drainDeliveries}=await import("./data/targeted/outbox");
+  const {noticePage}=await import("./services/accounts");
+  const id=await submit();
+  await decision(id,"faculty");
+  if(outcome==="expire"){
+    vi.setSystemTime(Date.parse((await booking(id)).expiresAt)+1);
+    try {await maintainWorkflow(db,account("faculty"),env);}
+    finally {vi.useRealTimers();}
+  }else{
+    await decision(id,"hod");
+    await decision(id,"resource-admin");
+    await drainDeliveries(db);
+    const count=await db.prepare("SELECT COUNT(*) AS n FROM system_notifications WHERE user_id='faculty'").first<{n:number}>();
+    expect(count?.n).toBe(1);
+    const b=await booking(id);
+    await workflowCommand(db,account("resource-admin"),env,{kind:"block",key:crypto.randomUUID(),venueId:b.venueId,date:b.date,start:b.start,end:b.end,label:"Semester exam",reason:"Exam timetable changed",override:true,affected:[id+"@"+b.revision]});
+  }
+  // The worker uses server time to claim eligible jobs.
+  if(outcome==="expire")vi.spyOn(Date,"now").mockReturnValue(Date.parse((await booking(id)).expiresAt)+1000);
+  await drainDeliveries(db);
+  const inbox=async(user:string)=>(await noticePage(db,account(user),new URLSearchParams())).items.filter(n=>n.href==="/workflow/requests/"+id);
+  const terminal=outcome==="expire"?/expired/i:/overrid/i;
+  expect((await inbox("faculty")).filter(n=>terminal.test(n.text))).toHaveLength(1);
+  expect((await inbox("hod")).filter(n=>terminal.test(n.text))).toHaveLength(outcome==="override"?1:0);
+  expect((await inbox("resource-admin")).filter(n=>terminal.test(n.text))).toHaveLength(outcome==="override"?1:0);
+  expect((await inbox("wrong-resource")).filter(n=>terminal.test(n.text))).toHaveLength(0);
+  expect((await inbox("lead-a")).filter(n=>terminal.test(n.text))).toHaveLength(1);
+});

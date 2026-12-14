@@ -1,3 +1,4 @@
+import {BookingBell} from "../notifications/BookingBell";
 import { volunteering } from "../../services/volunteering/client";
 import { useState, useEffect } from "react";
 import {
@@ -17,7 +18,6 @@ import {
   CalendarDays,
   Briefcase,
   Heart,
-  Bell,
 } from "lucide-react";
 import { community, eventCounts } from "../../services/communityService";
 import { clubs } from "../../data/communityFixtures";
@@ -191,9 +191,6 @@ export function LeadWorkspace({ show }: { show: Show }) {
   } catch (e) {
     attendanceError = (e as Error).message;
   }
-  const notices = state.notifications.filter(
-    (n) => n.userId === community.currentUser().id,
-  );
   return (
     <section className="lead-stack lead-home">
       {page === "overview" && (
@@ -208,19 +205,7 @@ export function LeadWorkspace({ show }: { show: Show }) {
               <Badge>Club lead</Badge> Switch club
             </span>
           </button>
-          <button
-            className="icon-button"
-            aria-label={
-              "Notifications" + (notices.some((n) => !n.read) ? ", unread" : "")
-            }
-            onClick={() =>
-              sharedMode
-                ? navigate("/notifications")
-                : setSheet("notifications")
-            }
-          >
-            <Bell size={20} />
-          </button>
+          <BookingBell/>
         </header>
       )}
       <div className="lead-row">
@@ -413,18 +398,14 @@ export function LeadWorkspace({ show }: { show: Show }) {
           title={
             sheet === "create"
               ? "What would you like to create?"
-              : sheet === "club"
-                ? "Switch club"
-                : "Notifications"
+              : "Switch club"
           }
           close={() => setSheet("")}
         >
           <h2>
             {sheet === "create"
               ? "What would you like to create?"
-              : sheet === "club"
-                ? "Switch club"
-                : "Notifications"}
+              : "Switch club"}
           </h2>
           {sheet === "create" ? (
             <div className="lead-stack create-options">
@@ -470,7 +451,7 @@ export function LeadWorkspace({ show }: { show: Show }) {
                 Cancel
               </button>
             </div>
-          ) : sheet === "club" ? (
+          ) : (
             <div className="lead-stack">
               {allowed.map((m) => (
                 <button
@@ -491,10 +472,6 @@ export function LeadWorkspace({ show }: { show: Show }) {
                 </>
               )}
             </div>
-          ) : notices.length ? (
-            notices.map((n) => <p key={n.id}>{n.title}</p>)
-          ) : (
-            <p>No notifications yet.</p>
           )}
         </StaffSheet>
       )}

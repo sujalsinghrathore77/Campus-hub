@@ -1,3 +1,4 @@
+import {BookingBell} from "../notifications/BookingBell";
 import {Assignments,MentorList,Contribution} from "../records/Screens";
 import {FacultyBook,FacultyCalendar,FacultyHistory,StaffProfile,useMentees} from "./FacultyScreens";
 import {Attendance} from "../attendance/Attendance";
@@ -57,6 +58,7 @@ function Shell(){
   const role=view?.actor.role==="faculty"?"Faculty coordinator":view?.actor.role==="hod"?"HOD":view?.actor.role==="resource-admin"?"Resource admin":view?.actor.role==="super-admin"?"Super admin":"Club lead";
   return <div className={`workflow-page ${wide?"workflow-desktop":""} ${view?.actor.role==="super-admin"?"staff-super":""} ${!academic&&location.pathname.includes("calendar")?"staff-resource-calendar":""}`}>
     <ClockDrawer/>
+    {view&&!lead&&<BookingBell/>}
     {!(academic&&path.endsWith("/calendar"))&&<header className="workflow-header"><div>{!path.endsWith("/profile")&&<Badge>{role}</Badge>}<h1>{lead&&location.pathname.includes("bookings")?(view?.requests[0]?.clubName??"Your club"):title}</h1>{lead&&<p className="muted">Club lead · {view?.actor.name}</p>}</div>{academic&&path.endsWith("/book")?<Link className="button secondary" to="/workflow/calendar">Back</Link>:view&&!path.endsWith("/profile")&&<span className="staff-avatar" aria-label={view.actor.name}>{view.actor.name.split(" ").map(n=>n[0]).slice(0,2).join("")}</span>}</header>}
     {error&&<div className="recovery-banner" role="alert"><p>{error}</p><button className="button secondary" onClick={()=>void reload()}>Refresh records</button></div>}
     {!view&&!error&&<p className="workflow-body" role="status">Loading booking records…</p>}
