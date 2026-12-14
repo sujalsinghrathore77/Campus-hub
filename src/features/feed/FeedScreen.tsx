@@ -1,7 +1,7 @@
 import {RealVolunteerRoles} from '../volunteering/RealVolunteering';
 import { DemoFeedCard } from "./DemoFeedCard";
 import { clubs } from "../../data/communityFixtures";
-import { sharedMode } from "../../services/shared/runtime";
+import { sharedMode, usesPreviewBookingRefresh } from "../../services/shared/runtime";
 import { SharedPaging } from "../../components/SharedPaging";
 import { Bell, Bookmark, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -213,7 +213,7 @@ export function StudentFeed({
         <SharedPaging />
         <p className="demo-note">
           {sharedMode
-            ? "Shared college feed · refreshes every 30 seconds and when you return to the app."
+            ? (usesPreviewBookingRefresh() ? "Shared college feed · checks for updates while open." : "Shared college feed · refreshes every 30 seconds and when you return to the app.")
             : `Local demo · ${user.name}’s actions stay on this device. Seeded posts and totals are labelled demo content.`}
         </p>
       </div>

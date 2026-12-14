@@ -36,7 +36,7 @@ function ChainForm({venue,selector}:{venue:WorkflowVenue;selector:ReactNode}){
     </div></li>)}</ol>
     <label className="staff-add-step"><span><Plus size={15}/> Add step</span><select aria-label="Add approval step" value="" onChange={e=>{if(e.target.value)add(e.target.value as StaffRole);}}><option value="">Choose a step…</option>{(["faculty","hod","resource-admin"] as const).filter(r=>!steps.some(s=>s.role===r)).map(r=><option key={r} value={r}>{r==="hod"?"HOD":r==="faculty"?"Faculty coordinator":"Resource admin / Block in-charge"}</option>)}</select></label>
     <p className="muted">Changes apply to new requests. No redeploy needed.</p>
-    <p className="muted">Use Faculty, optional HOD, then the venue’s Resource admin / Block in-charge. Reviewers must be assigned.</p>
+    <p className="muted">Use Faculty, then HOD or the venue’s Resource admin / Block in-charge. Resource admin can follow HOD. Reviewers must be assigned.</p>
     <button className="button secondary" onClick={()=>setPreview(true)}>Preview chain change</button>
     {preview&&<div className="demo-disclaimer"><strong>For new requests only:</strong><p>{steps.map(s=>s.label).join(" → ")||"No steps selected"}</p><p>Pending and confirmed requests keep their captured chain. Saving creates version {venue.version+1}.</p><button className="button full" disabled={busy} onClick={()=>void run({kind:"chain",key:freshKey(),venueId:venue.id,expectedVersion:venue.version,steps})}>Save new chain version</button></div>}
   </Card>;

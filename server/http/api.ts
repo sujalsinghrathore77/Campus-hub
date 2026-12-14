@@ -96,6 +96,10 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       const upload = url.pathname === "/api/assets";
       await limitAuthenticated(env.DB, account, upload);
     }
+    if (request.method === "GET" && url.pathname === "/api/booking-revision") {
+      const row = await env.DB.prepare("SELECT revision FROM colleges WHERE id=?").bind(account.collegeId).first<{revision:number}>();
+      return reply({revision:Number(row?.revision)}, traceId);
+    }
     await controlledSetup(env.DB, env.CAMPUS_OPERATOR_CONFIG);
     await controlledStaffSetup(env.DB, env.CAMPUS_STAFF_CONFIG);
     if (request.method !== "GET") {

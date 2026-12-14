@@ -42,7 +42,7 @@ export function readWorkflow(storage:StoragePort=demoData):WorkflowState|null{
 }
 export function workflowOccupancy(venueId:string,date:string,now=demoBookingNow()):ScheduleBlock[]{
   const s=readWorkflow();if(!s)return [];
-  return [...s.requests.filter(b=>b.venueId===venueId&&b.date===date&&live(b,now)).map(b=>({start:b.start,end:b.end,kind:b.status==="confirmed"?"booked" as const:"held" as const,label:`${b.status==="confirmed"?"Confirmed":"Held"} · ${b.eventName}`})),...s.blocks.filter(b=>b.venueId===venueId&&b.date===date).map(b=>({start:b.start,end:b.end,kind:"blocked" as const,label:"Blocked · "+b.label}))];
+  return [...s.requests.filter(b=>b.venueId===venueId&&b.date===date&&live(b,now)).map(b=>({start:b.start,end:b.end,kind:b.status==="confirmed"?"booked" as const:"held" as const,label:b.status==="confirmed"?"Confirmed booking":"Pending hold"})),...s.blocks.filter(b=>b.venueId===venueId&&b.date===date).map(b=>({start:b.start,end:b.end,kind:"blocked" as const,label:"Blocked · "+b.label}))];
 }
 function persistWorkflow(storage:StoragePort,s:WorkflowState,now:number){
   if(s.requests.some(b=>b.status==="confirmed"||b.eventId)){

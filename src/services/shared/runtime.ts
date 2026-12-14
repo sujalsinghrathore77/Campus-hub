@@ -8,6 +8,11 @@ import { venues } from "../../data/fixtures";
 import { BOOKING_RULES } from "../../features/bookings/bookingCalendar";
 export const sharedMode = !staticBuild &&
   typeof location !== "undefined" && !/^\/demo(?:\/|$)/.test(location.pathname);
+// The isolated SQLite preview advances its college revision on booking commits.
+export function usesPreviewBookingRefresh() {
+  return sharedMode && !!document.querySelector("[data-preview-workspace]") &&
+    /^\/(?:$|home(?:\/|$)|book(?:\/|$)|club(?:\/|$)|workflow(?:\/|$)|events(?:\/|$))/.test(location.pathname);
+}
 export const modeBase = staticBuild ? staticBuild.base.replace(/\/$/,"") :
   typeof location !== "undefined" && /^\/demo(?:\/|$)/.test(location.pathname)
     ? "/demo"

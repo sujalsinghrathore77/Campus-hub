@@ -26,6 +26,10 @@ const hosts = new Set(
     ...(process.argv.includes("--lan") ? privateIps : []),
   ].map((ip) => ip + ":" + port),
 );
+// Preserve only known booking pages when an expired preview user signs in again.
+function bookingReturnPath(raw:string|null) {
+  return raw && /^\/(?:club\/bookings|workflow\/(?:queue|calendar|bookings|requests\/[a-zA-Z0-9_-]+)|book\/[a-zA-Z0-9_-]+\/slot)$/.test(raw) ? raw : "";
+}
 const sessions = new Map<string, string>();
 const db = enabled ? previewDatabase(process.env.CAMPUS_PREVIEW_DB_FILE) : null;
 const bucket=db?previewBucket(db):undefined;
@@ -69,7 +73,7 @@ const server = createServer(async (req, res) => {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
         })
-        .end(workspaceHtml);
+        .end(workspaceHtml.replaceAll('action="/__preview/session">', 'action="/__preview/session"><input type="hidden" name="return_to" value="'+bookingReturnPath(u.searchParams.get("return_to"))+'">'));
       return;
     }
     let raw = Buffer.alloc(0);
@@ -104,7 +108,7 @@ const server = createServer(async (req, res) => {
       redirect(
         account[0] === "asha" && /^[a-zA-Z0-9_-]{1,100}$/.test(event)
           ? "/events/" + event
-          : account[3],
+          : bookingReturnPath(form.get("return_to")) || account[3],
       );
       return;
     }
@@ -169,7 +173,7 @@ const server = createServer(async (req, res) => {
     }
     const ext = extname(path);
     if (!ext && !id && !path.startsWith("/demo")) {
-      redirect("/__preview/workspace");
+      redirect("/__preview/workspace?return_to="+encodeURIComponent(bookingReturnPath(path)));
       return;
     }
     const file = resolve(root, "." + (ext ? path : "/index.html"));

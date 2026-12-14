@@ -54,7 +54,7 @@ export function maintain(s:WorkflowState,now:number) {
   }
 }
 export function validateChain(s:WorkflowState,v:WorkflowVenue,steps:ApprovalStep[],clubId=""){
-  requireWorkflow(steps.length>=2&&steps.length<=3&&steps[0]?.role==="faculty"&&steps.at(-1)?.role==="resource-admin"&&new Set(steps.map(x=>x.role)).size===steps.length&&steps.every(x=>["faculty","hod","resource-admin"].includes(x.role)),"VALIDATION","Use Faculty, optional HOD, then Resource admin / Block in-charge.",400);
+  requireWorkflow(steps.length>=2&&steps.length<=3&&steps[0]?.role==="faculty"&&(steps.at(-1)?.role==="resource-admin"||(steps.length===2&&steps[1].role==="hod"))&&new Set(steps.map(x=>x.role)).size===steps.length&&steps.every(x=>["faculty","hod","resource-admin"].includes(x.role)),"VALIDATION","Use Faculty, then HOD or Resource admin. Resource admin can follow HOD.",400);
   requireWorkflow(new Set(steps.map(x=>x.id)).size===steps.length&&steps.every(x=>/^[\w-]{1,80}$/.test(x.id)&&x.label.trim().length>0&&x.label.length<=80),"VALIDATION","Every step needs a unique ID and a label.",400);
   for(const step of steps)requireWorkflow(s.reviewers.some(a=>a.role===step.role&&scope(a,{venueId:v.id,department:v.department,clubId:clubId||a.clubIds[0]||""})),"CONFIGURATION",`Assign a ${step.label} reviewer for ${v.name} before saving this chain.`,503);
 }
@@ -81,7 +81,23 @@ export function applyWorkflow(s:WorkflowState,a:Actor,c:WorkflowCommand,now:numb
     const v=s.venues.find(v=>v.id===c.venueId);requireWorkflow(v,"NOT_FOUND","Venue not available.",404);
     validateChain(s,v,v.steps,c.clubId);validPeriod(s,v,c,now);
     requireWorkflow(typeof c.eventName==="string"&&c.eventName.trim().length>=3&&c.eventName.length<=100&&typeof c.purpose==="string"&&c.purpose.trim().length>=10&&c.purpose.length<=600&&Number.isInteger(c.attendees)&&c.attendees>0&&c.attendees<=v.capacity,"VALIDATION","Enter an event name, a purpose (10–600 characters) and attendees within venue capacity.",400);
-    requireWorkflow(!s.requests.some(b=>b.venueId===v.id&&b.date===c.date&&live(b,now)&&overlaps(b,c))&&!s.blocks.some(b=>b.venueId===v.id&&b.date===c.date&&overlaps(b,c)),"SLOT_CONFLICT","This time is held, confirmed or blocked. Refresh and choose another slot.");
+    const occupied = [
+      ...s.requests.filter(b=>b.venueId===v.id && b.date===c.date && live(b,now)),
+      ...s.blocks.filter(b=>b.venueId===v.id && b.date===c.date),
+    ];
+    if (occupied.some(b=>overlaps(b,c))) {
+      const hours = v.hours ?? hoursFor(v.id);
+      const duration = c.end - c.start;
+      let suggestion = "Use Find next available date on the calendar.";
+      for (let start=c.start+hours.increment; start+duration<=hours.closes; start+=hours.increment) {
+        if (!occupied.some(b=>overlaps(b,{start,end:start+duration}))) {
+          const minutes=Math.round(start*60);
+          suggestion="Next free start: "+Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0")+" IST. Check availability before requesting.";
+          break;
+        }
+      }
+      throw new WorkflowError("SLOT_CONFLICT","This time is held, confirmed or blocked. "+suggestion);
+    }
     const id=crypto.randomUUID(),b:WorkflowBooking={...c,id,ownerId:a.id,clubName:c.clubId,department:v.department,eventName:c.eventName.trim(),purpose:c.purpose.trim(),status:"pending",createdAt:new Date(now).toISOString(),expiresAt:new Date(now+s.ttlMinutes*60000).toISOString(),revision:1,chainVersion:v.version,chain:structuredClone(v.steps),step:0};
     if(a.role==="faculty"||a.role==="hod"){requireWorkflow(scope(a,{venueId:v.id,department:v.department,clubId:c.clubId}),"PERMISSION","Venue outside your assignment.",403);b.requestedByStaff=true;b.requestedStepId=b.chain.find(step=>step.role===a.role)?.id;if(b.requestedStepId){audit(s,a,b.id,"requested by","unreviewed",b.requestedStepId,"Requester holds this step",now);if(b.chain[0].id===b.requestedStepId)b.step++;}}
     s.requests.push(b);audit(s,a,id,"submit","none","pending","Venue request submitted",now);resultId=id;

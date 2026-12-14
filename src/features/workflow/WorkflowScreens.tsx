@@ -6,7 +6,7 @@ import { changeDemoBookingClock } from "../../services/workflow/demoStore";
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode,type FormEvent} from "react";
 import {Link,Route,Routes,useLocation,useNavigate,useParams} from "react-router-dom";
 import {Badge,Card} from "../../components/ui";
-import {sharedMode} from "../../services/shared/runtime";
+import {sharedMode,usesPreviewBookingRefresh} from "../../services/shared/runtime";
 import {workflow,saveBookingIntent} from "../../services/workflow/client";
 import {scope,live,overlaps,type WorkflowView,type WorkflowCommand,type WorkflowBooking} from "../../services/workflow/engine";
 import {formatBookingDate} from "../bookings/bookingCalendar";
@@ -35,7 +35,7 @@ function WorkflowProvider({children}:{children:ReactNode}){
   const[view,setView]=useState<WorkflowView|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const lock=useRef(false);const location=useLocation();
   async function reload(){try{setView(await workflow.load());setError("");}catch(e){if([401,403].includes((e as {status?:number}).status??0)||(e as {code?:string}).code==="PERMISSION")setView(null);setError((e as Error).message);}}
-  useEffect(()=>{let active=true;const read=()=>{workflow.load().then(v=>{if(active){setView(v);setError("");}}).catch(e=>{if(active){if([401,403].includes(e.status)||e.code==="PERMISSION")setView(null);setError(e.message);}});};read();const timer=setInterval(read,30000);window.addEventListener("focus",read);window.addEventListener("storage",read);window.addEventListener("campusevent:workflow-change",read);return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",read);window.removeEventListener("storage",read);window.removeEventListener("campusevent:workflow-change",read);};},[location.pathname]);
+  useEffect(()=>{let active=true;const read=()=>{workflow.load().then(v=>{if(active){setView(v);setError("");}}).catch(e=>{if(active){if([401,403].includes(e.status)||e.code==="PERMISSION")setView(null);setError(e.message);}});};read();const timer=usesPreviewBookingRefresh()?undefined:setInterval(read,30000);window.addEventListener("focus",read);window.addEventListener("storage",read);window.addEventListener("campusevent:workflow-change",read);return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",read);window.removeEventListener("storage",read);window.removeEventListener("campusevent:workflow-change",read);};},[location.pathname]);
   async function run(c:WorkflowCommand){if(lock.current)return null;lock.current=true;setBusy(true);try{const r=await workflow.command(c);if(r.view)setView(r.view);else {setView(previous=>previous?{...previous,requests:previous.requests.map(b=>b.id===r.id?{...b,status:r.status as typeof b.status,revision:r.revision??b.revision,step:r.step??b.step}:b)}:previous);void reload();}setError("");return r.id;}catch(e){try{setView(await workflow.load());}catch(loadError){if([401,403].includes((loadError as {status?:number}).status??0)||(loadError as {code?:string}).code==="PERMISSION")setView(null);}setError((e as Error).message);return null;}finally{lock.current=false;setBusy(false);}}
   return <Context.Provider value={{view,error,busy,reload,run}}>{children}</Context.Provider>;
 }
