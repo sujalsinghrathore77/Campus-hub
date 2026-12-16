@@ -47,6 +47,11 @@ function audit(s:WorkflowState,a:Actor,id:string,action:string,previousState:str
 function notify(s:WorkflowState,b:WorkflowBooking,message:string,now:number,id:string=crypto.randomUUID()){
   if(!s.notices.some(n=>n.id===id))s.notices.push({id,clubId:b.clubId,requestId:b.id,message,createdAt:new Date(now).toISOString()});
 }
+export function overrideBooking(s:WorkflowState,a:Actor,b:WorkflowBooking,reason:string,now:number){
+ const old=b.status;b.status="overridden";b.revision++;
+ audit(s,a,b.id,"override",old,b.status,reason,now);
+ notify(s,b,`Priority override · ${b.eventName}: ${reason}`,now);
+}
 export function maintain(s:WorkflowState,now:number) {
   const system:Actor={id:"system",name:"System",collegeId:s.collegeId,role:"system",clubIds:[],departments:[],venueIds:[]};
   for(const b of s.requests)if(b.status==="pending"){
@@ -120,7 +125,7 @@ export function applyWorkflow(s:WorkflowState,a:Actor,c:WorkflowCommand,now:numb
     const affected=s.requests.filter(b=>b.venueId===v.id&&b.date===c.date&&live(b,now)&&overlaps(b,c));
     requireWorkflow(!affected.length||c.override,"SLOT_CONFLICT","Review the affected bookings and confirm a priority override.");
     requireWorkflow(JSON.stringify(affected.map(b=>b.id+"@"+b.revision).sort())===JSON.stringify([...c.affected].sort()),"REVISION_CONFLICT","Affected bookings changed. Review them again before confirming.");
-    for(const b of affected){const old=b.status;b.status="overridden";b.revision++;audit(s,a,b.id,"override",old,b.status,c.reason,now);notify(s,b,`Priority override · ${b.eventName}: ${c.reason}`,now);}
+    for(const b of affected) overrideBooking(s,a,b,c.reason,now);
     const id=crypto.randomUUID();s.blocks.push({...c,id});audit(s,a,id,"block","free","blocked",c.reason,now);resultId=id;
   } else {
     const b=s.requests.find(b=>b.id===c.id);requireWorkflow(b,"NOT_FOUND","Booking not available.",404);

@@ -182,7 +182,7 @@ export async function workflowScope(
   const rows = rr.results.slice(0, 100);
   const configs = await db
     .prepare(
-      "SELECT v.*,c.version,c.steps FROM venue_resources v LEFT JOIN workflow_chains c ON c.college_id=v.college_id AND c.venue_id=v.id WHERE v.college_id=? AND v.id>? AND(?='' OR v.id=?) ORDER BY v.id LIMIT 101",
+      "SELECT v.*,c.version,c.steps FROM venue_resources v LEFT JOIN workflow_chains c ON c.college_id=v.college_id AND c.venue_id=v.id WHERE v.college_id=? AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=v.college_id AND ar.venue_id=v.id AND ar.archived=1) AND v.id>? AND(?='' OR v.id=?) ORDER BY v.id LIMIT 101",
     )
     .bind(col, cursors.venues ?? "", venueId, venueId)
     .all();
@@ -197,7 +197,7 @@ export async function workflowScope(
     const chunk = missingVenues.slice(n, n + 40);
     const v = await db
       .prepare(
-        `SELECT v.*,c.version,c.steps FROM venue_resources v LEFT JOIN workflow_chains c ON c.college_id=v.college_id AND c.venue_id=v.id WHERE v.college_id=? AND v.id IN(${chunk.map(() => "?").join(",")}) LIMIT 40`,
+        `SELECT v.*,c.version,c.steps FROM venue_resources v LEFT JOIN workflow_chains c ON c.college_id=v.college_id AND c.venue_id=v.id WHERE v.college_id=? AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=v.college_id AND ar.venue_id=v.id AND ar.archived=1) AND v.id IN(${chunk.map(() => "?").join(",")}) LIMIT 40`,
       )
       .bind(col, ...chunk)
       .all();
@@ -475,7 +475,7 @@ export async function workflowScope(
     reviewers,
     venues,
     requests,
-    blocks: blocks.results.slice(0, 100).map((r) => JSON.parse(String(r.data))),
+    blocks: blocks.results.slice(0, 100).map((r) => {const block=JSON.parse(String(r.data));delete block.kept;return block;}),
     audit,
     notices: (q.maintenance
       ? notices.results

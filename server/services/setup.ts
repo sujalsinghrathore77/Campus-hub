@@ -118,7 +118,7 @@ export async function controlledSetup(db: Database, raw: string | undefined) {
     });
     await db
       .prepare(
-        "INSERT INTO venue_resources(college_id,id,name,data,opens_minutes,closes_minutes,increment_minutes,approval_chain) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(college_id,id) DO UPDATE SET name=excluded.name,data=excluded.data,opens_minutes=excluded.opens_minutes,closes_minutes=excluded.closes_minutes,increment_minutes=excluded.increment_minutes,approval_chain=excluded.approval_chain WHERE venue_resources.data!=excluded.data",
+        "INSERT INTO venue_resources(college_id,id,name,data,opens_minutes,closes_minutes,increment_minutes,approval_chain) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(college_id,id) DO UPDATE SET name=excluded.name,data=excluded.data,opens_minutes=excluded.opens_minutes,closes_minutes=excluded.closes_minutes,increment_minutes=excluded.increment_minutes,approval_chain=excluded.approval_chain WHERE venue_resources.data!=excluded.data AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=venue_resources.college_id AND ar.venue_id=venue_resources.id)",
       )
       .bind(
         config!.collegeId,

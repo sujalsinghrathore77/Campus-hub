@@ -7,7 +7,7 @@ import type {WorkflowVenue} from "../../services/workflow/engine";
 import type {ApprovalStep,StaffRole} from "../../services/contracts/staff";
 import {sharedMode} from "../../services/shared/runtime";
 export function ChainEditor({standalone=false}:{standalone?:boolean}={}){
-  const{view}=useWorkflow(),[venueId,setVenue]=useState("");
+  const{view}=useWorkflow(),[venueId,setVenue]=useState(standalone?new URLSearchParams(location.search).get("venue")??"":"");
   if(!view)return null;
   if(view.actor.role!=="super-admin")return <p className="workflow-body" role="alert">Only the assigned super admin can edit chains.</p>;
   const v=view.venues.find(v=>v.id===venueId)??view.venues[0];

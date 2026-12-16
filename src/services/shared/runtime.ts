@@ -60,6 +60,7 @@ async function requestInner<T>(
           : {
               "X-CampusEvent-CSRF": "same-origin",
               "Idempotency-Key": key,
+              ...(path==="/api/workflow" && (body as {kind?:string})?.kind==="chain" ? {"X-Campus-Admin-Session":sessionStorage.getItem("campus-admin-session")??""}:{}),
               ...(body instanceof FormData
                 ? {}
                 : { "Content-Type": "application/json" }),

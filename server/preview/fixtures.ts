@@ -145,7 +145,7 @@ function seed(db: SqliteDatabase) {
       id,
       role,
       '["ISE"]',
-      '["ana","ana-seminar","mech-seminar","ece-seminar"]',
+      role==="faculty"||role==="hod" ? "[]" : '["ana","ana-seminar","mech-seminar","ece-seminar"]',
       '["ieee"]',
     );
   c.prepare(

@@ -1,3 +1,4 @@
+import {readCollegeProfile,profileWrites} from "./adminProfile";
 import type { Account, Database, Env, Identity, Statement } from "../types";
 import { assert, HttpError } from "../http/errors";
 import { enqueueAdministrationNotice } from "../jobs/administrationNotices";
@@ -106,6 +107,7 @@ export async function collegeSettings(
     "Review the permitted college domains.",
   );
   return {
+    ...await readCollegeProfile(db,college),
     revision: Number(r?.revision ?? 0),
     domains: domains.map((x) => x.domain),
     expiryDays: Number(r?.expiry_days ?? 3),
@@ -383,8 +385,8 @@ export async function administrationCommand(
   assert(
     c &&
       Object.hasOwn(fields, c.kind) &&
-      Object.keys(c).length === fields[c.kind].length &&
-      Object.keys(c).every((k) => fields[c.kind].includes(k)),
+      Object.keys(c).filter(k=>k!=="profile").length === fields[c.kind].length &&
+      Object.keys(c).every((k) => (fields[c.kind].includes(k)||(c.kind==="settings"&&k==="profile"))),
     400,
     "VALIDATION",
     "Use only the supported settings fields.",
@@ -453,6 +455,7 @@ export async function administrationCommand(
           .bind(guard, a.collegeId, college!.revision),
       ];
     let subject = "college";
+    const priorSettings=c.kind==="settings"?await collegeSettings(db,a.collegeId):null;
     if (c.kind === "club") {
       assert(
         ["verify", "reject"].includes(c.decision) &&
@@ -625,6 +628,7 @@ export async function administrationCommand(
             .bind(a.collegeId, c.userId),
         );
     } else {
+      if(c.profile) writes.push(...profileWrites(db,a,c.profile));
       let legacyPolicy: unknown;
       try {
         legacyPolicy = JSON.parse(env.BOOKING_REMINDER_MINUTES ?? "[60,15]");
@@ -743,6 +747,7 @@ export async function administrationCommand(
                 }
               : c.kind === "settings"
                 ? {
+                    before:priorSettings,after:{profile:c.profile??priorSettings?.profile,domains:c.domains,expiryDays:c.expiryDays,reminderMinutes:c.reminderMinutes},
                     domains: c.domains,
                     expiryDays: c.expiryDays,
                     reminderMinutes: c.reminderMinutes,

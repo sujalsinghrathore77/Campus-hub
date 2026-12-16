@@ -36,6 +36,7 @@ export type Item = {
   resultId?: string;
 };
 export type RecordView = {
+  semesters?:{id:string;name:string}[];
   id: string;
   name: string;
   usn: string;

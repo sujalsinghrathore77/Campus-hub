@@ -357,3 +357,24 @@ The console is a separate entry at /admin. The 1280px and 390px journey exercise
 | Sign in after expiry | Clear expired console token and open sign-in | API expiry verified |
 | Cancel | Close the action form | Implemented, not separately exercised |
 | Save while pending / Load more while pending | Disabled to prevent duplicate submissions | Transient state |
+
+## Admin resources, settings and audit
+
+| Screen and control | Expected result |
+|---|---|
+| Resources type chips and Load more | Change category or append the next college-scoped keyset page. Archived shows retained resources. |
+| Add resource and Edit | Open the resource form. Validate name, type, department, capacity, hours, duration and advance notice. Save with reason and confirmation. |
+| Edit approval chain | Select this resource in the versioned editor. Add, reorder or remove steps, preview and save for future requests. |
+| Invite resource admin | Open People with the venue ID and resource role selected. Access begins on matching sign-in. |
+| Block, dates, category and note | Open dialog for an inclusive IST date range. Editing dates clears the prior review. |
+| Review affected bookings | Show the count, titles, dates and statuses. Save remains unavailable until reviewed. Changed requests require another review. |
+| Outcome and Confirm block | Keep allows existing approvals to advance. Cancel overrides the reviewed requests and notifies requesters. New overlapping requests are refused. |
+| Unblock | Remove blocks on the selected dates after confirmation. Cancelled reservations stay cancelled. |
+| Archive and Restore | Review affected reservations before archiving. Cancel outstanding bookings explicitly or resolve them first. Restore returns the same resource and history. |
+| Cancel or Escape | Dismiss a dialog without submitting. Save controls are disabled during submission. |
+| Settings and Save settings | Validate profile, departments, semesters, domains and booking defaults. Show last editor and IST time. Keep an eligible super admin. |
+| Manage mentor assignments | Open the existing mentor directory. |
+| Apply filters and Load more audit entries | Filter by actor ID, action, entity ID and IST dates. Continue by timestamp and ID. |
+| Details and Close details | Open and dismiss read-only masked changes and reason. Older records may have no snapshots. |
+| Export current filter | Download up to 5,000 matching rows from the beginning of the filter. |
+| Bookings, Moderation, Announcements and Certificates | Open Coming next. Attendance remains on hold. |

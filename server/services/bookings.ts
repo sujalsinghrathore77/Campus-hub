@@ -20,7 +20,7 @@ export async function availability(
     "BOOKING_WINDOW",
     dateError(date, now) || "",
   );
-  const row=await db.prepare("SELECT opens_minutes,closes_minutes,increment_minutes FROM venue_resources WHERE college_id=? AND id=?").bind(account.collegeId,venueId).first();
+  const row=await db.prepare("SELECT opens_minutes,closes_minutes,increment_minutes FROM venue_resources WHERE college_id=? AND id=? AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=venue_resources.college_id AND ar.venue_id=venue_resources.id AND ar.archived=1)").bind(account.collegeId,venueId).first();
   const venue=row?{opens:Number(row.opens_minutes)/60,closes:Number(row.closes_minutes)/60,increment:Number(row.increment_minutes)/60}:null;
   assert(
     venue,
@@ -28,7 +28,7 @@ export async function availability(
     "VENUE_NOT_FOUND",
     "This venue is not available to your college.",
   );
-  const official=await db.prepare("SELECT start_minutes,end_minutes FROM resource_blocks WHERE college_id=? AND venue_id=? AND date=? ORDER BY start_minutes,id LIMIT 200").bind(account.collegeId,venueId,date).all();
+  const official=await db.prepare("SELECT start_minutes,end_minutes,data FROM resource_blocks WHERE college_id=? AND venue_id=? AND date=? ORDER BY start_minutes,id LIMIT 200").bind(account.collegeId,venueId,date).all();
   const held=await db.prepare("SELECT start_minutes,end_minutes,status FROM booking_requests WHERE college_id=? AND venue_id=? AND date=? AND (status='confirmed' OR(status='pending' AND expires_at>?)) ORDER BY start_minutes LIMIT 200").bind(account.collegeId,venueId,date,new Date(now).toISOString()).all();
   return {
     date,
@@ -41,7 +41,7 @@ export async function availability(
       closes: venue.closes,
       increment: venue.increment,
     },
-    blocks: [...official.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:"blocked",label:"Blocked · Official event"})), ...held.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:b.status==='confirmed'?'booked':'held',label:b.status==='confirmed'?'Confirmed booking':'Pending hold'}))],
+    blocks: [...official.results.map(b=>({start:Math.max(venue.opens,Number(b.start_minutes)/60),end:Math.min(venue.closes,Number(b.end_minutes)/60),kind:"blocked",label:"Blocked · "+(JSON.parse(String(b.data)).label||"Official event")+(JSON.parse(String(b.data)).kept?" · "+JSON.parse(String(b.data)).reason:"")})), ...held.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:b.status==='confirmed'?'booked':'held',label:b.status==='confirmed'?'Confirmed booking':'Pending hold'}))],
   };
 }
 export async function holdBooking(

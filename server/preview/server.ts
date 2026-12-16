@@ -1,6 +1,7 @@
 import {acceptAdminInvites} from "../services/adminConsole";
 import {accountFor} from "../auth/identity";
 import {previewBar as bar,workspaceHtml} from "./workspace";
+import { pipeline } from "node:stream/promises";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -163,13 +164,24 @@ const server = createServer(async (req, res) => {
             headers,
             body: req.method === "POST" ? new Uint8Array(raw) : undefined,
           }),
-          { DB: db, BUCKET: bucket, CAMPUS_PREVIEW_IDENTITIES:"1" },
+          { DB: db, BUCKET: bucket, CAMPUS_PREVIEW_IDENTITIES:"1",authenticatedPreviewUser:id },
         );
         if (req.method === "POST" && response.ok)
           await drainDeliveries(db, 100, 100);
-        res
-          .writeHead(response.status, Object.fromEntries(response.headers))
-          .end(Buffer.from(await response.arrayBuffer()));
+        res.writeHead(response.status, Object.fromEntries(response.headers));
+        if(response.body) {
+          const reader=response.body.getReader();
+          await pipeline(async function*(){
+            try {
+              while(true){
+                const chunk=await reader.read();
+                if(chunk.done)return;
+                yield chunk.value;
+              }
+            } finally { await reader.cancel(); }
+          },res);
+        }
+        else res.end();
         return;
       } finally {
         activeRequests--;
@@ -219,7 +231,7 @@ const server = createServer(async (req, res) => {
       );
   } catch (err) {
     console.error(err);
-    res.writeHead(500).end("Preview request failed");
+    if(res.headersSent)res.destroy();else res.writeHead(500).end("Preview request failed");
   }
 });
 const addresses = process.argv.includes("--lan")

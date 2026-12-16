@@ -1,3 +1,4 @@
+import {readCollegeProfile} from "./adminProfile";
 import type { Account, Database } from "../types";
 import { assert } from "../http/errors";
 const pageSize = 20;
@@ -284,6 +285,9 @@ export async function contributions(
   const vals = [col, id, col, id, col, id],
     kind = q.get("filter") || "All",
     semester = q.get("semester") || "";
+  const {profile:{semesters}}=await readCollegeProfile(db,col);
+  const selectedSemester=semesters.find(s=>s.id===semester);
+  assert(!semester||selectedSemester,400,"VALIDATION","Choose a configured college semester.");
   const summary =
     "SELECT DISTINCT event_id,kind,status,json_extract(data,'$.title') AS title,COALESCE(json_extract(data,'$.details.eventDate'),'') AS day FROM (" +
     sources +
@@ -294,16 +298,14 @@ export async function contributions(
     await stmt(
       "SELECT * FROM (" +
         summary +
-        ") AS record WHERE (day,event_id,kind) < (?,?,?) AND (?='All' OR kind=?) AND (?='' OR (day>=? AND day<?)) ORDER BY day DESC,event_id DESC,kind DESC LIMIT 21",
+        ") AS record WHERE (day,event_id,kind) < (?,?,?) AND (?='All' OR kind=?) AND (?='' OR (day>=? AND day<=?)) ORDER BY day DESC,event_id DESC,kind DESC LIMIT 21",
       ...vals,
       ...cursor,
       kind,
       kind,
       semester,
-      semester,
-      semester.endsWith("-01-01")
-        ? semester.slice(0, 4) + "-07-01"
-        : String(Number(semester.slice(0, 4)) + 1) + "-01-01",
+      selectedSemester?.start??"",
+      selectedSemester?.end??"",
     ).all()
   ).results;
   const count = await stmt(
@@ -321,6 +323,7 @@ export async function contributions(
     events: count?.n ?? 0,
     minutes: 0,
     points: 0,
+    semesters:semesters.map(s=>({id:s.id,name:s.name})),
     rows: rows.slice(0, pageSize),
     next:
       rows.length > 20 ? [last.day, last.event_id, last.kind].join("|") : null,

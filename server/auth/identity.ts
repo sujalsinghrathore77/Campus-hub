@@ -29,6 +29,7 @@ export function sitesIdentity(request: Request): Identity {
 export async function accountFor(
   db: Database,
   identity: Identity,
+  domainAlreadyChecked = false,
 ): Promise<Account> {
   assert(!await db.prepare("SELECT 1 FROM account_deletions WHERE user_id=?").bind(identity.id).first(),403,"ACCOUNT_DELETED","This account has been deleted. Contact your college organiser if you need help.");
   const member = await db
@@ -44,7 +45,7 @@ export async function accountFor(
     }>();
   if(member){
     const configured=await db.prepare('SELECT 1 FROM college_settings WHERE college_id=?').bind(member.collegeId).first();
-    if(configured)assert(await db.prepare('SELECT 1 FROM college_domains WHERE college_id=? AND domain=?').bind(member.collegeId,identity.email.split('@')[1]??'').first(),403,'COLLEGE_ACCESS_REQUIRED','Use your college email. Other accounts cannot sign in.');
+    if(configured && !domainAlreadyChecked)assert(await db.prepare('SELECT 1 FROM college_domains WHERE college_id=? AND domain=?').bind(member.collegeId,identity.email.split('@')[1]??'').first(),403,'COLLEGE_ACCESS_REQUIRED','Use your college email. Other accounts cannot sign in.');
     return {...identity,...member,pilot:!!member.pilot};
   }
   const disabled = await db

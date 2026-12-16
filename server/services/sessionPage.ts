@@ -49,7 +49,7 @@ export async function sessionPage(
       .bind(col, user, dc.memberships ?? ""),
     db
       .prepare(
-        "SELECT * FROM venue_resources WHERE college_id=? AND id>? ORDER BY id LIMIT 101",
+        "SELECT venue_resources.*,(SELECT steps FROM workflow_chains wc WHERE wc.college_id=venue_resources.college_id AND wc.venue_id=venue_resources.id) steps FROM venue_resources WHERE college_id=? AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=venue_resources.college_id AND ar.venue_id=venue_resources.id AND ar.archived=1) AND id>? ORDER BY id LIMIT 101",
       )
       .bind(col, dc.venues ?? ""),
     db
@@ -290,7 +290,8 @@ export async function sessionPage(
     opens: Number(r.opens_minutes) / 60,
     closes: Number(r.closes_minutes) / 60,
     increment: Number(r.increment_minutes) / 60,
-    approvalChain: JSON.parse(String(r.approval_chain)),
+    approvals: r.steps ? JSON.parse(String(r.steps)).map((step:{label:string})=>step.label) : JSON.parse(String(r.approval_chain)),
+    approvalChain: r.steps ? JSON.parse(String(r.steps)).map((step:{label:string})=>step.label) : JSON.parse(String(r.approval_chain)),
   }));
   state.events = all.map((e) =>
     decorateBooking(e, {

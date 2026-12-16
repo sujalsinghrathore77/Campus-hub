@@ -450,7 +450,7 @@ export function Contribution({
               }}
             >
               <option value="">All semesters</option>
-              {Array.from({ length: 10 }, (_, i) => year + 1 - i).flatMap((y) =>
+              {v.semesters ? v.semesters.map(s=><option key={s.id} value={s.id}>{s.name}</option>) : Array.from({ length: 10 }, (_, i) => year + 1 - i).flatMap((y) =>
                 ["01", "07"].map((m) => (
                   <option key={y + m} value={y + "-" + m + "-01"}>
                     {y} · {m === "01" ? "Jan–Jun" : "Jul–Dec"}

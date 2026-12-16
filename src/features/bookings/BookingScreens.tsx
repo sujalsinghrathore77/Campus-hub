@@ -17,7 +17,7 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
   const navigate = useNavigate();
   const latest = state.bookings.at(-1);
   const requested = venues.find((v) => v.id === latest?.venueId);
-  const main = venues[0];
+  const main = venues.find(v=>v.category==="Halls");
   const availability = new Map(
     venues.map((v) => [
       v.id,
@@ -30,7 +30,7 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
       : availability.get(id) === "Partly booked"
         ? "amber"
         : "green";
-  if (!main)
+  if (!venues.length)
     return (
       <div className="book-screen">
         <h1>Venues and facilities</h1>
@@ -48,11 +48,11 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
       </header>
       <Chips
         label="Venue categories"
-        values={["Halls", "Sports", "Labs"] as const}
+        values={venues.some(v=>v.category==="Equipment") ? ["Halls","Sports","Labs","Equipment"] as const : ["Halls", "Sports", "Labs"] as const}
         selected={category}
         onSelect={setCategory}
       />
-      {category === "Halls" && (
+      {category === "Halls" && main && (
         <button
           className="venue-feature plain"
           onClick={() => navigate(`/book/${main.id}/slot`)}
@@ -79,11 +79,11 @@ export function Book({ state, show }: { state: DemoState; show: Show }) {
           ? "Seminar and conference halls"
           : category === "Sports"
             ? "Sports facilities"
-            : "Labs and workspaces"}
+            : category==="Equipment" ? "Equipment" : "Labs and workspaces"}
       </h2>
       <div className="venue-grid">
         {venues
-          .filter((v) => v.category === category && v.id !== main.id)
+          .filter((v) => v.category === category && v.id !== main?.id)
           .map((v) => (
             <button
               className="card venue-card"

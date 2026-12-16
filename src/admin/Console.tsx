@@ -1,3 +1,5 @@
+import Audit from "./Audit";
+import Resources from "./Resources";
 const ExistingTools = lazy(() => import("./ExistingTools"));
 import Settings from "./Settings";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -169,7 +171,7 @@ function Form({
   save: (x: Record<string, unknown>) => Promise<void>;
   close: () => void;
 }) {
-  const [role, setRole] = useState("faculty"),
+  const [role, setRole] = useState(url.searchParams.has("venue")?"resource-admin":"faculty"),
     [err, setErr] = useState(""),
     [busy, setBusy] = useState(false);
   return (
@@ -234,7 +236,7 @@ function Form({
             </label>
             <label>
               {role === "resource-admin" ? "Venue ID" : "Department"}
-              <input name="scope" required />
+              <input name="scope" defaultValue={role==="resource-admin"?url.searchParams.get("venue")??"":""} key={role} required />
             </label>
           </>
         )}
@@ -427,7 +429,7 @@ export default function Console() {
     );
     return () => clearTimeout(timeout);
   }, [session]);
-  const listed = ["clubs", "people", "audit-log", "bookings"].includes(section);
+  const listed = ["clubs", "people"].includes(section);
   const query = (next = "") =>
     "console/" +
     tab +
@@ -441,7 +443,7 @@ export default function Console() {
     setRows([]);
     setCursor(null);
     setSelected(null);
-    setAction("");
+    setAction(section==="people"&&url.searchParams.has("venue")&&!version?"invite-staff":"");
     (async () => {
       if (section === "dashboard") {
         const data = await api<Dashboard>("console/dashboard", session.token);
@@ -532,7 +534,7 @@ export default function Console() {
         </header>
         <p className="eyebrow">{group}</p>
         <div className="heading">
-          <h1>{title}</h1>
+          <h1>{section==="venues-resources"?"Venues and resources":title}</h1>
           {session && ["clubs", "people"].includes(section) && (
             <button
               className="primary"
@@ -751,13 +753,15 @@ export default function Console() {
             <ExistingTools tool={section} />
           </Suspense>
         )}
+        {session && section === "audit-log" && <Audit token={session.token} />}
+        {session && section === "venues-resources" && <Resources token={session.token} />}
         {session && section === "settings" && (
           <Settings token={session.token} />
         )}
         {session &&
           !listed &&
           !["dashboard", "mentors", "chains"].includes(section) &&
-          section !== "settings" && (
+          !["settings","venues-resources","audit-log"].includes(section) && (
             <section>
               <h2>Coming next</h2>
               {section === "certificates" && (

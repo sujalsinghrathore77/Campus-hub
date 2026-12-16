@@ -1,7 +1,10 @@
+import {validateResourceRules} from "../services/adminProfile";
+import {resourceRead,resourceWrite} from "../services/adminResources";
+import {auditPage,auditCsv} from "../services/adminAudit";
 import {acceptAdminInvites,adminRead,adminWrite,checkAdmin,startAdmin} from "../services/adminConsole";
 import {contributions} from "../services/contributions";
 import {facultyRecords} from "../services/faculty";
-import {accountProfile,noticePage,markNotice,administrationPage,administrationCommand,deleteAccount,administrationAudit} from "../services/accounts";
+import {workflowSettingsEnv,accountProfile,noticePage,markNotice,administrationPage,administrationCommand,deleteAccount,administrationAudit} from "../services/accounts";
 import type {AdminCommand} from "../../src/services/account/contracts";
 import { withVolunteerAdmission } from "./volunteerAdmission";
 import {
@@ -94,7 +97,7 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       assert(confirmation&&Object.keys(confirmation).length===1&&confirmation.confirm==='delete',400,'VALIDATION','Confirm that you want to delete your account.');
       return reply(await deleteAccount(env.DB,identity,request.headers.get('Idempotency-Key')??'',env),traceId);
     }
-    const account = await accountFor(env.DB, identity);
+    const account = await accountFor(env.DB, identity, env.CAMPUS_PREVIEW_IDENTITIES==="1" && env.authenticatedPreviewUser===identity.id);
     if (request.method !== "GET") {
       const upload = url.pathname === "/api/assets";
       await limitAuthenticated(env.DB, account, upload);
@@ -138,10 +141,14 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
     if(url.pathname.startsWith("/api/admin/console/")){
       await checkAdmin(env.DB,account,request.headers.get("x-campus-admin-session"));
       const section=url.pathname.slice("/api/admin/console/".length);
+      if(request.method==="GET" && section==="resources") return reply(await resourceRead(env.DB,account,url.searchParams),traceId);
+      if(request.method==="GET" && section==="audit.csv") return auditCsv(env.DB,account,url.searchParams);
+      if(request.method==="GET" && section==="audit") return reply(await auditPage(env.DB,account,url.searchParams),traceId);
       if(request.method==="GET")return reply(await adminRead(env.DB,account,section,url.searchParams),traceId);
-      assert(section==="actions",405,"METHOD","Read-only page.");
+      assert(["actions","resources"].includes(section),405,"METHOD","Read-only page.");
       let body;try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,8192)));}catch{throw new HttpError(400,"VALIDATION","Invalid action.");}
       assert(body&&typeof body==="object"&&!Array.isArray(body),400,"VALIDATION","Invalid action.");
+      if(section==="resources")return reply(await resourceWrite(env.DB,account,body,request.headers.get("Idempotency-Key")??""),traceId);
       return reply(await adminWrite(env.DB,account,body,request.headers.get("Idempotency-Key")??""),traceId);
     }
     if(url.pathname.startsWith("/api/contributions/")){
@@ -241,6 +248,8 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
           "Enter a valid booking operation.",
         );
       }
+      if(body?.kind==="chain")await checkAdmin(env.DB,account,request.headers.get("x-campus-admin-session"));
+      if(body?.kind==="submit" && typeof body.venueId==="string" && typeof body.key==="string" && !await env.DB.prepare("SELECT 1 FROM mutations WHERE college_id=? AND user_id=? AND id=?").bind(account.collegeId,account.id,body.key).first())await validateResourceRules(env.DB,account,body);
       return reply(
         env.DATA
           ? await env.DATA.workflow(account, body, env)
@@ -470,10 +479,12 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
     if (url.pathname === "/api/bookings") {
       const lead = await env.DB.prepare("SELECT club_id FROM club_memberships WHERE college_id=? AND user_id=? AND role='lead' LIMIT 2").bind(account.collegeId,account.id).all();
       assert(lead.results.length === 1, 403, "PERMISSION", "Students can view availability. Use a club booking workspace to request a venue.");
+      if(!await env.DB.prepare("SELECT 1 FROM mutations WHERE college_id=? AND user_id=? AND id=?").bind(account.collegeId,account.id,id).first())await validateResourceRules(env.DB,account,{venueId:String(body.venueId??""),date:String(body.date??""),start:Number(body.start),end:Number(body.end)});
+      const bookingEnv=await workflowSettingsEnv(env.DB,account,env);
       return reply(
         env.DATA
-          ? await env.DATA.hold(account, body, id, env)
-          : await holdBooking(env.DB, account, body, id, env),
+          ? await env.DATA.hold(account, body, id, bookingEnv)
+          : await holdBooking(env.DB, account, body, id, bookingEnv),
         traceId,
       );
     }

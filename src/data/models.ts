@@ -1,5 +1,5 @@
 export type FeedFilter = "All" | "Club events" | "Volunteer calls";
-export type VenueCategory = "Halls" | "Sports" | "Labs";
+export type VenueCategory = "Halls" | "Sports" | "Labs" | "Equipment";
 export interface CampusEvent {
   id: string;
   type: "event" | "volunteer";

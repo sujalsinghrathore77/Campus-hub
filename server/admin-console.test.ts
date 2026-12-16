@@ -263,3 +263,324 @@ describe("College admin console", () => {
     ).toContain("coding");
   });
 });
+
+const resources = "/api/admin/console/resources";
+const change = (
+  action: string,
+  fields: Record<string, unknown>,
+  key = crypto.randomUUID(),
+) =>
+  http(
+    resources,
+    "super",
+    { action, confirm: true, reason: "Repair equipment", ...fields },
+    token,
+    key,
+  );
+const venue = {
+  name: "New Lab",
+  type: "Labs",
+  capacity: 100,
+  opens: 540,
+  closes: 1200,
+  minimumMinutes: 60,
+  maximumMinutes: 120,
+  advanceMinutes: 60,
+  department: "ISE",
+};
+const day = (n: number) =>
+  new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10);
+const block = {
+  id: "ana",
+  from: day(8),
+  to: day(10),
+  category: "Maintenance",
+  note: "Repair the projector",
+  affected: ["review-request-0@1", "review-request-1@2", "review-request-2@3"],
+};
+it("scopes resource, impact, audit and CSV reads and writes to the signed in college", async () => {
+  for (const path of [
+    resources,
+    resources + "?id=ana&archive=1",
+    "/api/admin/console/audit",
+    "/api/admin/console/audit.csv",
+  ]) {
+    expect((await http(path, "faculty")).status).toBe(403);
+    expect(
+      (await http(path + (path.includes("?") ? "&" : "?") + "college=other"))
+        .status,
+    ).toBe(403);
+  }
+  expect((await http(resources, "faculty", venue)).status).toBe(403);
+  db.connection.exec(
+    "INSERT INTO colleges VALUES('other','Other',0,0); INSERT INTO venue_resources SELECT 'other','private',name,data,opens_minutes,closes_minutes,increment_minutes,approval_chain FROM venue_resources WHERE id='ana'",
+  );
+  expect(
+    (await change("edit-resource", { ...venue, id: "private" })).status,
+  ).toBe(404);
+  expect((await http(resources + "?id=private&archive=1")).status).toBe(404);
+});
+it("rejects duplicates, enforces duration and exports only matching audit records", async () => {
+  const res = await change("add-resource", venue);
+  expect(res.status).toBe(200);
+  const { id } = await res.json();
+  expect(
+    (await change("add-resource", { ...venue, name: " NEW lab " })).status,
+  ).toBe(409);
+  expect(
+    (await change("edit-resource", { ...venue, id, capacity: 125 })).status,
+  ).toBe(200);
+  db.connection
+    .prepare(
+      "INSERT INTO workflow_chains SELECT college_id,?,version,steps FROM workflow_chains WHERE venue_id='ana'",
+    )
+    .run(id);
+  expect(
+    (
+      await http("/api/bookings", "isha", {
+        venueId: id,
+        start: 10,
+        end: 14,
+        date: day(4),
+        eventName: "Test booking",
+      })
+    ).status,
+  ).toBe(400);
+  const query =
+    "?actor=super&entity=" +
+    id +
+    "&action=edit-resource&from=" +
+    day(0) +
+    "&to=" +
+    day(0);
+  const result = await (await http("/api/admin/console/audit" + query)).json();
+  expect(result.items).toHaveLength(1);
+  expect(result.items[0].data).toMatchObject({
+    before: { capacity: 100 },
+    after: { capacity: 125 },
+  });
+  const csv = await (await http("/api/admin/console/audit.csv" + query)).text();
+  expect(csv).toContain("edit-resource");
+  expect(csv).not.toContain("add-resource");
+});
+it("keeps bookings under a block, allows approval, rejects new conflicts and unblocks", async () => {
+  const listing = await (
+    await http(resources + "?id=ana&from=" + block.from + "&to=" + block.to)
+  ).json();
+  expect(listing.items).toHaveLength(3);
+  expect(
+    (
+      await change("block-resource", {
+        ...block,
+        outcome: "keep",
+        affected: [],
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (await change("block-resource", { ...block, outcome: "keep" })).status,
+  ).toBe(200);
+  expect(
+    db.connection.prepare("SELECT COUNT(*) n FROM resource_blocks").get()?.n,
+  ).toBe(3);
+  expect(
+    (
+      await http("/api/workflow", "faculty", {
+        kind: "decide",
+        id: "review-request-0",
+        stepId: "faculty",
+        decision: "approve",
+        expectedRevision: 1,
+        key: crypto.randomUUID(),
+        reason: "Looks good",
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await http("/api/bookings", "isha", {
+        venueId: "ana",
+        start: 9,
+        end: 10,
+        eventName: "Overlap",
+        date: block.from,
+      })
+    ).status,
+  ).toBe(409);
+  expect((await change("unblock-resource", block)).status).toBe(200);
+  expect(
+    db.connection.prepare("SELECT COUNT(*) n FROM resource_blocks").get()?.n,
+  ).toBe(0);
+});
+it.each(["block-resource", "archive-resource"])(
+  "refuses unsafe archive and overrides exactly once via %s",
+  async (action) => {
+    expect(
+      (await change("archive-resource", { ...block, outcome: "keep" })).status,
+    ).toBe(409);
+    const key = crypto.randomUUID();
+    for (let i = 0; i < 2; i++)
+      expect(
+        (await change(action, { ...block, outcome: "cancel" }, key)).status,
+      ).toBe(200);
+    expect(
+      db.connection
+        .prepare(
+          "SELECT count(*) n FROM booking_requests WHERE status='overridden'",
+        )
+        .get()?.n,
+    ).toBe(3);
+    expect(
+      db.connection
+        .prepare(
+          "SELECT count(DISTINCT request_id) n,count(*) total FROM booking_notices",
+        )
+        .get(),
+    ).toMatchObject({ n: 3, total: 3 });
+    if (action === "archive-resource") {
+      expect(
+        (
+          await http(
+            "/api/bookings/availability?venueId=ana&date=" + block.from,
+            "asha",
+          )
+        ).status,
+      ).toBe(404);
+      for (const endpoint of ["/api/session", "/api/workflow"]) {
+        const response = await http(endpoint, "faculty");
+        expect(response.status).toBe(200);
+        expect(
+          (await response.json()).venues.map((v: { id: string }) => v.id),
+        ).not.toContain("ana");
+      }
+      expect(
+        (await (await http(resources)).json()).items.some(
+          (v: { id: string }) => v.id === "ana",
+        ),
+      ).toBe(false);
+      expect((await change("restore-resource", { id: "ana" })).status).toBe(
+        200,
+      );
+      expect(
+        (await (await http(resources)).json()).items.some(
+          (v: { id: string }) => v.id === "ana",
+        ),
+      ).toBe(true);
+    }
+  },
+);
+it("validates settings and protects access for the last administrator", async () => {
+  const profile = {
+    name: "Preview College",
+    shortName: "PC",
+    horizonDays: 60,
+    maximumRequestMinutes: 120,
+    semesters: [{ id: "fall", name: "Fall", start: day(-30), end: day(30) }],
+    departments: ["ISE"],
+  };
+  const settings = {
+    kind: "settings",
+    expectedRevision: 0,
+    domains: ["preview.invalid"],
+    expiryDays: 2,
+    reminderMinutes: [30],
+    profile,
+    confirm: true,
+    reason: "Pilot settings",
+  };
+  expect(
+    (
+      await http("/api/admin", "super", {
+        ...settings,
+        profile: { ...profile, horizonDays: 0 },
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await http("/api/admin", "super", {
+        ...settings,
+        domains: ["outside.test"],
+      })
+    ).status,
+  ).toBe(409);
+  expect((await http("/api/admin", "super", settings)).status).toBe(200);
+  expect((await (await http("/api/admin")).json()).settings.profile).toEqual(
+    profile,
+  );
+  expect(
+    (
+      await (
+        await http("/api/contributions/record?semester=fall", "asha")
+      ).json()
+    ).semesters,
+  ).toEqual([{ id: "fall", name: "Fall" }]);
+});
+
+it("keeps admin venue edits across bootstrap and masks paginated audit values", async () => {
+  const { controlledSetup } = await import("./services/setup");
+  expect(
+    (
+      await change("edit-resource", {
+        ...venue,
+        id: "ana",
+        name: "Edited hall",
+        type: "Halls",
+        capacity: 850,
+      })
+    ).status,
+  ).toBe(200);
+  await controlledSetup(
+    db,
+    JSON.stringify({
+      collegeId: "preview",
+      assignments: [],
+      venues: [
+        {
+          id: "ana",
+          name: "Original",
+          capacity: 800,
+          category: "Halls",
+          location: "Block",
+          opens: 9,
+          closes: 20,
+          increment: 0.5,
+          approvals: ["Faculty", "HOD"],
+        },
+      ],
+    }),
+  );
+  expect(
+    db.connection
+      .prepare("SELECT name FROM venue_resources WHERE id='ana'")
+      .get()?.name,
+  ).toBe("Edited hall");
+  for (let n = 0; n < 23; n++)
+    db.connection
+      .prepare("INSERT INTO administration_audit VALUES(?,?,?,?,?,?,?,?)")
+      .run(
+        "preview",
+        "private-" + n,
+        "super",
+        "ana",
+        "masked",
+        "Review x@college.test token=xyz",
+        "2026-12-01T00:00:00.000Z",
+        JSON.stringify({ after: { name: "Hall", password: "private-value" } }),
+      );
+  const url = "/api/admin/console/audit?action=masked";
+  const first = await (await http(url)).json(),
+    last = await (
+      await http(url + "&cursor=" + encodeURIComponent(first.next))
+    ).json();
+  expect(first.items).toHaveLength(20);
+  expect(last.items).toHaveLength(3);
+  expect(new Set([...first.items, ...last.items].map((e) => e.id)).size).toBe(
+    23,
+  );
+  const csv = await (
+    await http("/api/admin/console/audit.csv?action=masked")
+  ).text();
+  expect(csv).not.toMatch(/college.test|private-value|xyz/);
+  expect(csv).toContain("Hall");
+});

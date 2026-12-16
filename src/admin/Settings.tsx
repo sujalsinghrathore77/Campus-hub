@@ -38,6 +38,22 @@ export default function Settings({ token }: { token: string }) {
                   .filter(Boolean);
               const cmd: AdminCommand = {
                 kind: "settings",
+                profile: {
+                  name: String(f.get("name")),
+                  shortName: String(f.get("shortName")),
+                  departments: split("departments"),
+                  horizonDays: Number(f.get("horizonDays")),
+                  maximumRequestMinutes: Number(f.get("maximumRequestMinutes")),
+                  semesters: String(f.get("semesters") || "")
+                    .split("\n")
+                    .filter((l) => l.trim())
+                    .map((l) => {
+                      const [id, name, start, end] = l
+                        .split("|")
+                        .map((v) => v.trim());
+                      return { id, name, start, end };
+                    }),
+                },
                 domains: split("domains"),
                 expiryDays: Number(f.get("days")),
                 reminderMinutes: split("minutes").map(Number),
@@ -64,6 +80,74 @@ export default function Settings({ token }: { token: string }) {
             }
           }}
         >
+          <p>
+            Last changed: {data.settings.updatedBy || "Not recorded"}
+            {data.settings.updatedAt
+              ? " · " +
+                new Date(data.settings.updatedAt).toLocaleString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                })
+              : ""}
+          </p>
+          <label>
+            College name
+            <input
+              name="name"
+              required
+              defaultValue={data.settings.profile?.name}
+            />
+          </label>
+          <label>
+            Short name
+            <input
+              name="shortName"
+              required
+              maxLength={30}
+              defaultValue={data.settings.profile?.shortName}
+            />
+          </label>
+          <label>
+            Departments (comma separated)
+            <input
+              name="departments"
+              defaultValue={data.settings.profile?.departments.join(", ")}
+            />
+          </label>
+          <label>
+            Semesters: ID | Name | Start YYYY-MM-DD | End YYYY-MM-DD
+            <textarea
+              name="semesters"
+              defaultValue={data.settings.profile?.semesters
+                .map((s) => [s.id, s.name, s.start, s.end].join(" | "))
+                .join("\n")}
+            />
+          </label>
+          <label>
+            Booking horizon (days)
+            <input
+              name="horizonDays"
+              type="number"
+              min={1}
+              max={90}
+              required
+              defaultValue={data.settings.profile?.horizonDays || 90}
+            />
+          </label>
+          <label>
+            Maximum request length (minutes)
+            <input
+              name="maximumRequestMinutes"
+              type="number"
+              min={30}
+              max={1440}
+              required
+              defaultValue={data.settings.profile?.maximumRequestMinutes || 660}
+            />
+          </label>
+          <p>
+            Domain changes apply at sign-in. New requests use these values.
+            Existing requests keep their approval chain and expiry.
+          </p>
           <label>
             Allowed college domains
             <input

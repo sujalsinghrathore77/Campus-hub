@@ -2,7 +2,24 @@
 
 Updated 16 December 2026, Asia/Kolkata.
 
-## Admin console milestone
+## Admin resources, settings and audit — 16 December 2026
+
+The separate /admin console now includes /admin/venues-resources, /admin/settings and /admin/audit-log. Bookings oversight, moderation, announcements and certificates remain Coming next. Attendance is on hold.
+
+Resource changes use the college super-admin session. Configure a versioned chain and invite a resource admin from the saved card. Newly seeded preview faculty and HOD cover their ISE department so new ISE halls can use their chain. The resource admin remains venue-scoped. College operator setup preserves manual venue edits.
+
+Blocks cover inclusive IST dates. Review and confirm either keep or cancel. Kept requests can progress under a block without changing their slot. Cancellation reuses overrides, booking notices and event reconciliation. Archive preserves history and requires resolving or explicitly cancelling outstanding requests, including pending holds. Review is bounded to 31 days per block and 100 affected requests. Above that limit, resolve smaller groups first. Sports slots remain Coming soon.
+
+Settings cover the college profile, domains, departments, semesters, expiry, reminders, maximum duration and the 1–90 day horizon. Configured semesters drive shared contribution filters. Preview checks domains at sign-in. The hosted identity adapter supplies a trusted identity on each request without a session-start signal, so it still rechecks domains per request. Admin audit pages are keyset paginated. Filtered CSV streams in batches of 100 to a 5,000-row cap. Older records without stored snapshots cannot show prior values.
+
+### Local verification
+
+- npm run typecheck — passed after correcting the settings result types and preview stream adapter.
+- npx vitest run server/admin-console.test.ts server/accounts.test.ts server/contributions.test.ts server/workflow.integration.test.ts server/booking-events.integration.test.ts server/integration.test.ts server/preview/preview.test.ts server/preview/reliability.test.ts — 116 passed in 8 files. Initial query-budget failures were fixed by sharing the profile read and removing the extra semester query. Existing last-super-admin removal and suspension tests passed.
+- npx playwright test -c admin-resources.playwright.config.ts — 2 passed in 17.0 s at 1280 and 390. Created a resource, saved Faculty → HOD, submitted a club request via HTTP, reviewed and cancelled it in a block, archived and restored, saved settings and filtered audit details. Axe and overflow checks passed for the tested screens and dialogs.
+- SQLite migration ran locally. PostgreSQL migration, hosted identity, real delivery, pixel parity, and a full 5,000-row export were not exercised. Preview build still reports mixed imports, large chunks and runtime font resolution. No deployment or push.
+
+## Prior admin console milestone
 
 The starting checkout was main at ab11f4d. AGENTS.md and docs/STATUS.md were absent when work began. The execution report and existing services were read.
 

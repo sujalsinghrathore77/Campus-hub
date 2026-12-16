@@ -23,7 +23,11 @@ export interface NoticePage {
   items: NoticeItem[];
   nextCursor: string | null;
 }
+export interface CollegeProfile { name:string;shortName:string;departments:string[];semesters:{id:string;name:string;start:string;end:string}[];horizonDays:number;maximumRequestMinutes:number; }
 export interface CollegeSettings {
+  profile?:CollegeProfile;
+  updatedAt?:string|null;
+  updatedBy?:string|null;
   revision: number;
   domains: string[];
   expiryDays: number;
@@ -82,6 +86,7 @@ export type AdminCommand =
     }
   | {
       kind: "settings";
+      profile?:CollegeProfile;
       domains: string[];
       expiryDays: number;
       reminderMinutes: number[];

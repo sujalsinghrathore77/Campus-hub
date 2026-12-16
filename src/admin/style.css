@@ -373,3 +373,136 @@ caption {
     grid-row: 1;
   }
 }
+.resource-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+.resource-grid section {
+  padding: 16px;
+}
+.resource-grid h2 {
+  font-size: 17px;
+}
+.resource-grid .tabs {
+  flex-wrap: wrap;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tabs.filters .primary {
+  margin-left: auto;
+  border-radius: 12px;
+}
+.resource-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  font-size: 13px;
+  color: #535b70;
+  gap: 12px;
+}
+.resource-grid h2 {
+  display: inline;
+  margin: 0;
+  color: #101216;
+  font-size: 16px;
+}
+.resource-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.resource-grid .pill {
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+.resource-grid p {
+  clear: both;
+  margin: 9px 0;
+}
+.resource-grid .tabs button {
+  padding: 7px 11px;
+}
+.resource-grid button:last-child:not(:first-child) {
+  color: #901b1b;
+  border-color: #ecadad;
+}
+.resource-grid a {
+  display: inline-block;
+  padding: 4px 0;
+}
+dialog.form {
+  width: min(430px, 96vw);
+  border: 1px solid #dcd7ce;
+  border-radius: 18px;
+  color: inherit;
+  padding: 17px;
+  max-height: 93dvh;
+  box-shadow: 0 16px 48px #10121629;
+}
+dialog.form::backdrop {
+  background: #10121624;
+}
+dialog.form.audit-detail {
+  margin-right: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 18px 0 0 18px;
+}
+.resource-dialog .tabs button {
+  flex: 1;
+}
+.resource-dialog li {
+  overflow-wrap: anywhere;
+}
+.resource-dialog:has([name="category"]) .primary {
+  background: #801919;
+  border-color: #801919;
+}
+.resource-dialog:has([name="category"]) ul {
+  background: #ffebbc;
+  padding: 12px 12px 12px 26px;
+  border-radius: 12px;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+@media (max-width: 1100px) {
+  .resource-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 730px) {
+  .resource-grid {
+    grid-template-columns: 1fr;
+  }
+  .tabs.filters .primary {
+    margin-left: 0;
+  }
+}
+
+.audit-filters {
+  display: grid;
+  gap: 10px;
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  margin-bottom: 16px;
+}
+.audit-filters h2 {
+  grid-column: 1/-1;
+}
+.audit-filters label {
+  min-width: 0;
+  margin: 0;
+}
+.audit-filters + button {
+  margin-bottom: 12px;
+}
+[aria-label="Audit entries"] .row > div {
+  min-width: 0;
+}
