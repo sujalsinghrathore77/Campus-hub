@@ -26,6 +26,7 @@ async function walk(dir) {
     }
   }
 }
+await cp("dist-admin","dist",{recursive:true});
 await walk("dist");
 const generated = "server/generated-assets.ts";
 await writeFile(

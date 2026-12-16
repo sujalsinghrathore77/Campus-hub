@@ -23,7 +23,7 @@ const many = async (db: Database, sql: string, ...args: unknown[]) =>
       .all<Row>()
   ).results;
 const visible =
-  "e.status='published' AND COALESCE(json_extract(e.data,'$.details.historicalDemo'),'false') NOT IN ('true','1')";
+  "NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.status='published' AND COALESCE(json_extract(e.data,'$.details.historicalDemo'),'false') NOT IN ('true','1')";
 async function access(db: Database, a: Account) {
   assert(
     await one(

@@ -39,7 +39,7 @@ export async function sessionPage(
     db.prepare("SELECT revision FROM colleges WHERE id=?").bind(col),
     db
       .prepare(
-        "SELECT id,name,initials,verified FROM clubs WHERE college_id=? AND id>? ORDER BY id LIMIT 101",
+        "SELECT id,name,initials,verified FROM clubs c WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=c.college_id AND ac.club_id=c.id AND ac.state IN ('archived','suspended')) AND college_id=? AND id>? ORDER BY id LIMIT 101",
       )
       .bind(col, dc.clubs ?? ""),
     db
@@ -54,7 +54,7 @@ export async function sessionPage(
       .bind(col, dc.venues ?? ""),
     db
       .prepare(
-        "SELECT e.id,e.created_at FROM events e WHERE e.college_id=? AND e.id=? AND(e.status='published' OR (e.status IN('cancelled','archived') AND EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) OR EXISTS(SELECT 1 FROM club_memberships m WHERE m.college_id=e.college_id AND m.club_id=e.club_id AND m.user_id=? AND m.role='lead'))",
+        "SELECT e.id,e.created_at FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND e.id=? AND(e.status='published' OR (e.status IN('cancelled','archived') AND EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) OR EXISTS(SELECT 1 FROM club_memberships m WHERE m.college_id=e.college_id AND m.club_id=e.club_id AND m.user_id=? AND m.role='lead'))",
       )
       .bind(col, cursor, user, user),
   ]);
@@ -69,7 +69,7 @@ export async function sessionPage(
     "(e.status='published' OR (e.status IN('cancelled','archived') AND EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) OR EXISTS(SELECT 1 FROM club_memberships m WHERE m.college_id=e.college_id AND m.club_id=e.club_id AND m.user_id=? AND m.role='lead'))";
   const page = await db
     .prepare(
-      `SELECT e.data FROM events e WHERE e.college_id=? AND ${visibility} AND (?='' OR e.created_at<? OR(e.created_at=? AND e.id>?)) ORDER BY e.created_at DESC,e.id LIMIT ?`,
+      `SELECT e.data FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND ${visibility} AND (?='' OR e.created_at<? OR(e.created_at=? AND e.id>?)) ORDER BY e.created_at DESC,e.id LIMIT ?`,
     )
     .bind(
       col,
@@ -90,7 +90,7 @@ export async function sessionPage(
   if (!directoryOnly && target && !all.some((e) => e.id === target)) {
     const row = await db
       .prepare(
-        `SELECT e.data FROM events e WHERE e.college_id=? AND e.id=? AND ${visibility}`,
+        `SELECT e.data FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND e.id=? AND ${visibility}`,
       )
       .bind(col, target, user, user)
       .first<{ data: string }>();

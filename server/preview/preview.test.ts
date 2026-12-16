@@ -37,7 +37,7 @@ describe("preview identity boundary", () => {
         const session = await response.json();
         expect(session.college.id).toBe("preview");
         expect(session.clubs.map((c: { id: string }) => c.id)).toEqual([
-          "ieee",
+          "coding", "ieee", "photography",
         ]);
       }
     } finally {

@@ -1,3 +1,4 @@
+import {acceptAdminInvites,adminRead,adminWrite,checkAdmin,startAdmin} from "../services/adminConsole";
 import {contributions} from "../services/contributions";
 import {facultyRecords} from "../services/faculty";
 import {accountProfile,noticePage,markNotice,administrationPage,administrationCommand,deleteAccount,administrationAudit} from "../services/accounts";
@@ -102,6 +103,7 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       const row = await env.DB.prepare("SELECT revision FROM colleges WHERE id=?").bind(account.collegeId).first<{revision:number}>();
       return reply({revision:Number(row?.revision)}, traceId);
     }
+      await env.DB.prepare("INSERT INTO admin_activity VALUES(?,?,?) ON CONFLICT DO NOTHING").bind(account.collegeId,account.id,new Date(Date.now()+19800000).toISOString().slice(0,10)).run();
     await controlledSetup(env.DB, env.CAMPUS_OPERATOR_CONFIG);
     await controlledStaffSetup(env.DB, env.CAMPUS_STAFF_CONFIG);
     if (request.method !== "GET") {
@@ -125,17 +127,39 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
         "This request is too large.",
       );
     }
+    if(url.pathname.startsWith("/api/admin") && url.searchParams.has("college"))assert(url.searchParams.get("college")===account.collegeId,403,"PERMISSION","Use your own college console.");
+    if(url.pathname==="/api/admin/session" && request.method==="POST") return reply({...await startAdmin(env.DB,account),sample:env.CAMPUS_PREVIEW_IDENTITIES==="1"},traceId);
+    if(url.pathname==="/api/admin/session" && request.method==="GET"){
+      const token=request.headers.get("x-campus-admin-session");
+      await checkAdmin(env.DB,account,token);
+      const active=await env.DB.prepare("SELECT expires_at FROM admin_sessions WHERE token=? AND college_id=? AND user_id=?").bind(token,account.collegeId,account.id).first<{expires_at:string}>();
+      return reply({token,expires:active?.expires_at,name:account.name,college:account.collegeName,sample:env.CAMPUS_PREVIEW_IDENTITIES==="1"},traceId);
+    }
+    if(url.pathname.startsWith("/api/admin/console/")){
+      await checkAdmin(env.DB,account,request.headers.get("x-campus-admin-session"));
+      const section=url.pathname.slice("/api/admin/console/".length);
+      if(request.method==="GET")return reply(await adminRead(env.DB,account,section,url.searchParams),traceId);
+      assert(section==="actions",405,"METHOD","Read-only page.");
+      let body;try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,8192)));}catch{throw new HttpError(400,"VALIDATION","Invalid action.");}
+      assert(body&&typeof body==="object"&&!Array.isArray(body),400,"VALIDATION","Invalid action.");
+      return reply(await adminWrite(env.DB,account,body,request.headers.get("Idempotency-Key")??""),traceId);
+    }
     if(url.pathname.startsWith("/api/contributions/")){
       let body;if(request.method==="POST"){assert(["assignments","consent"].includes(url.pathname.split("/").at(-1)!),405,"METHOD","Read-only record.");try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,8192)))}catch{throw new HttpError(400,"VALIDATION","Invalid request.")}assert(body&&typeof body==="object"&&!Array.isArray(body),400,"VALIDATION","Invalid request.");}
       return reply(await contributions(env.DB,account,url,body),traceId);
     }
     if(request.method==='GET'&&url.pathname==='/api/account/profile')return reply(await accountProfile(env.DB,account,env),traceId);
     if(request.method==='GET'&&url.pathname==='/api/account/notifications')return reply(await noticePage(env.DB,account,url.searchParams),traceId);
+    if(["/api/admin","/api/admin/audit"].includes(url.pathname))await checkAdmin(env.DB,account,request.headers.get("x-campus-admin-session"));
     if(request.method==='GET'&&url.pathname==='/api/admin/audit')return reply(await administrationAudit(env.DB,account,url.searchParams),traceId);
     if(request.method==='GET'&&url.pathname==='/api/admin')return reply(await administrationPage(env.DB,account,url.searchParams),traceId);
     if(request.method==='POST'&&['/api/account/read-notice','/api/admin'].includes(url.pathname)){
       let body;try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,8192)));}catch{throw new HttpError(400,'VALIDATION','Enter a valid request.');}
-      if(url.pathname==='/api/admin')return reply(await administrationCommand(env.DB,account,body as AdminCommand,request.headers.get('Idempotency-Key')??'',env),traceId);
+      if(url.pathname==='/api/admin'){
+        assert(body?.kind==="settings"&&body.confirm===true,400,"VALIDATION","Use the console to confirm changes and invite people.");
+        const {confirm,...settings}=body;
+        return reply(await administrationCommand(env.DB,account,settings as AdminCommand,request.headers.get('Idempotency-Key')??'',env),traceId);
+      }
       assert(body&&Object.keys(body).length===1&&typeof body.id==='string',400,'VALIDATION','Choose a notification.');return reply(await markNotice(env.DB,account,body.id),traceId);
     }
     if (url.pathname === "/api/volunteering" && request.method === "POST") {
@@ -236,6 +260,9 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
         ? env.DATA.maintain()
         : maintainWorkflow(env.DB, account, env));
     if (url.pathname === "/api/session" && request.method === "GET") {
+      if(env.CAMPUS_PREVIEW_IDENTITIES!=="1")await acceptAdminInvites(env.DB,account);
+
+
       const bookingRole = await env.DB.prepare(
         "SELECT role FROM workflow_staff WHERE college_id=? AND user_id=?",
       )
@@ -470,7 +497,11 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
     );
   } catch (error) {
     const response = safeFailure(
-      error instanceof WorkflowError
+      error instanceof Error && /CLUB_INACTIVE/.test(error.message)
+        ? new HttpError(403,"CLUB_INACTIVE","This club is suspended or archived.")
+        : url.pathname.startsWith("/api/admin") && error instanceof Error && /REVISION_CONFLICT|UNIQUE constraint failed/.test(error.message)
+        ? new HttpError(409,"REVISION_CONFLICT","The records changed. Refresh and retry.")
+        : error instanceof WorkflowError
         ? new HttpError(error.status, error.code, error.message)
         : error,
       traceId,

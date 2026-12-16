@@ -128,7 +128,7 @@ export class PostgresRepository {
       JSON.stringify([cursor, limit]),
       async () => {
         const rows = await this.db.pool.query(
-          `SELECT e.data,e.created_at FROM events e WHERE e.college_id=$1 AND e.status='published' AND ($2::text IS NULL OR e.created_at<$2 OR(e.created_at=$2 AND e.id>$3)) ORDER BY e.created_at DESC,e.id LIMIT $4`,
+          `SELECT e.data,e.created_at FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=$1 AND e.status='published' AND ($2::text IS NULL OR e.created_at<$2 OR(e.created_at=$2 AND e.id>$3)) ORDER BY e.created_at DESC,e.id LIMIT $4`,
           [
             a.collegeId,
             cursor?.createdAt ?? null,

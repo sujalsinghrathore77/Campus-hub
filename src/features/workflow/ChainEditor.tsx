@@ -6,17 +6,17 @@ import {useWorkflow,freshKey,ist} from "./WorkflowScreens";
 import type {WorkflowVenue} from "../../services/workflow/engine";
 import type {ApprovalStep,StaffRole} from "../../services/contracts/staff";
 import {sharedMode} from "../../services/shared/runtime";
-export function ChainEditor(){
+export function ChainEditor({standalone=false}:{standalone?:boolean}={}){
   const{view}=useWorkflow(),[venueId,setVenue]=useState("");
   if(!view)return null;
   if(view.actor.role!=="super-admin")return <p className="workflow-body" role="alert">Only the assigned super admin can edit chains.</p>;
   const v=view.venues.find(v=>v.id===venueId)??view.venues[0];
   if(!v)return <p className="workflow-body">No college venues are configured.</p>;
   return <div className="resource-layout">
-    <aside className="resource-sidebar"><strong><i className="staff-brand-dot"/>CampusEvent</strong><p>Super admin</p><span className="selected">Approval chains</span><Link to={sharedMode?"/":"/workspace"}>Return to workspace</Link></aside>
+    {!standalone&&<aside className="resource-sidebar"><strong><i className="staff-brand-dot"/>CampusEvent</strong><p>Super admin</p><span className="selected">Approval chains</span><Link to={sharedMode?"/":"/workspace"}>Return to workspace</Link></aside>}
     <div className="workflow-body">
       <ChainForm key={v.id+"-"+v.version} venue={v} selector={<label className="staff-venue-select">Venue approval chain<select value={v.id} onChange={e=>setVenue(e.target.value)}>{view.venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}/>
-      <Card className="workflow-card"><h2>Requests keep their original chain</h2>{view.requests.filter(b=>b.venueId===v.id).map(b=><p key={b.id}><Link to={"/workflow/requests/"+b.id}>{b.eventName}</Link> · submitted {ist(b.createdAt)} · chain v{b.chainVersion}: {b.chain.map(x=>x.label).join(" → ")}</p>)}</Card>
+      <Card className="workflow-card"><h2>Requests keep their original chain</h2>{view.requests.filter(b=>b.venueId===v.id).map(b=><p key={b.id}>{standalone?<strong>{b.eventName}</strong>:<Link to={"/workflow/requests/"+b.id}>{b.eventName}</Link>} · submitted {ist(b.createdAt)} · chain v{b.chainVersion}: {b.chain.map(x=>x.label).join(" → ")}</p>)}</Card>
       <Card className="workflow-card"><h2>Configuration audit</h2>{view.audit.filter(a=>a.requestId===v.id&&a.action==="chain").map(a=><p key={a.id}>{ist(a.occurredAt)} · {view.reviewers.find(r=>r.id===a.actorId)?.name??a.actorId} · {a.reason}</p>)}</Card>
     </div>
   </div>;

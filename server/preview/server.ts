@@ -1,3 +1,5 @@
+import {acceptAdminInvites} from "../services/adminConsole";
+import {accountFor} from "../auth/identity";
 import {previewBar as bar,workspaceHtml} from "./workspace";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -97,6 +99,7 @@ const server = createServer(async (req, res) => {
         res.writeHead(400).end();
         return;
       }
+      await acceptAdminInvites(db,await accountFor(db,{id:account[0],name:account[1],email:account[0]+"@preview.invalid"}));
       const token = randomBytes(32).toString("hex");
       sessions.delete(sid);
       sessions.set(token, account[0]);
@@ -143,6 +146,7 @@ const server = createServer(async (req, res) => {
           "content-type",
           "x-campusevent-csrf",
           "idempotency-key",
+          "x-campus-admin-session",
         ])
           if (req.headers[k]) headers.set(k, String(req.headers[k]));
         if (id) {
@@ -159,7 +163,7 @@ const server = createServer(async (req, res) => {
             headers,
             body: req.method === "POST" ? new Uint8Array(raw) : undefined,
           }),
-          { DB: db, BUCKET: bucket },
+          { DB: db, BUCKET: bucket, CAMPUS_PREVIEW_IDENTITIES:"1" },
         );
         if (req.method === "POST" && response.ok)
           await drainDeliveries(db, 100, 100);
@@ -176,7 +180,8 @@ const server = createServer(async (req, res) => {
       redirect("/__preview/workspace?return_to="+encodeURIComponent(bookingReturnPath(path)));
       return;
     }
-    const file = resolve(root, "." + (ext ? path : "/index.html"));
+    const admin=/^\/admin(?:\/|$)/.test(path);
+    const file = resolve(root, "." + (ext ? path : admin ? "/admin/index.html" : "/index.html"));
     if (!file.startsWith(root + sep)) {
       res.writeHead(404).end();
       return;
@@ -208,7 +213,7 @@ const server = createServer(async (req, res) => {
               .toString()
               .replace(
                 "<body>",
-                "<body>" + uuid + (path.startsWith("/demo") ? "" : bar),
+                "<body>" + uuid + (path.startsWith("/demo") || admin ? "" : bar),
               )
           : bytes,
       );

@@ -1,11 +1,6 @@
 import {Contribution} from "../features/records/Screens";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { Welcome } from "../features/workspace/Welcome";
-const Administration = lazy(() =>
-  import("../features/account/AdminScreens").then((m) => ({
-    default: m.Administration,
-  })),
-);
 import { SignIn } from "../features/account/SignIn";
 const Profile = lazy(() =>
   import("../features/account/AccountScreens").then((m) => ({
@@ -142,7 +137,7 @@ function AppScreens() {
         <Suspense fallback={<p role="status">Loading this page…</p>}>
           <Routes>
             {sharedMode && (
-              <Route path="/admin/*" element={<Administration />} />
+              <Route path="/admin/*" element={<section className="workflow-body"><h1>The admin console runs on a computer</h1><a href="/admin/">Open admin console</a></section>} />
             )}
             {!sharedMode&&staff&&["notices","privacy","terms","delete-account"].map(key=><Route key={key} path={"/profile/"+key} element={<section className="workflow-body faculty"><h1>{{notices:"Notifications",privacy:"Privacy policy",terms:"Terms of use","delete-account":"Delete account"}[key]}</h1><p>{{notices:"No personal staff notifications in the local demo.",privacy:"The demo stores simulated activity in this browser.",terms:"This workspace uses simulated accounts for testing.", "delete-account":"Simulated roles have no account to delete. Use Reset demo data in the workspace to clear local changes."}[key]}</p><Link to="/profile">Back to profile</Link></section>}/>)}
             {<Route path="/profile" element={staff?(role==="department-reviewer"?<><h1>Profile</h1><StaffProfile role={role}/></>:<Navigate to="/workflow/profile" replace/>):<Contribution />} />}

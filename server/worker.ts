@@ -28,7 +28,7 @@ const worker = {
     const asset =
       assets[url.pathname] ??
       (!url.pathname.split("/").at(-1)?.includes(".")
-        ? assets["/index.html"]
+        ? assets[/^\/admin(?:\/|$)/.test(url.pathname)?"/admin/index.html":"/index.html"]
         : undefined);
     if (!asset) return new Response("Not found", { status: 404 });
     const bytes = Uint8Array.from(atob(asset.body), (c) => c.charCodeAt(0));

@@ -118,6 +118,7 @@ function seed(db: SqliteDatabase) {
   c.exec(
     "INSERT INTO colleges VALUES('preview','Preview College',1,0); INSERT INTO college_domains VALUES('preview','preview.invalid'); INSERT INTO clubs VALUES('preview','ieee','IEEE Student Branch','IE',1)",
   );
+  c.exec("INSERT INTO clubs VALUES('preview','coding','Coding Club','CC',0),('preview','photography','Photography Club','PH',0)");
   for (const [id, name] of accounts) {
     c.prepare("INSERT INTO users VALUES(?,?,?,?)").run(
       id,

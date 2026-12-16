@@ -35,7 +35,7 @@ export function BookingSummary({b}:{b:WorkflowBooking}){
     <p>{b.purpose}</p><p className="muted">{b.status==="pending"?"Waiting on "+(b.chain[b.step]?.label??"operator assignment"):"Review ended"} · {deadline(b,view)}</p>
   </>;
 }
-function WorkflowProvider({children}:{children:ReactNode}){
+export function WorkflowProvider({children}:{children:ReactNode}){
   const[view,setView]=useState<WorkflowView|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const lock=useRef(false);const location=useLocation();
   async function reload(){try{setView(await workflow.load());setError("");}catch(e){if([401,403].includes((e as {status?:number}).status??0)||(e as {code?:string}).code==="PERMISSION")setView(null);setError((e as Error).message);}}
@@ -56,7 +56,8 @@ function Shell(){
   const wide=!academic&&/calendar|chains/.test(location.pathname),lead=view?.actor.role==="lead";
   const title=path.endsWith("/assignments")?"Assign mentors":path.endsWith("/profile")?"Profile":path.includes("/mentees")?"Mentees":academic&&path.endsWith("/history")?"History":academic&&path.endsWith("/calendar")?"Calendar":path.endsWith("/attendance")?"Attendance":location.pathname.includes("calendar")?(view?.venues[0]?.name??"Resource calendar"):location.pathname.includes("chains")?"College setup":location.pathname.includes("/book")&&!location.pathname.includes("/bookings")?"Book a venue":location.pathname.includes("/requests/")?"Booking details":location.pathname.includes("/queue")?"Approvals":"Your bookings";
   const role=view?.actor.role==="faculty"?"Faculty coordinator":view?.actor.role==="hod"?"HOD":view?.actor.role==="resource-admin"?"Resource admin":view?.actor.role==="super-admin"?"Super admin":"Club lead";
-  return <div className={`workflow-page ${wide?"workflow-desktop":""} ${view?.actor.role==="super-admin"?"staff-super":""} ${!academic&&location.pathname.includes("calendar")?"staff-resource-calendar":""}`}>
+  if(view?.actor.role==="super-admin")return <section className="workflow-body"><h1>The admin console runs on a computer</h1><a className="button secondary" href="/admin/">Open admin console</a></section>;
+  return <div className={`workflow-page ${wide?"workflow-desktop":""} ${role==="Super admin"?"staff-super":""} ${!academic&&location.pathname.includes("calendar")?"staff-resource-calendar":""}`}>
     <ClockDrawer/>
     {view&&!lead&&<BookingBell/>}
     {!(academic&&path.endsWith("/calendar"))&&<header className="workflow-header"><div>{!path.endsWith("/profile")&&<Badge>{role}</Badge>}<h1>{lead&&location.pathname.includes("bookings")?(view?.requests[0]?.clubName??"Your club"):title}</h1>{lead&&<p className="muted">Club lead · {view?.actor.name}</p>}</div>{academic&&path.endsWith("/book")?<Link className="button secondary" to="/workflow/calendar">Back</Link>:view&&!path.endsWith("/profile")&&<span className="staff-avatar" aria-label={view.actor.name}>{view.actor.name.split(" ").map(n=>n[0]).slice(0,2).join("")}</span>}</header>}

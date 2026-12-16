@@ -41,7 +41,8 @@ export async function controlledSetup(db: Database, raw: string | undefined) {
     "CONFIGURATION",
     "Server-side college setup is invalid.",
   );
-  for (const a of config!.assignments ?? []) {
+  const managed=await db.prepare("SELECT 1 FROM admin_revisions WHERE college_id=?").bind(config!.collegeId).first();
+  for (const a of managed?[]:config!.assignments ?? []) {
     assert(
       typeof a.userId === "string" &&
         typeof a.email === "string" &&

@@ -10,6 +10,7 @@ export default defineConfig({
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
           if(previewUnavailable(new URL(req.url ?? "/", "http://local.test").pathname)){res.statusCode=404;res.end();return}
+          if(/^\/admin(?:\/[^.]*)?$/.test((req.url??"").split("?")[0])) req.url="/admin/index.html";
           const entry = reviewEntryLocation(
             new URL(req.url ?? "/", "http://local.test"),
             req.method ?? "GET",

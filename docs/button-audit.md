@@ -334,3 +334,26 @@ book/main-auditorium/slot | Edit end time | Changed route, content, form validat
 | Contribution timeline | Category, semester, next/first page, back link | Filter or page through the authorized summary and return |
 
 The named 390px journey exercises assignment, mentor search, bulk acknowledgment, student profile and full record. Axe scans each of these screens. Consent and assignment authorization have separate SQLite coverage.
+
+## Desktop admin console
+
+The console is a separate entry at /admin. The 1280px and 390px journey exercises dashboard, clubs, people, invites, deletion requests, bookings, settings, audit and certificates with axe and overflow assertions.
+
+| Control | Expected outcome | Verification |
+| --- | --- | --- |
+| Sidebar links | Open the named page, or a Coming next page | Journey visits core pages |
+| Add club | Required name, reason and confirmation create a pending club | Browser and API |
+| Club row | Open details and paginated lead list | Browser |
+| Verify | Audit, verify and enqueue lead notice | Browser and API |
+| Reject, Suspend, Archive | Reason and confirmation, retain history | API for suspension/archive |
+| Change faculty coordinator | Active faculty email changes club scope and audit | API |
+| Invite staff / club lead | Create pending email assignment | Browser and API |
+| Resend / revoke | Update pending invitation, audit | API |
+| Remove role | Remove assignment, protect last super admin | API |
+| Students | Read-only details, suspend or restore access with reason | Browser suspension, API restoration |
+| Search, filters, Load more | Filter and keyset-page college records | API pagination |
+| Save settings | Validate existing college policy, audit | API regression; browser axe only |
+| Approval chains, mentor assignments | Open existing tools in console shell | Integration retained; browser journey unverified |
+| Sign in after expiry | Clear expired console token and open sign-in | API expiry verified |
+| Cancel | Close the action form | Implemented, not separately exercised |
+| Save while pending / Load more while pending | Disabled to prevent duplicate submissions | Transient state |

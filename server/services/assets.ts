@@ -284,7 +284,7 @@ export async function readAsset(
     .first();
   const visible = await db
     .prepare(
-      "SELECT 1 yes FROM events e WHERE e.college_id=? AND json_extract(e.data,'$.details.posterId')=? AND (e.status='published' OR EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) LIMIT 1",
+      "SELECT 1 yes FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND json_extract(e.data,'$.details.posterId')=? AND (e.status='published' OR EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) LIMIT 1",
     )
     .bind(account.collegeId, id, account.id)
     .first();
