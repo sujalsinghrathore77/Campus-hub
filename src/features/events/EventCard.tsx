@@ -1,3 +1,4 @@
+import { CompactEvent } from "../feed/CompactCards";
 import {assetUrl} from "../../config/staticDemo";
 import { sharedMode, modeBase } from "../../services/shared/runtime";
 import {
@@ -54,11 +55,13 @@ const ClubHeading=sharedMode?"h2":"h3";
 export function EventCard({
   event,
   show,
+  compact = false,
   preview = false,
   detail = false,
 }: {
   event: EventPost;
   show: Show;
+  compact?: boolean;
   preview?: boolean;
   detail?: boolean;
 }) {
@@ -166,6 +169,10 @@ export function EventCard({
       ),
     });
   }
+  if (compact) return <CompactEvent id={event.id} title={event.title} when={readableDate(d.eventDate) + " · " + readableTime(d.startTime)}
+    venue={event.venue || "Venue to be confirmed"} going={event.sharedCounts?.registered} poster={d.posterId} alt={d.posterAlt}
+    header={{shared:true, club:club.name, initials:club.initials, byline:(club.verified ? "Verified club · " : "") + postTime(d.publishedAt), status:d.status === "cancelled" ? "Cancelled" : "Event"}}
+    action={<Button disabled={!availability.allowed} onClick={register}>{availability.label}</Button>} />;
   const questions = () =>
     show({
       title: "Ask club",

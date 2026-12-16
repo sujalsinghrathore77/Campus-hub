@@ -87,13 +87,14 @@ function AppScreens() {
     workflowPage ||
     location.pathname.startsWith("/admin") ||
     location.pathname === "/workspace/department-reviewer";
+  const compactStudentHome = sharedMode && ["/", "/home"].includes(location.pathname);
   const wideWorkflow =
     (!["faculty","hod"].includes(role??"")&&/workflow\/(calendar|chains)/.test(location.pathname)) ||
     location.pathname.startsWith("/admin");
   const slot = /^\/book\/[^/]+\/slot/.test(location.pathname);
   return (
     <div
-      className={`app-surface ${sharedMode ? "real-mode" : ""} ${!sharedMode ? "demo-surface" : ""} ${slot ? "slot-surface" : ""} ${wideWorkflow ? "workflow-wide" : ""} ${staffPage ? "staff-surface" : ""}`}
+      className={`app-surface ${sharedMode && !compactStudentHome ? "real-mode" : ""} ${!sharedMode || compactStudentHome ? "demo-surface" : ""} ${slot ? "slot-surface" : ""} ${wideWorkflow ? "workflow-wide" : ""} ${staffPage ? "staff-surface" : ""}`}
     >
       <main
         className="screen-scroll"
@@ -124,7 +125,7 @@ function AppScreens() {
             : undefined
         }
       >
-        <DemoToolbar show={show} staff={staffPage} />
+        <DemoToolbar show={show} staff={staffPage} compact={compactStudentHome} />
         {sharedMode && <BusyStatus />}
         {bookingError && (
           <div className="recovery-banner" role="alert">
@@ -159,9 +160,9 @@ function AppScreens() {
             {!sharedMode && (
               <Route path="/workspace/:role" element={<StaffPreview />} />
             )}
-            <Route path="/" element={<StudentFeed show={show} />} />
+            <Route path="/" element={<StudentFeed show={show} compact={compactStudentHome} />} />
             {sharedMode && (
-              <Route path="/home" element={<StudentFeed show={show} />} />
+              <Route path="/home" element={<StudentFeed show={show} compact={compactStudentHome} />} />
             )}
             <Route
               path="/sample/srujana"

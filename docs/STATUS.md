@@ -2,6 +2,20 @@
 
 Updated 16 December 2026, Asia/Kolkata.
 
+## Shared student Home
+
+1. The local seed used DemoFeedCard and shared event records used EventCard. Both now delegate the compact event presentation to CompactEvent.
+2. Local calls used demo recruitment markup and shared RoleCard used a separate layout. Both now use CompactCall with their own application handlers.
+3. Shared Home used real-mode control sizes and a separate volunteer section. It now uses the demo Home geometry, feed container, chips and navigation styles.
+4. Shared cards map the club, verification, poster and server counts. Credit appears only when supplied. Shared shifts use IST and full or closed calls show one muted status.
+5. Shared Home had a visible refresh link and a tall identity strip. Home now keeps automatic refresh and a compact toolbar with Saved and Sign out.
+
+The preview seeds a future TechFest, an open usher call and a filled rehearsal role with accepted membership. A preview reset regenerates round IST shifts and future deadlines. Rehearsal moved from today to three days ahead so its application deadline can also be in the future.
+
+Local verification: typecheck passed and 85 tests passed across preview, preview reliability, community service and volunteering. The 390×844 Playwright comparison used the existing club-redesign Home baseline and the fixed demo clock (1794718800000), with zero changed pixels. Shared Home as Asha passed axe, registration and application persisted after reload, and Home had no horizontal overflow or clipped bottom navigation at 358, 390 and 1280px. The shared preview identity warning remains visible. Captures are ../home-demo-390.png and ../home-shared-390.png.
+
+Other screens inspected, without visual edits: Book uses shared availability and a different venue inventory; Volunteer shows zero contributions and no certificates for Asha; Profile includes the real account settings and attendance state; event detail lacks the demo poster link for the posterless TechFest. No hosted or PostgreSQL checks. AGENTS.md was absent.
+
 ## Admin bookings oversight and moderation
 
 Bookings and Moderation are available in the separate super-admin console. The dashboard links to requests waiting over 48 hours and open reported questions. Bookings support filters, keyset pagination and approval history. The console sends one reminder per request every 24 hours, reassigns the current step to eligible staff and cancels through the existing booking transition. Cancelling releases the slot and records notices for the club, requester and prior approvers. The workflow still requires staff to make their own approval decisions.

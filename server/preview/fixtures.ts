@@ -315,36 +315,26 @@ function seed(db: SqliteDatabase) {
       details,
     }),
   );
-  const ms = Date.now(),
-    today = new Date(ms + 19800000).toISOString().slice(0, 10);
-  const live = { ...d, eventDate: today, startTime: "00:00", endTime: "24:00" };
-  c.prepare(
-    "INSERT INTO events VALUES('preview','live','ieee','isha','published',?,?)",
-  ).run(
-    now,
-    JSON.stringify({
-      id: "live",
-      type: "event",
-      title: "Stage rehearsal",
-      club: "IEEE Student Branch",
-      initials: "IE",
-      venue: venue.name,
-      date: today,
-      time: "00:00",
-      details: live,
+  const rehearsalDay = new Date(Date.parse(now) + 19800000 + 3 * 86400000).toISOString().slice(0,10);
+  const rehearsal = {
+    ...d, eventDate: rehearsalDay, startTime: "14:00", endTime: "18:00",
+    registrationClosesAt: new Date(rehearsalDay + "T14:00:00+05:30").toISOString(),
+    publishedAt: new Date(Date.parse(now) - 3600000).toISOString(),
+  };
+  c.prepare("INSERT INTO events VALUES('preview','live','ieee','isha','published',?,?)").run(
+    rehearsal.publishedAt, JSON.stringify({
+      id:"live", type:"event", title:"Stage rehearsal", club:"IEEE Student Branch", initials:"IE",
+      venue:venue.name, date:rehearsalDay, time:rehearsal.startTime, details:rehearsal,
     }),
   );
-  const start = Date.parse(today + "T00:00:00+05:30");
-
-  c.prepare(
-    "INSERT INTO volunteer_roles(college_id,id,event_id,club_id,title,description,spots,start_ms,end_ms,deadline_ms,status,created_at,updated_at) VALUES('preview','stage','live','ieee','Stage managers','Coordinate the stage team',5,?,?,?,'open',?,?)",
-  ).run(
-    Math.max(start, ms - 1800000),
-    Math.min(start + 86400000, ms + 7200000),
-    start - 3600000,
-    now,
-    now,
+  const insertRole = c.prepare(
+    "INSERT INTO volunteer_roles(college_id,id,event_id,club_id,title,description,spots,start_ms,end_ms,deadline_ms,status,created_at,updated_at) VALUES('preview',?,?,'ieee',?,?,?,?,?,?,'open',?,?)",
   );
+  const deadline = Date.parse(rehearsalDay + "T10:00:00+05:30");
+  insertRole.run("stage","live","stage manager","Coordinate the stage team",1,
+    Date.parse(rehearsalDay + "T14:00:00+05:30"),Date.parse(rehearsalDay + "T18:00:00+05:30"),deadline,now,now);
+  insertRole.run("event-ushers","review-event","ushers","Welcome event attendees",5,
+    Date.parse(day + "T17:00:00+05:30"),Date.parse(day + "T20:00:00+05:30"),deadline,now,now);
   c.prepare(
     "INSERT INTO volunteer_role_applications(college_id,role_id,user_id,status,active_shift,reason,created_at,updated_at,start_ms,end_ms) SELECT college_id,id,'member','accepted',1,'Preview shift',?,?,start_ms,end_ms FROM volunteer_roles WHERE college_id='preview' AND id='stage'",
   ).run(now, now);

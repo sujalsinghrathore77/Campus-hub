@@ -8,7 +8,7 @@ import { useNavigationGuard } from "../app/providers/NavigationGuard";
 import { community } from "../services/communityService";
 import { Button, type Overlay } from "./ui";
 export type Show = (overlay: Overlay | null) => void;
-export function DemoToolbar({ show, staff = false }: { show: Show; staff?: boolean }) {
+export function DemoToolbar({ show, staff = false, compact = false }: { show: Show; staff?: boolean; compact?: boolean }) {
   const { unsaved } = useNavigationGuard();
   const user = community.currentUser();
   const lead = community.leadMemberships().length > 0;
@@ -23,10 +23,10 @@ export function DemoToolbar({ show, staff = false }: { show: Show; staff?: boole
             : ""}
           {session?.college.name} · {user.name}
         </span>
-        <Link to={session?.bookingRole ? (session.bookingRole === "super-admin" ? "/admin/clubs" : session.bookingRole === "resource-admin" ? "/workflow/calendar" : "/workflow/queue") : lead ? "/club" : "/saved"}>
+        <Link className={compact ? "workspace-link" : undefined} to={session?.bookingRole ? (session.bookingRole === "super-admin" ? "/admin/clubs" : session.bookingRole === "resource-admin" ? "/workflow/calendar" : "/workflow/queue") : lead ? "/club" : "/saved"}>
           {session?.bookingRole ? "Booking workspace" : lead ? "Club workspace" : "Saved"}
         </Link>
-        <a href="/signout-with-chatgpt?return_to=/" target="_top">
+        <a className={compact ? "workspace-link" : undefined} href="/signout-with-chatgpt?return_to=/" target="_top">
           Sign out
         </a>
       </div>

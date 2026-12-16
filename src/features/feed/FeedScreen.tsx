@@ -15,9 +15,11 @@ import { NotificationsSheet } from "../notifications/NotificationsSheet";
 export function StudentFeed({
   show,
   savedOnly = false,
+  compact = false,
 }: {
   show: Show;
   savedOnly?: boolean;
+  compact?: boolean;
 }) {
   const navigate=useNavigate();
   const { state, refresh } = useCommunity();
@@ -37,7 +39,7 @@ export function StudentFeed({
     (n) => n.userId === user.id && !n.read,
   ).length;
   return (
-    <div className="home-screen community-feed">
+    <div className={`home-screen community-feed ${compact ? "compact-student-home" : ""}`}>
       {savedOnly ? (
         <PageHeader
           title="Saved events"
@@ -54,9 +56,9 @@ export function StudentFeed({
             <h1>What's on</h1>
           </div>
           <div className="header-actions">
-            <Link className="icon-button" to="/saved" aria-label="Saved events">
+            {!compact && <Link className="icon-button" to="/saved" aria-label="Saved events">
               <Bookmark size={18} />
-            </Link>
+            </Link>}
             <button
               className="icon-button"
               aria-label="Search"
@@ -128,21 +130,23 @@ export function StudentFeed({
           label="Feed filters"
         />
       )}
-      {sharedMode && (
+      {sharedMode && !compact && (
         <button className="text-button" onClick={refresh}>
           Refresh feed
         </button>
       )}
-      {!savedOnly&&["All","Volunteer calls"].includes(filter)&&<RealVolunteerRoles show={show}/>}
+      {!compact&&!savedOnly&&["All","Volunteer calls"].includes(filter)&&<RealVolunteerRoles show={show}/>}
       <div className="feed">
-        {events.map((e) =>
+        {compact && events[0] && <EventCard event={events[0]} show={show} compact />}
+        {compact && ["All","Volunteer calls"].includes(filter) && <RealVolunteerRoles show={show} compact query={query} emptyMessage={filter === "Volunteer calls" && !events.length ? "No matching volunteer calls." : undefined} />}
+        {(compact ? events.slice(1) : events).map((e) =>
           !sharedMode && ["techfest", "robo", "alumni"].includes(e.id) ? (
             <DemoFeedCard key={e.id} event={e} show={show} />
           ) : (
-            <EventCard key={e.id} event={e} show={show} />
+            <EventCard key={e.id} event={e} show={show} compact={compact} />
           ),
         )}
-        {events.length === 0 && (
+        {events.length === 0 && !(compact && filter === "Volunteer calls") && (
           <Card className="empty-state">
             <Bookmark size={25} />
             <h2>
@@ -168,7 +172,7 @@ export function StudentFeed({
             )}
           </Card>
         )}
-        {sharedMode && !savedOnly && events.length === 0 && !query && (
+        {sharedMode && !savedOnly && events.length === 0 && !(compact && filter === "Volunteer calls") && !query && (
           <Card className="campus-clubs">
             <h2>Meet your campus clubs</h2>
             <p className="muted">

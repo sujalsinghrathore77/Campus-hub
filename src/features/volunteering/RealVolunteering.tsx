@@ -1,3 +1,6 @@
+import { CompactCall } from "../feed/CompactCards";
+import { readableDate, readableTime } from "../events/EventCard";
+import { clubs } from "../../data/communityFixtures";
 import { subscribeVolunteerChanges } from "../../services/volunteering/events";
 import { SharedPaging } from "../../components/SharedPaging";
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -24,6 +27,14 @@ const format = (ms: number) =>
     hour: "numeric",
     minute: "2-digit",
   }).format(ms);
+function shiftTime(start: number, end: number) {
+  const ist = (ms: number) => new Date(ms + 330 * 60000).toISOString();
+  const from = ist(start), to = ist(end);
+  const first = readableTime(from.slice(11,16)), last = readableTime(to.slice(11,16));
+  if (from.slice(0,10) !== to.slice(0,10)) return format(start) + " – " + format(end);
+  return readableDate(from.slice(0,10)).replace(",", "") + " · " +
+    (first.slice(-2) === last.slice(-2) ? first.slice(0,-3) : first) + "–" + last;
+}
 function useLoad<T>(load: () => Promise<T>) {
   const [value, setValue] = useState<T | null>(null),
     [error, setError] = useState(""),
@@ -101,7 +112,7 @@ function ReasonSheet({
     </form>
   );
 }
-function RoleCard({ role, show }: { role: VolunteerRole; show: Show }) {
+function RoleCard({ role, show, compact = false }: { role: VolunteerRole; show: Show; compact?: boolean }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const applied = role.ownStatus === "applied" || role.ownStatus === "accepted",
@@ -110,30 +121,8 @@ function RoleCard({ role, show }: { role: VolunteerRole; show: Show }) {
       !role.pauseReason &&
       role.filled < role.spots &&
       serverNow() < role.deadlineMs;
-  return (
-    <Card className="real-volunteer-call">
-      <div className="real-volunteer-heading">
-        <Badge tone="dark-lime">Volunteers needed</Badge>
-        <Badge tone={role.ownStatus === "accepted" ? "green" : "indigo"}>
-          {role.ownStatus ?? role.status}
-        </Badge>
-      </div>
-      <h2>{role.title}</h2>
-      <Link to={"/events/" + role.eventId}>{role.eventTitle}</Link>
-      <p>
-        {format(role.startMs)} – {format(role.endMs)} IST ·{" "}
-        {role.venue || "Venue to be confirmed"}
-      </p>
-      <p>{role.description}</p>
-      <p>
-        <strong>
-          {role.filled} of {role.spots} filled
-        </strong>{" "}
-        · Apply by {format(role.deadlineMs)} IST
-      </p>
-      {role.pauseReason && <p role="status">{role.pauseReason}</p>}
-      {error && <p role="alert">{error}</p>}
-      {applied ? (
+  const club = clubs.find(c => c.id === role.clubId);
+  const action = (applied ? (
         <Button
           className="dark full"
           onClick={() =>
@@ -185,16 +174,55 @@ function RoleCard({ role, show }: { role: VolunteerRole; show: Show }) {
                   ? "All places filled"
                   : "Applications closed"}
         </Button>
-      )}
+      ));
+  if (compact) {
+    const status = applied ? (role.ownStatus === "accepted" ? "Accepted" : "Applied")
+      : role.ownStatus === "declined" ? "Declined" : role.filled >= role.spots ? "All places filled"
+      : available ? "Volunteers needed" : "Applications closed";
+    return <CompactCall id={role.eventId} title={role.spots + " " + role.title + " for " + role.eventTitle}
+      header={{shared:true, club:club?.name ?? role.eventTitle, initials:club?.initials, byline:club?.verified ? "Verified club" : "Volunteer call", status, muted:!available}}
+      when={shiftTime(role.startMs, role.endMs)} venue={role.venue || "Venue to be confirmed"} filled={role.filled} total={role.spots}
+      action={applied || (available && role.ownStatus !== "declined") ? action : null} error={error}/>;
+  }
+  return (
+    <Card className="real-volunteer-call">
+      <div className="real-volunteer-heading">
+        <Badge tone="dark-lime">Volunteers needed</Badge>
+        <Badge tone={role.ownStatus === "accepted" ? "green" : "indigo"}>
+          {role.ownStatus ?? role.status}
+        </Badge>
+      </div>
+      <h2>{role.title}</h2>
+      <Link to={"/events/" + role.eventId}>{role.eventTitle}</Link>
+      <p>
+        {format(role.startMs)} – {format(role.endMs)} IST ·{" "}
+        {role.venue || "Venue to be confirmed"}
+      </p>
+      <p>{role.description}</p>
+      <p>
+        <strong>
+          {role.filled} of {role.spots} filled
+        </strong>{" "}
+        · Apply by {format(role.deadlineMs)} IST
+      </p>
+      {role.pauseReason && <p role="status">{role.pauseReason}</p>}
+      {error && <p role="alert">{error}</p>}
+      {action}
     </Card>
   );
 }
 export function RealVolunteerRoles({
   show,
   eventId,
+  compact = false,
+  query = "",
+  emptyMessage,
 }: {
   show: Show;
   eventId?: string;
+  compact?: boolean;
+  query?: string;
+  emptyMessage?: string;
 }) {
   const load = useCallback(
     () => volunteering.roles(eventId ? { eventId } : {}),
@@ -208,14 +236,16 @@ export function RealVolunteerRoles({
     setExtra([]);
     setCursor(undefined);
   }, [value]);
+  const search = query.trim().toLowerCase();
+  const matches = [...(value?.items ?? []), ...extra].filter(role =>
+    !search || [role.title, role.eventTitle, role.venue, clubs.find(c => c.id === role.clubId)?.name].join(" ").toLowerCase().includes(search)
+  );
   return (
-    <section className="real-volunteering" aria-label="Volunteer roles">
+    <section className={compact ? "compact-feed-roles" : "real-volunteering"} aria-label="Volunteer roles">
       <Failure error={error || pageError} retry={() => void refresh()} />
       {busy && !value && <p role="status">Loading volunteer roles…</p>}
-      {value &&
-        [...value.items, ...extra].map((r) => (
-          <RoleCard key={r.id} role={r} show={show} />
-        ))}
+      {value && matches.map(role => <RoleCard key={role.id} role={role} show={show} compact={compact} />)}
+      {value && !matches.length && emptyMessage && <Card className="empty-state"><p>{emptyMessage}</p></Card>}
       {eventId && value && !value.items.length && (
         <p className="muted">No volunteer roles posted for this event.</p>
       )}
