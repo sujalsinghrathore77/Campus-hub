@@ -345,7 +345,7 @@ it("bounds session, staff and every community scope on a large synthetic college
         ids
           .map(
             (id) =>
-              `('alpha',${literal(id)},'Synthetic',${literal(venue.data)},540,1200,30,'[]')`,
+              `('alpha',${literal(id)},${literal('Synthetic '+id)},${literal(venue.data)},540,1200,30,'[]')`,
           )
           .join(","),
     );

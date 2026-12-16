@@ -1,3 +1,4 @@
+import {openReports,waitingBefore} from "./adminOversight";
 import type { Account, Database, Statement } from "../types";
 import { assert, HttpError } from "../http/errors";
 import { superAdmin } from "./accounts";
@@ -98,6 +99,7 @@ export async function adminRead(
       applications,
       verification,
       waiting,
+      reports,
       deletions,
       jobs,
       days,
@@ -118,9 +120,10 @@ export async function adminRead(
       count(clubs + " WHERE c.college_id=? AND " + clubStatus + "='pending'"),
       count(
         "FROM booking_requests WHERE college_id=? AND status='pending' AND json_extract(data,'$.createdAt')<? AND expires_at>?",
-        overdue(),
+        waitingBefore(),
         stamp(),
       ),
+      one("SELECT COUNT(DISTINCT r.question_id) n "+openReports,col).then(r=>Number(r?.n??0)),
       count(
         "FROM college_memberships m JOIN account_deletions d ON d.user_id=m.user_id WHERE m.college_id=? AND d.state='deleted'",
       ),
@@ -143,6 +146,7 @@ export async function adminRead(
       applications,
       verification,
       waiting,
+      reports,
       deletions,
       queued: Number(jobs?.n),
       days,

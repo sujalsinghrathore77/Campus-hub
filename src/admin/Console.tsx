@@ -1,3 +1,4 @@
+import Oversight from "./Oversight";
 import Audit from "./Audit";
 import Resources from "./Resources";
 const ExistingTools = lazy(() => import("./ExistingTools"));
@@ -21,6 +22,7 @@ type Dashboard = {
   applications: number;
   verification: number;
   waiting: number;
+  reports: number;
   deletions: number;
   queued: number;
   days: { day: string; n: number }[];
@@ -94,7 +96,8 @@ function Action({ name, open }: { name: string; open: (key: string) => void }) {
 function Overview({ data: d }: { data: Dashboard }) {
   const needs = [
     ["Clubs waiting for verification", d.verification, "clubs?filter=pending"],
-    ["Booking requests waiting over 48 hours", d.waiting, "bookings"],
+    ["Booking requests waiting over 48 hours", d.waiting, "bookings?filter=waiting"],
+    ["Reported questions", d.reports, "moderation?filter=open"],
     ["Account deletion requests", d.deletions, "people?tab=deletions"],
   ];
   return (
@@ -753,6 +756,7 @@ export default function Console() {
             <ExistingTools tool={section} />
           </Suspense>
         )}
+        {session && (section==="bookings"||section==="moderation") && <Oversight token={session.token} section={section} />}
         {session && section === "audit-log" && <Audit token={session.token} />}
         {session && section === "venues-resources" && <Resources token={session.token} />}
         {session && section === "settings" && (
@@ -761,7 +765,7 @@ export default function Console() {
         {session &&
           !listed &&
           !["dashboard", "mentors", "chains"].includes(section) &&
-          !["settings","venues-resources","audit-log"].includes(section) && (
+          !["settings","venues-resources","audit-log","bookings","moderation"].includes(section) && (
             <section>
               <h2>Coming next</h2>
               {section === "certificates" && (

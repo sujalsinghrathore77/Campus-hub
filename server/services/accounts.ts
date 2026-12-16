@@ -176,7 +176,7 @@ export async function noticePage(
       id,
     );
   const [events, system, bookings] = await Promise.all([
-    query("notifications", "event", "user_id=?", [a.id]),
+    query("notifications", "event", "user_id=? AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.college_id=notifications.college_id AND q.id=json_extract(notifications.data,'$.questionId') AND json_extract(q.data,'$.adminRemovalReason') IS NOT NULL)", [a.id]),
     query("system_notifications", "system", "user_id=?", [a.id]),
     query(
       "booking_notices",

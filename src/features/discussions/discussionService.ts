@@ -11,7 +11,7 @@ export function createDiscussionOperations(ctx: CommunityPort) {
         (q) =>
           q.eventId === eventId &&
           !q.deletedAt &&
-          (moderation || !q.hiddenReason),
+          (moderation || !q.hiddenReason || !!q.adminRemovalReason),
       );
     },
     ask(eventId: string, text: string) {
@@ -149,7 +149,7 @@ export function createDiscussionOperations(ctx: CommunityPort) {
     hide(questionId: string, reason: string) {
       ctx.mutate((s) => {
         const q = s.questions.find((q) => q.id === questionId);
-        if (!q || q.deletedAt)
+        if (!q || q.deletedAt || q.adminRemovalReason)
           throw appError(
             "NOT_FOUND",
             "Question unavailable.",

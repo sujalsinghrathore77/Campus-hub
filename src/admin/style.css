@@ -506,3 +506,8 @@ button:disabled {
 [aria-label="Audit entries"] .row > div {
   min-width: 0;
 }
+.oversight-table {width:100%;table-layout:fixed;border-collapse:collapse}
+.oversight-table th,.oversight-table td {text-align:left;padding:10px 6px;overflow-wrap:anywhere;border-bottom:1px solid #ebe8df}
+.oversight-table button {max-width:100%;overflow-wrap:anywhere}
+.resource-dialog form + button {margin-top:12px}
+@media(max-width:540px){.oversight-table th,.oversight-table td {font-size:12px;padding:8px 3px}.oversight-table button {padding:6px}}

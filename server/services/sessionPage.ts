@@ -136,7 +136,7 @@ export async function sessionPage(
       v: [...ids, user, col, user],
     },
     questions: {
-      sql: `event_id IN(${ph}) AND ((json_extract(data,'$.deletedAt') IS NULL AND json_extract(data,'$.hiddenReason') IS NULL) OR ${manage})`,
+      sql: `event_id IN(${ph}) AND ((json_extract(data,'$.deletedAt') IS NULL AND (json_extract(data,'$.hiddenReason') IS NULL OR json_extract(data,'$.adminRemovalReason') IS NOT NULL)) OR ${manage})`,
       v: [...ids, col, user],
     },
     reports: {
@@ -144,7 +144,10 @@ export async function sessionPage(
       v: [col, ...ids, user],
     },
     updates: { sql: `event_id IN(${ph})`, v: ids },
-    notifications: { sql: "user_id=?", v: [user] },
+    notifications: {
+      sql: "user_id=? AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.college_id=notifications.college_id AND q.id=json_extract(notifications.data,'$.questionId') AND json_extract(q.data,'$.adminRemovalReason') IS NOT NULL)",
+      v: [user],
+    },
     company: {
       sql: `event_id IN(${ph}) AND(user_id=? OR (EXISTS(SELECT 1 FROM company_opt_ins co WHERE co.college_id=? AND co.event_id=company_opt_ins.event_id AND co.user_id=?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE ub.college_id=? AND ((ub.user_id=? AND ub.blocked_user_id=company_opt_ins.user_id) OR(ub.blocked_user_id=? AND ub.user_id=company_opt_ins.user_id)))))`,
       v: [...ids, user, col, user, col, user, user],
@@ -207,7 +210,11 @@ export async function sessionPage(
         : "~";
     (state as any)[c.key] = results[i].results
       .slice(0, 100)
-      .map((r) => JSON.parse(String(r.data)));
+      .map((r) => {
+        const value=JSON.parse(String(r.data));
+        if(c.key==="questions" && value.adminRemovalReason) return {...value,text:"",reply:null};
+        return value;
+      });
   });
   // Counts in one grouped query, independent of the private list page.
   const counts = await db.batch(

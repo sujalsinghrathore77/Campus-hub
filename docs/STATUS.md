@@ -2,9 +2,20 @@
 
 Updated 16 December 2026, Asia/Kolkata.
 
+## Admin bookings oversight and moderation
+
+Bookings and Moderation are available in the separate super-admin console. The dashboard links to requests waiting over 48 hours and open reported questions. Bookings support filters, keyset pagination and approval history. The console sends one reminder per request every 24 hours, reassigns the current step to eligible staff and cancels through the existing booking transition. Cancelling releases the slot and records notices for the club, requester and prior approvers. The workflow still requires staff to make their own approval decisions.
+
+Moderation uses existing student question reports. Administrators can remove, keep, warn and restore. Students see the removal reason in place of the question. The original question is retained and question-linked notifications are hidden while it is removed. Reports have a per-user rate limit. Both features record audited actions with a reason and confirmation. Announcements and Certificates stay Coming next. Attendance remains on hold.
+
+- `npm run typecheck` passed.
+- `npx vitest run server/admin-console.test.ts server/accounts.test.ts server/integration.test.ts server/workflow.integration.test.ts server/booking-events.integration.test.ts server/preview/preview.test.ts server/preview/reliability.test.ts server/targeted-retirement.test.ts src/services/communityService.test.ts` passed 180 tests in nine files. The existing bounded-query fixture now uses unique venue names to comply with the resource migration.
+- `npx playwright test -c admin-oversight.playwright.config.ts` passed both the 1280px and 390px journeys with axe and overflow checks. Each viewport resets its isolated data so it can exercise the 24-hour reminder policy independently.
+- SQLite migration ran. PostgreSQL migration and hosted delivery remain unverified. No hosted changes or push.
+
 ## Admin resources, settings and audit — 16 December 2026
 
-The separate /admin console now includes /admin/venues-resources, /admin/settings and /admin/audit-log. Bookings oversight, moderation, announcements and certificates remain Coming next. Attendance is on hold.
+The separate /admin console now includes /admin/venues-resources, /admin/settings and /admin/audit-log. At that milestone, bookings oversight, moderation, announcements and certificates were Coming next. Attendance is on hold.
 
 Resource changes use the college super-admin session. Configure a versioned chain and invite a resource admin from the saved card. Newly seeded preview faculty and HOD cover their ISE department so new ISE halls can use their chain. The resource admin remains venue-scoped. College operator setup preserves manual venue edits.
 

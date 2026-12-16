@@ -20,7 +20,7 @@ export function CalendarPanel(){
   const opens=v.hours?.opens??9, closes=v.hours?.closes??20;
   const first=week||todayIST(now),dates=Array.from({length:7},(_,i)=>addDays(first,i));
   const rows=[...view.requests.filter(b=>b.venueId===v.id&&live(b,now)).map(b=>({id:b.id,date:b.date,start:b.start,end:b.end,label:b.eventName,status:b.status,request:true})),...view.blocks.filter(b=>b.venueId===v.id).map(b=>({...b,start:Math.max(b.start,opens),end:Math.min(b.end,closes),status:"blocked",request:false}))].sort((a,b)=>Number(a.request)-Number(b.request));
-  const waiting=view.requests.filter(b=>b.venueId===v.id&&b.status==="pending"&&b.chain[b.step]?.role==="resource-admin");
+  const waiting=view.requests.filter(b=>b.venueId===v.id&&b.status==="pending"&&b.chain[b.step]?.role==="resource-admin"&&(!b.assignedReviewer||b.assignedReviewer===view.actor.id));
   return <div className="resource-layout"><h1 className="resource-selected-title">{v.name}</h1>
     <aside className="resource-sidebar resource-venue-chips" aria-label="Assigned venues">{view.venues.map(x=><button className={x.id===v.id?"selected":""} key={x.id} onClick={()=>{setVenue(x.id);setBlock(false);}}>{x.name} · <span>{view.requests.filter(b=>b.venueId===x.id&&b.status==="pending").length}</span></button>)}</aside>
     <div className="workflow-body">

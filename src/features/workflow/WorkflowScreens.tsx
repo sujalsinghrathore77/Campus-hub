@@ -95,7 +95,7 @@ export function ClubBookingForm(){
 export function BookingDetail(){
   const{id}=useParams(),{view,busy,run}=useWorkflow(),[reason,setReason]=useState("");
   if(!view)return null;const b=view.requests.find(b=>b.id===id);if(!b)return <p className="workflow-body" role="alert">Request not available to this account.</p>;
-  const canDecide=b.ownerId!==view.actor.id&&b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b);
+  const canDecide=b.ownerId!==view.actor.id&&b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&(!b.assignedReviewer||b.assignedReviewer===view.actor.id)&&scope(view.actor,b);
   async function decide(decision:"approve"|"decline"){await run({kind:"decide",key:freshKey(),id:b!.id,expectedRevision:b!.revision,stepId:b!.chain[b!.step].id,decision,reason});}
   const venue=view.venues.find(v=>v.id===b.venueId),verified=clubs.find(c=>c.id===b.clubId)?.verified;
   const clash=view.blocks.some(p=>p.venueId===b.venueId&&p.date===b.date&&overlaps(p,b))||view.requests.some(p=>p.id!==b.id&&p.venueId===b.venueId&&p.date===b.date&&live(p,Date.parse(view.serverTime))&&overlaps(p,b));
@@ -117,8 +117,8 @@ function DecisionSheet({b,children,closeTo}:{b:WorkflowBooking;children:ReactNod
 
 export function ReviewQueue({history=false}:{history?:boolean}){
   const{view}=useWorkflow();if(!view)return null;
-  const requests=view.requests.filter(b=>history?view.audit.some(e=>e.requestId===b.id&&e.actorId===view.actor.id&&["approve","decline","override"].includes(e.action)):b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b));
-  const pending=view.requests.filter(b=>b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&scope(view.actor,b)).length;
+  const requests=view.requests.filter(b=>history?view.audit.some(e=>e.requestId===b.id&&e.actorId===view.actor.id&&["approve","decline","override"].includes(e.action)):b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&(!b.assignedReviewer||b.assignedReviewer===view.actor.id)&&scope(view.actor,b));
+  const pending=view.requests.filter(b=>b.status==="pending"&&b.chain[b.step]?.role===view.actor.role&&(!b.assignedReviewer||b.assignedReviewer===view.actor.id)&&scope(view.actor,b)).length;
   return <div className="workflow-body staff-review-queue"><Link className="button secondary" to="/workflow/book">+ Book a venue</Link><div className="staff-filter-chips"><Link className={!history?"selected":""} to="/workflow/queue">Bookings {pending}</Link><Link to="/workflow/attendance">Attendance</Link>{!["faculty","hod"].includes(view.actor.role)&&<Link to="/workflow/queue/history">History</Link>}</div>
     {!requests.length&&<Card className="workflow-card"><h2>{history?"No decisions yet":"No requests awaiting you"}</h2><p>Requests appear here when they reach your approval step.</p></Card>}
     {requests.map(b=>{const clash=view.blocks.some(p=>p.venueId===b.venueId&&p.date===b.date&&overlaps(p,b))||view.requests.some(p=>p.id!==b.id&&p.venueId===b.venueId&&p.date===b.date&&live(p,Date.parse(view.serverTime))&&overlaps(p,b));return <Card className="workflow-card staff-request-card" key={b.id}><div className="workflow-card-top"><div><h2>{b.eventName.replace(/^TechFest booking [0-9]+$/,"TechFest")}</h2><p className="muted">{b.clubName} · by <span style={{textTransform:"capitalize"}}>{view.audit.find(a=>a.requestId===b.id&&a.action==="submit")?.actorName??b.ownerId}</span></p></div><Badge tone={clash?"red":"green"}>{clash?"Clash detected":"No clashes"}</Badge></div>

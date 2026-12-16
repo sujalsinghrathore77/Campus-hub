@@ -5,6 +5,7 @@ export interface Actor { id:string; name:string; collegeId:string; role:StaffRol
 export interface WorkflowVenue { id:string; name:string; department:string; capacity:number; version:number; steps:ApprovalStep[]; hours?:{opens:number;closes:number;increment:number} }
 export interface WorkflowBooking {
   bookFor?:"club"|"department";
+  assignedReviewer?:string;
   requestedStepId?:string;
   requestedByStaff?:boolean;
   eventId?:string;
@@ -46,6 +47,9 @@ function audit(s:WorkflowState,a:Actor,id:string,action:string,previousState:str
 }
 function notify(s:WorkflowState,b:WorkflowBooking,message:string,now:number,id:string=crypto.randomUUID()){
   if(!s.notices.some(n=>n.id===id))s.notices.push({id,clubId:b.clubId,requestId:b.id,message,createdAt:new Date(now).toISOString()});
+}
+export function cancelWorkflowBooking(s:WorkflowState,a:Actor,b:WorkflowBooking,reason:string,now:number){
+  const old=b.status;b.status="cancelled";b.revision++;audit(s,a,b.id,"cancel",old,b.status,reason,now);notify(s,b,"Booking cancelled · "+b.eventName,now);
 }
 export function overrideBooking(s:WorkflowState,a:Actor,b:WorkflowBooking,reason:string,now:number){
  const old=b.status;b.status="overridden";b.revision++;
@@ -136,18 +140,18 @@ export function applyWorkflow(s:WorkflowState,a:Actor,c:WorkflowCommand,now:numb
     if(c.kind==="cancel"){
       requireWorkflow(a.role==="lead"&&a.clubIds.includes(b.clubId),"PERMISSION","Only the requesting club lead can cancel.",403);
       requireWorkflow(["pending","confirmed"].includes(b.status),"TERMINAL","This request has already ended.");
-      const old=b.status;b.status="cancelled";b.revision++;audit(s,a,b.id,"cancel",old,b.status,c.reason||"Cancelled by club lead",now);notify(s,b,"Booking cancelled · "+b.eventName,now);
+      cancelWorkflowBooking(s,a,b,c.reason||"Cancelled by club lead",now);
     } else {
       requireWorkflow(b.status==="pending"&&Date.parse(b.expiresAt)>now,"TERMINAL","This request is no longer awaiting a decision.");
       requireWorkflow((b.clubId||b.bookFor==="department")&&b.attendees>0&&!b.purpose.startsWith("Legacy hold"),"CONFIGURATION","An operator must verify the legacy club, purpose and attendance before approval.",503);
       requireWorkflow(b.ownerId!==a.id,"PERMISSION","You cannot decide your own request.",403);
       const step=b.chain[b.step];
-      requireWorkflow(step&&step.id===c.stepId&&step.role===a.role,"WRONG_STEP","This request is not at your approval step.",403);
+      requireWorkflow(step&&step.id===c.stepId&&step.role===a.role&&(!b.assignedReviewer||b.assignedReviewer===a.id),"WRONG_STEP","This request is not at your approval step.",403);
       requireWorkflow(c.decision==="approve"||c.decision==="decline","VALIDATION","Choose Approve or Decline.",400);
       requireWorkflow(c.decision!=="decline"||c.reason.trim().length>=5,"VALIDATION","Enter a decline reason of at least 5 characters.",400);
       const previous="pending:"+step.label;
       if(c.decision==="decline"){b.status="declined";notify(s,b,`Declined · ${b.eventName}: ${c.reason}`,now);}
-      else {b.step++;if(b.requestedStepId && b.chain[b.step]?.id===b.requestedStepId)b.step++;if(b.step===b.chain.length){b.status="confirmed";notify(s,b,"Confirmed · "+b.eventName,now);}}
+      else {delete b.assignedReviewer;b.step++;if(b.requestedStepId && b.chain[b.step]?.id===b.requestedStepId)b.step++;if(b.step===b.chain.length){b.status="confirmed";notify(s,b,"Confirmed · "+b.eventName,now);}}
       b.revision++;audit(s,a,b.id,c.decision,previous,b.status==="pending"?"pending:"+b.chain[b.step].label:b.status,c.reason||"Approved after review",now);
     }
     resultId=b.id;

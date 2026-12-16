@@ -10,6 +10,7 @@ const safeKeys = new Set([
   "profile",
   "before",
   "after",
+  "reviewer",
   "name",
   "department",
   "shortName",

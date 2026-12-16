@@ -1,3 +1,4 @@
+import {oversightRead,oversightWrite} from "../services/adminOversight";
 import {validateResourceRules} from "../services/adminProfile";
 import {resourceRead,resourceWrite} from "../services/adminResources";
 import {auditPage,auditCsv} from "../services/adminAudit";
@@ -141,13 +142,15 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
     if(url.pathname.startsWith("/api/admin/console/")){
       await checkAdmin(env.DB,account,request.headers.get("x-campus-admin-session"));
       const section=url.pathname.slice("/api/admin/console/".length);
+      if(request.method==="GET" && (section==="bookings"||section==="moderation"))return reply(await oversightRead(env.DB,account,section,url.searchParams),traceId);
       if(request.method==="GET" && section==="resources") return reply(await resourceRead(env.DB,account,url.searchParams),traceId);
       if(request.method==="GET" && section==="audit.csv") return auditCsv(env.DB,account,url.searchParams);
       if(request.method==="GET" && section==="audit") return reply(await auditPage(env.DB,account,url.searchParams),traceId);
       if(request.method==="GET")return reply(await adminRead(env.DB,account,section,url.searchParams),traceId);
-      assert(["actions","resources"].includes(section),405,"METHOD","Read-only page.");
+      assert(["actions","resources","bookings","moderation"].includes(section),405,"METHOD","Read-only page.");
       let body;try{body=JSON.parse(new TextDecoder().decode(await boundedBody(request,8192)));}catch{throw new HttpError(400,"VALIDATION","Invalid action.");}
       assert(body&&typeof body==="object"&&!Array.isArray(body),400,"VALIDATION","Invalid action.");
+      if(section==="bookings"||section==="moderation")return reply(await oversightWrite(env.DB,account,section,body,request.headers.get("Idempotency-Key")??""),traceId);
       if(section==="resources")return reply(await resourceWrite(env.DB,account,body,request.headers.get("Idempotency-Key")??""),traceId);
       return reply(await adminWrite(env.DB,account,body,request.headers.get("Idempotency-Key")??""),traceId);
     }

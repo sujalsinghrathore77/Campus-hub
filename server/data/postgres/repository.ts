@@ -218,7 +218,7 @@ export class PostgresRepository {
             ? "b.venue_id=ANY($4::text[])"
             : `(b.data::jsonb->>'department'=ANY($5::text[]) ${staff.role === "faculty" ? "OR b.data::jsonb->>'clubId'=ANY($6::text[])" : ""}) AND(cardinality($4::text[])=0 OR b.venue_id=ANY($4::text[]))`;
       const r = await c.query(
-        `WITH typed AS(SELECT $4::text[],$5::text[],$6::text[]) SELECT b.data FROM booking_requests b WHERE b.college_id=$1 AND b.status='pending' AND b.id>$2 AND b.expires_at>$3 AND (${access}) AND(b.data::jsonb#>>ARRAY['chain',b.data::jsonb->>'step','role']=$7 OR $7='super-admin') ORDER BY b.id LIMIT $8`,
+        `WITH typed AS(SELECT $4::text[],$5::text[],$6::text[]) SELECT b.data FROM booking_requests b WHERE b.college_id=$1 AND b.status='pending' AND b.id>$2 AND b.expires_at>$3 AND (${access}) AND((b.data::jsonb#>>ARRAY['chain',b.data::jsonb->>'step','role']=$7 AND (b.data::jsonb->>'assignedReviewer' IS NULL OR b.data::jsonb->>'assignedReviewer'=$9)) OR $7='super-admin') ORDER BY b.id LIMIT $8`,
         [
           a.collegeId,
           after,
@@ -228,6 +228,7 @@ export class PostgresRepository {
           clubs,
           staff.role,
           limitOf(limit) + 1,
+          a.id,
         ],
       );
       return this.page(r.rows, limit);

@@ -378,3 +378,19 @@ The console is a separate entry at /admin. The 1280px and 390px journey exercise
 | Details and Close details | Open and dismiss read-only masked changes and reason. Older records may have no snapshots. |
 | Export current filter | Download up to 5,000 matching rows from the beginning of the filter. |
 | Bookings, Moderation, Announcements and Certificates | Open Coming next. Attendance remains on hold. |
+
+## Admin bookings oversight and moderation
+
+| Control | Expected result |
+|---|---|
+| Dashboard overdue and report links | Open the matching filtered list. |
+| Booking status filters, venue and club, Apply filters | Return matching requests with keyset pagination. |
+| Request title | Open the current chain and booking history. |
+| Remind reviewer | Confirm and send an in-app notice to current reviewers, with a 24-hour limit per request. |
+| Reassign step, Eligible reviewer, More eligible reviewers | Pick another active staff member within the current step’s scope. |
+| Cancel request | Require a reason and confirmation, release the slot and notify affected recipients once. |
+| Moderation filters, Removed, Moderation log | Switch among report queues, removed questions and audited actions. |
+| Question | Show the report reason, reported text and the author’s removal history count. |
+| Remove, Keep, Warn author, Restore | Confirm an audited moderation action. Remove replaces the question with its reason. Keep dismisses the report. Warn sends an in-app notice. Restore brings back the retained question. |
+| Load more | Append the next matching keyset page. |
+| Close details or Escape | Close the details without a write. |

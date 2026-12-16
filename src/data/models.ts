@@ -210,6 +210,7 @@ export interface EventQuestion extends UserEventRecord {
   reply: OrganiserReply | null;
   deletedAt: string | null;
   hiddenReason: string | null;
+  adminRemovalReason?: string;
 }
 export interface ModerationReport {
   id: string;

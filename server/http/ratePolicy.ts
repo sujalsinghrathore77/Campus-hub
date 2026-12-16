@@ -78,5 +78,6 @@ export async function limitPosting(
   a: Account,
   operation: string,
 ) {
+  if(operation==="report")await consumeRate(db, `user:${a.id}:report`, 5);
   if (POSTING.has(operation)) await consumeRate(db, `user:${a.id}:posting`, 20);
 }

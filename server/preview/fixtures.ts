@@ -5,6 +5,7 @@ export const accounts = [
   ["member", "Riya", "Club member", "/home"],
   ["isha", "Isha", "Club lead", "/club/overview"],
   ["faculty", "Prof. Kavya", "Faculty", "/workflow/queue"],
+  ["faculty-alt", "Prof. Mehta", "Faculty", "/workflow/queue"],
   ["hod", "Dr. Rao", "HOD", "/workflow/queue"],
   ["resource", "Kiran", "Resource admin", "/workflow/calendar"],
   ["super", "Dr. Sen", "Super admin", "/admin"],
@@ -137,6 +138,7 @@ function seed(db: SqliteDatabase) {
   c.exec("INSERT INTO mentor_assignments VALUES('fixture-asha','preview','asha','faculty','super',CURRENT_DATE,NULL,'PREVIEW001'),('fixture-member','preview','member','faculty','super',CURRENT_DATE,NULL,'PREVIEW002')");
   for (const [id, role] of [
     ["faculty", "faculty"],
+    ["faculty-alt", "faculty"],
     ["hod", "hod"],
     ["resource", "resource-admin"],
     ["super", "super-admin"],
@@ -253,7 +255,7 @@ function seed(db: SqliteDatabase) {
         end: 18,
         recruit: false,
         status: i === 2 ? "confirmed" : "pending",
-        createdAt: now,
+        createdAt: i===0?new Date(Date.now()-3*86400000).toISOString():now,
         expiresAt: new Date(Date.now() + 2 * 86400000).toISOString(),
         revision: step + 1,
         chainVersion: 1,

@@ -584,3 +584,203 @@ it("keeps admin venue edits across bootstrap and masks paginated audit values", 
   expect(csv).not.toMatch(/college.test|private-value|xyz/);
   expect(csv).toContain("Hall");
 });
+
+function oversee(
+  section: string,
+  body: Record<string, unknown>,
+  key = crypto.randomUUID(),
+) {
+  return http(
+    "/api/admin/console/" + section,
+    "super",
+    { confirm: true, reason: "Reviewed for campus operations", ...body },
+    token,
+    key,
+  );
+}
+it("restricts oversight to the college admin and limits reviewer reminders", async () => {
+  for (const section of ["bookings", "moderation"]) {
+    expect(
+      (await http("/api/admin/console/" + section, "faculty")).status,
+    ).toBe(403);
+    expect(
+      (await http("/api/admin/console/" + section, "faculty", {})).status,
+    ).toBe(403);
+    expect(
+      (await http("/api/admin/console/" + section + "?college=foreign")).status,
+    ).toBe(403);
+  }
+  const path = "/api/admin/console/bookings",
+    id = "review-request-0",
+    revision = 1;
+  const results = await (await http(path + "?filter=waiting")).json();
+  expect(results.items.map((row: { id: string }) => row.id)).toEqual([id]);
+  const action = { id, revision, action: "remind" };
+  const reminderKey = crypto.randomUUID();
+  expect((await oversee("bookings", action, reminderKey)).status).toBe(200);
+  expect((await oversee("bookings", action, reminderKey)).status).toBe(200);
+  expect((await oversee("bookings", action)).status).toBe(429);
+  expect(
+    db.connection
+      .prepare(
+        "SELECT count(*) n FROM system_notifications WHERE json_extract(data,'$.title')='Booking review reminder'",
+      )
+      .get()?.n,
+  ).toBe(2);
+  expect(
+    (
+      await oversee("bookings", {
+        id,
+        revision,
+        action: "reassign",
+        reviewer: "hod",
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await oversee("bookings", {
+        id,
+        revision,
+        action: "reassign",
+        reviewer: "faculty-alt",
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await oversee("bookings", { id, revision, action: "approve" })).status,
+  ).toBe(403);
+  const decision = {
+    kind: "decide",
+    decision: "approve",
+    id,
+    stepId: "faculty",
+    expectedRevision: 2,
+    reason: "Reviewed",
+  };
+  expect(
+    (
+      await http("/api/workflow", "super", {
+        ...decision,
+        key: crypto.randomUUID(),
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await http("/api/workflow", "faculty", {
+        ...decision,
+        key: crypto.randomUUID(),
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await http("/api/workflow", "faculty-alt", {
+        ...decision,
+        key: crypto.randomUUID(),
+      })
+    ).status,
+  ).toBe(200);
+  const cancel = { id, revision: 3, action: "cancel" };
+  const key = crypto.randomUUID();
+  expect((await oversee("bookings", cancel, key)).status).toBe(200);
+  expect((await oversee("bookings", cancel, key)).status).toBe(200);
+  const availability = await (
+    await http("/api/bookings/availability?venueId=ana&date=" + day(8), "asha")
+  ).json();
+  expect(availability.blocks).toEqual([]);
+  expect(
+    db.connection
+      .prepare(
+        "SELECT COUNT(*) n FROM booking_notices WHERE request_id=? AND json_extract(data,'$.message') LIKE 'Booking cancelled%'",
+      )
+      .get(id)?.n,
+  ).toBe(1);
+  expect(
+    db.connection
+      .prepare(
+        "SELECT COUNT(*) n FROM system_notifications WHERE user_id='faculty-alt' AND json_extract(data,'$.title')='Booking cancelled'",
+      )
+      .get()?.n,
+  ).toBe(1);
+  expect(
+    db.connection
+      .prepare("SELECT COUNT(*) n FROM administration_audit WHERE subject_id=?")
+      .get(id)?.n,
+  ).toBe(3);
+  expect((await oversee("bookings", { ...action, id: "foreign" })).status).toBe(
+    404,
+  );
+});
+it("uses a student's report, redacts removed questions and restores the original", async () => {
+  const mutate = (id: string, operation: string, args: unknown[]) =>
+    http("/api/mutations", id, { operation, args });
+  expect(
+    (await mutate("asha", "ask", ["review-event", "A private test question"]))
+      .status,
+  ).toBe(200);
+  const id = String(
+    db.connection.prepare("SELECT id FROM questions WHERE user_id='asha'").get()
+      ?.id,
+  );
+  expect(
+    (await mutate("member", "report", [id, "Please review this question"]))
+      .status,
+  ).toBe(200);
+  const result = await (
+    await http("/api/admin/console/moderation?filter=open")
+  ).json();
+  expect(result.items[0]).toMatchObject({ id, reporters: 1, status: "open" });
+  expect(
+    (await oversee("moderation", { id: "foreign", action: "remove" })).status,
+  ).toBe(404);
+  expect((await oversee("moderation", { id, action: "remove" })).status).toBe(
+    200,
+  );
+  db.connection
+    .prepare(
+      "INSERT INTO notifications(college_id,id,created_at,data,event_id,user_id) VALUES('preview','reply-notice',?,?,'review-event','member')",
+    )
+    .run(
+      new Date().toISOString(),
+      JSON.stringify({
+        title: "Organiser reply",
+        text: "A private test question",
+        questionId: id,
+        eventId: "review-event",
+        read: false,
+      }),
+    );
+  const read = async (query = "") =>
+    (
+      await (await http("/api/session" + query, "member")).json()
+    ).state.questions.find((q: { id: string }) => q.id === id);
+  expect(await read("?eventId=review-event")).toMatchObject({
+    text: "",
+    reply: null,
+  });
+  expect(await read()).toMatchObject({
+    text: "",
+    reply: null,
+    adminRemovalReason: "Reviewed for campus operations",
+  });
+  expect(
+    await (await http("/api/account/notifications", "member")).text(),
+  ).not.toContain("A private test question");
+  expect((await oversee("moderation", { id, action: "restore" })).status).toBe(
+    200,
+  );
+  expect(
+    await (await http("/api/account/notifications", "member")).text(),
+  ).toContain("A private test question");
+  expect(await read()).toMatchObject({
+    text: "A private test question",
+    hiddenReason: null,
+  });
+  expect(
+    db.connection
+      .prepare("SELECT count(*) n FROM administration_audit WHERE subject_id=?")
+      .get(id)?.n,
+  ).toBe(2);
+});

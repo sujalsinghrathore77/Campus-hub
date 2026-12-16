@@ -32,7 +32,7 @@ export const pendingFor = (v: WorkflowView) =>
     (b) =>
       b.status === "pending" &&
       b.ownerId !== v.actor.id &&
-      b.chain[b.step]?.role === v.actor.role &&
+      b.chain[b.step]?.role === v.actor.role && (!b.assignedReviewer || b.assignedReviewer===v.actor.id) &&
       scope(v.actor, b),
   );
 const dateLabel = (date: string, options: Intl.DateTimeFormatOptions) =>
