@@ -1,5 +1,5 @@
 export type FeedFilter = "All" | "Club events" | "Volunteer calls";
-export type VenueCategory = "Halls" | "Sports" | "Labs";
+export type VenueCategory = "Halls" | "Sports" | "Labs" | "Equipment";
 export interface CampusEvent {
   id: string;
   type: "event" | "volunteer";
@@ -85,10 +85,14 @@ export type UpdateKind =
   | "deadline"
   | "cancellation";
 export interface EventDetails {
+  draftDeletedAt?: string;
+  leadArchivedAt?: string;
   linkedBookingId?: string;
   venueState?: "changed";
   venueChangedReason?: string;
   venueChangedAt?: string;
+  postKind?: "announcement";
+  announcementAudience?: "college" | "club-members";
   clubId: string;
   authorId: string;
   status: EventLifecycle;
@@ -119,6 +123,8 @@ export interface EventDetails {
   volunteerHours: number | null;
   volunteerCertificate: boolean;
   registrationsClosed: boolean;
+  registrationEnabled?: true;
+  registrationsPaused?: true;
   cancellationReason: string;
   pinnedQuestionId: string | null;
   seedInterestedCount: number;
@@ -142,6 +148,9 @@ export type EventPost = CampusEvent & {
 export type PostInput = Pick<CampusEvent, "title"> &
   Pick<
     EventDetails,
+    | "postKind"
+    | "registrationEnabled"
+    | "announcementAudience"
     | "category"
     | "caption"
     | "description"
@@ -210,6 +219,7 @@ export interface EventQuestion extends UserEventRecord {
   reply: OrganiserReply | null;
   deletedAt: string | null;
   hiddenReason: string | null;
+  adminRemovalReason?: string;
 }
 export interface ModerationReport {
   id: string;

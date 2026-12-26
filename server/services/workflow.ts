@@ -27,7 +27,7 @@ function reconcileBookingEvents(...args: Parameters<typeof reconcileDomain>) {
 }
 const read = (db: Database, a: Account, e: Env, q: Selection = {}) =>
   workflowScope(db, a, e, q);
-function deliveries(
+export function deliveries(
   db: Database,
   a: Account,
   before: import("../../src/data/models").CommunityState,
@@ -56,7 +56,7 @@ function deliveries(
   after.notifications = before.notifications;
   return out;
 }
-function writes(
+export function writes(
   db: Database,
   before: WorkflowState,
   after: WorkflowState,
@@ -70,8 +70,9 @@ function writes(
       JSON.stringify(b) !==
         JSON.stringify(before.requests.find((x) => x.id === b.id))
     )
-      out.push(
-        db
+      out.push(before.requests.some(old=>old.id===b.id)
+        ? db.prepare("UPDATE booking_requests SET status=?,expires_at=?,data=?,start_minutes=?,end_minutes=?,date=?,venue_id=? WHERE college_id=? AND id=?").bind(b.status,b.expiresAt,JSON.stringify(b),b.start*60,b.end*60,b.date,b.venueId,col,b.id)
+        : db
           .prepare(
             "INSERT INTO booking_requests(college_id,id,user_id,venue_id,date,start_minutes,end_minutes,status,expires_at,data) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(college_id,id) DO UPDATE SET status=excluded.status,expires_at=excluded.expires_at,data=excluded.data,start_minutes=excluded.start_minutes,end_minutes=excluded.end_minutes,date=excluded.date,venue_id=excluded.venue_id",
           )
@@ -246,8 +247,15 @@ export async function workflowRead(
   id = "",
 ) {
   await maintainWorkflow(db, account, env);
-  const { s, actor, page } = await read(db, account, env, { cursor, id });
-  return { ...projectWorkflow(s, actor, Date.now()), audit: s.audit, page };
+  const { s, actor, page, snapshot, facultyClubIds } = await read(db, account, env, { cursor, id });
+  const deleted=new Set(snapshot.state.events.filter(event=>event.details.draftDeletedAt).map(event=>event.id));
+  s.requests=s.requests.map(booking=>booking.eventId && deleted.has(booking.eventId) ? {...booking,eventDraftDeleted:true} : booking);
+  const coordinatedClubs = facultyClubIds.length ? (await db.prepare(
+    `SELECT c.id,c.name FROM clubs c WHERE c.college_id=? AND c.id IN(SELECT value FROM json_each(?))
+      AND NOT EXISTS(SELECT 1 FROM admin_club_state a WHERE a.college_id=c.college_id AND a.club_id=c.id
+        AND a.state IN ('suspended','archived')) ORDER BY c.name,c.id`
+  ).bind(account.collegeId,JSON.stringify(facultyClubIds)).all<{id:string;name:string}>()).results : [];
+  return { ...projectWorkflow(s, actor, Date.now()), audit: s.audit, page, coordinatedClubs };
 }
 export async function workflowCommand(
   db: Database,
@@ -260,6 +268,7 @@ export async function workflowCommand(
     submit: [
       "bookFor",
       "clubId",
+      "facultyId",
       "venueId",
       "eventName",
       "purpose",
@@ -311,6 +320,9 @@ export async function workflowCommand(
       venueId: "venueId" in input ? input.venueId : undefined,
       date: "date" in input ? input.date : undefined,
       clubId: input.kind === "submit" ? input.clubId : undefined,
+      facultyId: input.kind === "submit" && typeof input.facultyId==="string" ? input.facultyId : undefined,
+      reviewerIds: input.kind==="chain" && Array.isArray(input.steps) ? input.steps.slice(0,3).flatMap(step=>
+        typeof step?.reviewerId==="string" && step.reviewerId.length<=160 ? [step.reviewerId] : []) : undefined,
     });
     // Recheck access before a receipt replay; a revoked identity cannot retrieve old results.
     projectWorkflow(s, actor, Date.now());

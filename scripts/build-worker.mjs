@@ -7,6 +7,7 @@ const types = {
   ".css": "text/css; charset=utf-8",
   ".jpeg": "image/jpeg",
   ".jpg": "image/jpeg",
+  ".webmanifest": "application/manifest+json",
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".webp": "image/webp",
@@ -26,6 +27,7 @@ async function walk(dir) {
     }
   }
 }
+await cp("dist-admin","dist",{recursive:true});
 await walk("dist");
 const generated = "server/generated-assets.ts";
 await writeFile(
@@ -34,8 +36,8 @@ await writeFile(
 );
 try {
   await build({
-    entryPoints: ["server/worker.ts"],
-    outfile: "dist/server/index.js",
+    entryPoints: {index: "server/worker.ts", production: "server/production.ts"},
+    outdir: "dist/server",
     define: { "import.meta.env": '{"DEV":false,"MODE":"production"}' },
     bundle: true,
     platform: "browser",

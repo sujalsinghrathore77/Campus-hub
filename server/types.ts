@@ -43,6 +43,8 @@ export interface Bucket {
   delete(key: string): Promise<void>;
 }
 export interface Env {
+  productionInviteRequired?: boolean;
+  authenticatedPreviewUser?: string;
   CAMPUS_PREVIEW_IDENTITIES?: string;
   CAMPUS_ACCOUNT_DELETION_GRACE_HOURS?: string;
   CAMPUS_GOOGLE_SIGNIN_PATH?: string;
@@ -66,6 +68,8 @@ export interface Identity {
   name: string;
 }
 export interface Account extends Identity {
+  externalLeadOnly?: boolean;
+  externalStaffOnly?: boolean;
   collegeId: string;
   collegeName: string;
   year: number;
@@ -93,8 +97,12 @@ export interface Snapshot {
   })[];
 }
 export interface SharedSession {
+  externalStaffOnly?: boolean;
+  posterUploads?: boolean;
+  externalLeadOnly?: boolean;
   bookingRole?: string;
   unreadBookingNotices?: boolean;
+  unreadNotifications?: number;
   user: DemoUser;
   college: { id: string; name: string; pilot: boolean };
   clubs: Club[];

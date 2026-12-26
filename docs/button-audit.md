@@ -334,3 +334,63 @@ book/main-auditorium/slot | Edit end time | Changed route, content, form validat
 | Contribution timeline | Category, semester, next/first page, back link | Filter or page through the authorized summary and return |
 
 The named 390px journey exercises assignment, mentor search, bulk acknowledgment, student profile and full record. Axe scans each of these screens. Consent and assignment authorization have separate SQLite coverage.
+
+## Desktop admin console
+
+The console is a separate entry at /admin. The 1280px and 390px journey exercises dashboard, clubs, people, invites, deletion requests, bookings, settings, audit and certificates with axe and overflow assertions.
+
+| Control | Expected outcome | Verification |
+| --- | --- | --- |
+| Sidebar links | Open the named page, or a Coming next page | Journey visits core pages |
+| Add club | Required name, reason and confirmation create a pending club | Browser and API |
+| Club row | Open details and paginated lead list | Browser |
+| Verify | Audit, verify and enqueue lead notice | Browser and API |
+| Reject, Suspend, Archive | Reason and confirmation, retain history | API for suspension/archive |
+| Change faculty coordinator | Active faculty email changes club scope and audit | API |
+| Invite staff / club lead | Create pending email assignment | Browser and API |
+| Resend / revoke | Update pending invitation, audit | API |
+| Remove role | Remove assignment, protect last super admin | API |
+| Students | Read-only details, suspend or restore access with reason | Browser suspension, API restoration |
+| Search, filters, Load more | Filter and keyset-page college records | API pagination |
+| Save settings | Validate existing college policy, audit | API regression; browser axe only |
+| Approval chains, mentor assignments | Open existing tools in console shell | Integration retained; browser journey unverified |
+| Sign in after expiry | Clear expired console token and open sign-in | API expiry verified |
+| Cancel | Close the action form | Implemented, not separately exercised |
+| Save while pending / Load more while pending | Disabled to prevent duplicate submissions | Transient state |
+
+## Admin resources, settings and audit
+
+| Screen and control | Expected result |
+|---|---|
+| Resources type chips and Load more | Change category or append the next college-scoped keyset page. Archived shows retained resources. |
+| Add resource and Edit | Open the resource form. Validate name, type, department, capacity, hours, duration and advance notice. Save with reason and confirmation. |
+| Edit approval chain | Select this resource in the versioned editor. Add, reorder or remove steps, preview and save for future requests. |
+| Invite resource admin | Open People with the venue ID and resource role selected. Access begins on matching sign-in. |
+| Block, dates, category and note | Open dialog for an inclusive IST date range. Editing dates clears the prior review. |
+| Review affected bookings | Show the count, titles, dates and statuses. Save remains unavailable until reviewed. Changed requests require another review. |
+| Outcome and Confirm block | Keep allows existing approvals to advance. Cancel overrides the reviewed requests and notifies requesters. New overlapping requests are refused. |
+| Unblock | Remove blocks on the selected dates after confirmation. Cancelled reservations stay cancelled. |
+| Archive and Restore | Review affected reservations before archiving. Cancel outstanding bookings explicitly or resolve them first. Restore returns the same resource and history. |
+| Cancel or Escape | Dismiss a dialog without submitting. Save controls are disabled during submission. |
+| Settings and Save settings | Validate profile, departments, semesters, domains and booking defaults. Show last editor and IST time. Keep an eligible super admin. |
+| Manage mentor assignments | Open the existing mentor directory. |
+| Apply filters and Load more audit entries | Filter by actor ID, action, entity ID and IST dates. Continue by timestamp and ID. |
+| Details and Close details | Open and dismiss read-only masked changes and reason. Older records may have no snapshots. |
+| Export current filter | Download up to 5,000 matching rows from the beginning of the filter. |
+| Bookings, Moderation, Announcements and Certificates | Open Coming next. Attendance remains on hold. |
+
+## Admin bookings oversight and moderation
+
+| Control | Expected result |
+|---|---|
+| Dashboard overdue and report links | Open the matching filtered list. |
+| Booking status filters, venue and club, Apply filters | Return matching requests with keyset pagination. |
+| Request title | Open the current chain and booking history. |
+| Remind reviewer | Confirm and send an in-app notice to current reviewers, with a 24-hour limit per request. |
+| Reassign step, Eligible reviewer, More eligible reviewers | Pick another active staff member within the current step’s scope. |
+| Cancel request | Require a reason and confirmation, release the slot and notify affected recipients once. |
+| Moderation filters, Removed, Moderation log | Switch among report queues, removed questions and audited actions. |
+| Question | Show the report reason, reported text and the author’s removal history count. |
+| Remove, Keep, Warn author, Restore | Confirm an audited moderation action. Remove replaces the question with its reason. Keep dismisses the report. Warn sends an in-app notice. Restore brings back the retained question. |
+| Load more | Append the next matching keyset page. |
+| Close details or Escape | Close the details without a write. |

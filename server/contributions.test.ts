@@ -53,8 +53,10 @@ it("projects existing activity, zero real credit and no private attendance field
     )
     .run();
   const v = await read("faculty", "record?student=member");
-  expect(v.events).toBe(1);
+  expect(v.events).toBe(2);
+  expect(v.rows).toContainEqual(expect.objectContaining({event_id: "preview-srujana", kind: "Registered"}));
   expect(v.rows.map((r: any) => r.kind).sort()).toEqual([
+    "Registered",
     "Registered",
     "Volunteering",
   ]);

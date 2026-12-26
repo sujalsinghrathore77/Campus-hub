@@ -1,0 +1,15 @@
+{
+  "name": "campus-hub-production",
+  "main": "dist/server/production.js",
+  "compatibility_date": "2026-01-01",
+  "keep_vars": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "campus-hub-production",
+    "database_id": "ae96c9ef-f5f8-4c79-8dcf-c7a6f1a681c5",
+    "migrations_dir": "drizzle"
+  }],
+  "triggers": {"crons": ["*/10 * * * *"]}
+}

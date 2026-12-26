@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Badge, Card } from "../../components/ui";
+import { ChevronRight } from "lucide-react";
+import { Badge, Card, Modal } from "../../components/ui";
 import { clubs } from "../../data/communityFixtures";
 import { certificates } from "../../data/fixtures";
 import { sharedMode } from "../../services/shared/runtime";
@@ -13,6 +14,7 @@ import {
   acknowledge,
   type Item,
 } from "./service";
+import { studentName, studentRecordDate } from "../student/presentation";
 import "./records.css";
 
 function useRead<T>(key: string, read: () => Promise<T>) {
@@ -294,7 +296,7 @@ export function MentorList() {
     </section>
   );
 }
-function Activity({ rows }: { rows: Item[] }) {
+function Activity({ rows, studentPolish = false }: { rows: Item[]; studentPolish?: boolean }) {
   return (
     <>
       {rows.length ? (
@@ -306,7 +308,7 @@ function Activity({ rows }: { rows: Item[] }) {
             <div>
               <b>{r.title}</b>
               <small>
-                {r.kind} · {r.day || "Date unavailable"}
+                {r.kind} · {studentPolish ? studentRecordDate(r.day) : r.day || "Date unavailable"}
                 {r.minutes !== undefined ? " · " + hours(r.minutes) : ""}
               </small>
             </div>
@@ -326,18 +328,16 @@ function Activity({ rows }: { rows: Item[] }) {
           </div>
         ))
       ) : (
-        <p>No activity in this view.</p>
+        <p>{studentPolish ? "No activity yet. Register for events or volunteer to build your record." : "No activity in this view."}</p>
       )}
     </>
   );
 }
-function Shares() {
+function Shares({ inSheet = false, onChange }: { inSheet?: boolean; onChange?: () => void } = {}) {
   const [club, pick] = useState(clubs[0]?.id ?? "");
   const a = useAction(),
     v = useRead(club + a.version, () => consent(club));
-  return (
-    <details className="card">
-      <summary>Share my record with a club</summary>
+  const fields = <>
       <label>
         Club
         <select value={club} onChange={(e) => pick(e.target.value)}>
@@ -357,7 +357,7 @@ function Shares() {
             disabled={a.busy}
             onChange={(e) => {
               const on = e.target.checked;
-              void a.run(() => consent(club, on));
+              void a.run(async () => { await consent(club, on); onChange?.(); });
             }}
           />
         </label>
@@ -380,8 +380,38 @@ function Shares() {
         </p>
       )}
       {a.error && <p role="alert">{a.error}</p>}
+    </>;
+  return inSheet ? <div className="records student-record-fields">{fields}</div> : (
+    <details className="card">
+      <summary>Share my record with a club</summary>
+      {fields}
     </details>
   );
+}
+
+function StudentProfileRows() {
+  const [open, setOpen] = useState<"certificates"|"sharing"|null>(null);
+  const [version, refresh] = useState(0);
+  const clubIds = clubs.map(club => club.id);
+  const sharing = useRead(JSON.stringify([clubIds,version]), async () => {
+    for (const id of clubIds) if (await consent(id)) return true;
+    return false;
+  });
+  const summary = sharing.error ? "Status unavailable" : sharing.value === undefined ? "Checking…" :
+    sharing.value ? "Shared" : "Not shared";
+  const title = open === "certificates" ? "Certificates" : "Share my record with a club";
+  return <>
+    <button type="button" className="card student-profile-row" aria-haspopup="dialog" onClick={() => setOpen("certificates")}>
+      <span><b>Certificates</b><small>None yet</small></span><ChevronRight size={18} aria-hidden="true"/>
+    </button>
+    <button type="button" className="card student-profile-row" aria-haspopup="dialog" onClick={() => setOpen("sharing")}>
+      <span><b>Share my record with a club</b><small>{summary}</small></span><ChevronRight size={18} aria-hidden="true"/>
+    </button>
+    {open && <Modal close={() => setOpen(null)} overlay={{title,sheet:true,body:
+      open === "certificates" ? <p>No certificates yet.</p> :
+        clubIds.length ? <Shares inSheet onChange={() => refresh(value=>value+1)}/> : <p>No clubs are available for sharing yet.</p>
+    }}/>}
+  </>;
 }
 import { session } from "../../services/shared/runtime";
 import { demoWorkspace } from "../../services/demo/workspaceSession";
@@ -390,9 +420,11 @@ const sharedUser = () => session?.user.id ?? "",
 export function Contribution({
   mentor = false,
   full = false,
+  studentPolish = false,
 }: {
   mentor?: boolean;
   full?: boolean;
+  studentPolish?: boolean;
 }) {
   const { id } = useParams(),
     [q] = useSearchParams(),
@@ -414,6 +446,8 @@ export function Contribution({
       </div>
     );
   const own = !mentor && !student,
+    polish = own && studentPolish,
+    name = polish ? studentName(v.name) : v.name,
     link = mentor
       ? "/workflow/mentees/" + encodeURIComponent(v.id) + "/record"
       : "/record",
@@ -426,7 +460,7 @@ export function Contribution({
           <Link to={mentor ? "/workflow/mentees/" + v.id : "/profile"}>
             Back to profile
           </Link>
-          <h2>{v.name}</h2>
+          <h2>{name}</h2>
           <div className="faculty-chips">
             {["All", "Volunteering", "Registered", "Organised"].map((s) => (
               <Chip
@@ -450,7 +484,7 @@ export function Contribution({
               }}
             >
               <option value="">All semesters</option>
-              {Array.from({ length: 10 }, (_, i) => year + 1 - i).flatMap((y) =>
+              {v.semesters ? v.semesters.map(s=><option key={s.id} value={s.id}>{s.name}</option>) : Array.from({ length: 10 }, (_, i) => year + 1 - i).flatMap((y) =>
                 ["01", "07"].map((m) => (
                   <option key={y + m} value={y + "-" + m + "-01"}>
                     {y} · {m === "01" ? "Jan–Jun" : "Jul–Dec"}
@@ -460,7 +494,7 @@ export function Contribution({
             </select>
           </label>
           <Card>
-            <Activity rows={v.rows} />
+            <Activity rows={v.rows} studentPolish={polish} />
           </Card>
           {v.next && (
             <button onClick={() => page(v.next!)}>Next activity</button>
@@ -472,20 +506,31 @@ export function Contribution({
           {mentor && <Link to="/workflow/mentees">‹ Mentees</Link>}
           <Card>
             <div className="record-person">
-              <Mark name={v.name} />
+              <Mark name={name} />
               <div>
-                <h2>{v.name}</h2>
+                <h2>{name}</h2>
                 <small>
                   {v.usn && v.usn + " · "}Year {v.year}
-                  {v.department ? " · " + v.department : ""}
+                  {!polish && v.department ? " · " + v.department : ""}
                 </small>
+                {polish && v.department && <small>{v.department}</small>}
               </div>
             </div>
             {own && (
               <div className="record-line">
                 <span>Your mentor</span>
-                <b>{v.mentor || "Unassigned"}</b>
+                {polish && !v.mentor ? <span className="muted">Not assigned yet</span> :
+                  <b>{v.mentor ? (polish ? studentName(v.mentor) : v.mentor) : "Unassigned"}</b>}
               </div>
+            )}
+            {polish && v.studentProfile && (
+              <>
+                <div className="record-line"><span>College email</span><strong>{v.studentProfile.email}</strong></div>
+                {v.studentProfile.phone && <div className="record-line"><span>Phone</span><strong>{v.studentProfile.phone}</strong></div>}
+                {v.studentProfile.requestedMentor && !v.mentor &&
+                  <div className="record-line"><span>Mentor preference</span><strong>{v.studentProfile.requestedMentor} (pending verification)</strong></div>}
+                <a href="/auth/profile?edit=1" className="button secondary">Edit student profile</a>
+              </>
             )}
           </Card>
           <div
@@ -555,15 +600,16 @@ export function Contribution({
               <h2>{mentor ? "Recent activity" : "My activity"}</h2>
               <Link to={link}>View full record</Link>
             </div>
-            <Activity rows={v.rows.slice(0, 4)} />
+            <Activity rows={v.rows.slice(0, 4)} studentPolish={polish} />
           </Card>
           {own && (
             <>
               {sharedMode && (
                 <small>
-                  Attendance coming later. Verified hours and points are 0.
+                  {polish ? "Hours are added after verified attendance." : "Attendance coming later. Verified hours and points are 0."}
                 </small>
               )}
+              {polish ? <StudentProfileRows /> : <>
               <details className="card">
                 <summary>Certificates</summary>
                 {sharedMode ? (
@@ -577,6 +623,7 @@ export function Contribution({
                 )}
               </details>
               <Shares />
+              </>}
               {sharedMode && (
                 <Link to="/account/settings">Account settings</Link>
               )}

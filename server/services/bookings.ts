@@ -7,41 +7,70 @@ import {
   bookingWindow,
   dateError,
 } from "../../src/features/bookings/bookingCalendar";
+// Public reads share the active-resource and live-hold rules with the booking calendar.
+export const studentVisibleVenue = `COALESCE(CAST(json_extract(v.data,'$.studentVisible') AS TEXT),'1') NOT IN ('0','false')
+  AND COALESCE(CAST(json_extract(v.data,'$.approved') AS TEXT),'1') NOT IN ('0','false')`;
+
+export async function venueOccupancy(
+  db: Database,
+  collegeId: string,
+  venueIds: string[],
+  from: string,
+  through: string,
+  now: number,
+  limit: number,
+  publicView: boolean,
+) {
+  if (!venueIds.length) return [];
+  const ids = JSON.stringify(venueIds);
+  return (await db.prepare(`
+    SELECT id,venue_id AS "venueId",date,start_minutes start,end_minutes end,'blocked' kind,
+      ${publicView ? "NULL" : "data"} details
+    FROM resource_blocks
+    WHERE college_id=? AND venue_id IN (SELECT ids.value FROM json_each(?) AS ids) AND date BETWEEN ? AND ?
+    UNION ALL
+    SELECT id,venue_id AS "venueId",date,start_minutes start,end_minutes end,
+      CASE status WHEN 'confirmed' THEN 'booked' ELSE 'held' END kind,NULL details
+    FROM booking_requests
+    WHERE college_id=? AND venue_id IN (SELECT ids.value FROM json_each(?) AS ids) AND date BETWEEN ? AND ?
+      AND (status='confirmed' OR (status='pending' AND expires_at>?))
+    ORDER BY date,start,id LIMIT ?`)
+    .bind(collegeId,ids,from,through,collegeId,ids,from,through,new Date(now).toISOString(),limit+1)
+    .all<{id:string; venueId:string; date:string; start:number; end:number;
+      kind:"blocked"|"booked"|"held"; details:string|null}>()).results;
+}
+
 export async function availability(
   db: Database,
   account: Account,
   venueId: string,
   date: string,
+  publicView = false,
 ) {
   const now = Date.now();
-  assert(
-    !dateError(date, now),
-    400,
-    "BOOKING_WINDOW",
-    dateError(date, now) || "",
-  );
-  const row=await db.prepare("SELECT opens_minutes,closes_minutes,increment_minutes FROM venue_resources WHERE college_id=? AND id=?").bind(account.collegeId,venueId).first();
-  const venue=row?{opens:Number(row.opens_minutes)/60,closes:Number(row.closes_minutes)/60,increment:Number(row.increment_minutes)/60}:null;
-  assert(
-    venue,
-    404,
-    "VENUE_NOT_FOUND",
-    "This venue is not available to your college.",
-  );
-  const official=await db.prepare("SELECT start_minutes,end_minutes FROM resource_blocks WHERE college_id=? AND venue_id=? AND date=? ORDER BY start_minutes,id LIMIT 200").bind(account.collegeId,venueId,date).all();
-  const held=await db.prepare("SELECT start_minutes,end_minutes,status FROM booking_requests WHERE college_id=? AND venue_id=? AND date=? AND (status='confirmed' OR(status='pending' AND expires_at>?)) ORDER BY start_minutes LIMIT 200").bind(account.collegeId,venueId,date,new Date(now).toISOString()).all();
+  const issue = dateError(date,now);
+  assert(!issue,400,"BOOKING_WINDOW",issue || "");
+  const row = await db.prepare(`SELECT opens_minutes,closes_minutes,increment_minutes
+    FROM venue_resources v WHERE college_id=? AND id=? AND (?=0 OR (${studentVisibleVenue}))
+      AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=v.college_id AND ar.venue_id=v.id AND ar.archived=1)`)
+    .bind(account.collegeId,venueId,Number(publicView)).first();
+  const hours = row ? {opens:Number(row.opens_minutes)/60,closes:Number(row.closes_minutes)/60,increment:Number(row.increment_minutes)/60} : null;
+  assert(hours && hours.opens >= 0 && hours.closes <= 24 && hours.closes > hours.opens && hours.increment > 0,
+    404,"VENUE_NOT_FOUND","This venue is not available to your college.");
+  const occupancy = await venueOccupancy(db,account.collegeId,[venueId],date,date,now,400,publicView);
+  assert(occupancy.length <= 400,503,"SCHEDULE_UNAVAILABLE","The complete venue schedule is unavailable.");
   return {
-    date,
-    venueId,
-    serverTime: new Date(now).toISOString(),
-    min: bookingWindow(now).min,
-    max: bookingWindow(now).max,
-    hours: {
-      opens: venue.opens,
-      closes: venue.closes,
-      increment: venue.increment,
-    },
-    blocks: [...official.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:"blocked",label:"Blocked · Official event"})), ...held.results.map(b=>({start:Number(b.start_minutes)/60,end:Number(b.end_minutes)/60,kind:b.status==='confirmed'?'booked':'held',label:b.status==='confirmed'?'Confirmed booking':'Pending hold'}))],
+    date, venueId, serverTime:new Date(now).toISOString(), ...bookingWindow(now), hours,
+    blocks: occupancy.flatMap(row => {
+      const start = row.kind === "blocked" ? Math.max(hours.opens,row.start/60) : row.start/60;
+      const end = row.kind === "blocked" ? Math.min(hours.closes,row.end/60) : row.end/60;
+      if (end <= start) return [];
+      const details = row.details ? JSON.parse(row.details) : null;
+      const label = publicView ? "Occupied" : row.kind === "held" ? "Pending hold" :
+        row.kind === "booked" ? "Confirmed booking" :
+        "Blocked · " + (details?.label || "Official event") + (details?.kept ? " · " + details.reason : "");
+      return [{start,end,kind:row.kind,label}];
+    }),
   };
 }
 export async function holdBooking(

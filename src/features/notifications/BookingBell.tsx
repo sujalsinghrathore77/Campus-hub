@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import { sharedMode, session } from "../../services/shared/runtime";
 import { demoInbox } from "../../services/workflow/demoInbox";
-export function BookingBell() {
+export function BookingBell({ allNotices=false }: {allNotices?:boolean} = {}) {
   const { state } = useCommunity();
   const [, update] = useState(0);
   useEffect(() => {
@@ -14,7 +14,7 @@ export function BookingBell() {
       window.removeEventListener("campusevent:workflow-change", refresh);
   }, []);
   const unread = sharedMode
-    ? session?.unreadBookingNotices ||
+    ? (allNotices && !!session?.unreadNotifications) || session?.unreadBookingNotices ||
       state.notifications.some((n) => n.userId === session?.user.id && !n.read)
     : demoInbox(state).some((n) => !n.read);
   return (

@@ -38,6 +38,7 @@ await ui({
   build: { outDir: ".local-data/preview-"+port+"/ui", emptyOutDir: true },
   logLevel: "warn",
 });
+await ui({configFile:"vite.admin.config.ts",publicDir:false,build:{outDir:".local-data/preview-"+port+"/ui",emptyOutDir:false},logLevel:"warn"});
 await build({
   entryPoints: ["server/preview/server.ts"],
   outfile: ".local-data/preview-"+port+"/server.mjs",

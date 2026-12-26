@@ -6,6 +6,7 @@ export type VolunteerRole = {
   description: string;
   spots: number;
   filled: number;
+  applicantCount?: number;
   startMs: number;
   endMs: number;
   deadlineMs: number;

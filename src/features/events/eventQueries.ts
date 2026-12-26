@@ -15,9 +15,12 @@ export function eventInstant(date: string, time: string) {
     ? instant
     : NaN;
 }
+export function acceptsRegistrations(details: Pick<EventPost["details"], "postKind" | "registrationEnabled">) {
+  return details.postKind !== "announcement" || details.registrationEnabled === true;
+}
 export function eventEnded(event: EventPost, now = Date.now()) {
   return (
-    eventInstant(event.details.eventDate, event.details.endTime || "23:59") <=
+    acceptsRegistrations(event.details) && eventInstant(event.details.eventDate, event.details.endTime || "23:59") <=
     now
   );
 }
@@ -25,6 +28,9 @@ export function inputFromEvent(event: EventPost): PostInput {
   const d = event.details;
   return {
     title: event.title,
+    ...(d.registrationEnabled ? {registrationEnabled:d.registrationEnabled} : {}),
+    ...(d.postKind ? {postKind:d.postKind} : {}),
+    ...(d.announcementAudience ? {announcementAudience:d.announcementAudience} : {}),
     category: d.category,
     caption: d.caption,
     description: d.description,
@@ -110,6 +116,7 @@ export function registrationAvailability(
   assigned = memberships,
 ): { label: string; allowed: boolean; waitlist: boolean } {
   const d = event.details;
+  if (!acceptsRegistrations(d)) return {label:"Announcements do not take registrations",allowed:false,waitlist:false};
   const own = state.registrations.find(
     (r) => r.userId === userId && r.eventId === event.id,
   );
@@ -127,7 +134,7 @@ export function registrationAvailability(
     d.registrationsClosed ||
     now >= Date.parse(d.registrationClosesAt)
   )
-    return { label: "Registration closed", allowed: false, waitlist: false };
+    return { label: d.registrationsPaused && now < Date.parse(d.registrationClosesAt) ? "Registration paused" : "Registration closed", allowed: false, waitlist: false };
   if (now < Date.parse(d.registrationOpensAt))
     return { label: "Opens soon", allowed: false, waitlist: false };
   if (!eligible(event, userId, users, assigned))

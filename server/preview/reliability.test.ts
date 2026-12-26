@@ -27,7 +27,14 @@ it("retains preview edits and poster bytes on reopen, then resets to today's sce
       );
       resetPreview(db);
       const page = previewStatus(db, new Set(), 0);
-      expect(page).toContain("Stage rehearsal · 2027-01-02");
+      expect(page).toContain("Stage rehearsal · 2027-01-05");
+      const roles = db.connection.prepare("SELECT start_ms,end_ms,deadline_ms FROM volunteer_roles").all();
+      expect(roles).toHaveLength(2);
+      for (const role of roles) {
+        expect(Number(role.deadline_ms)).toBeGreaterThanOrEqual(Date.now() + 86400000);
+        for (const ms of [role.start_ms,role.end_ms])
+          expect((Number(ms) + 19800000) % 3600000).toBe(0);
+      }
       expect(page).not.toContain("seeded event is in the past");
       expect(await previewBucket(db).get("poster")).toBeNull();
       expect(

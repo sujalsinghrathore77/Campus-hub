@@ -1,10 +1,11 @@
 import { SqliteDatabase } from "../testing/sqlite";
-import { blankDetails } from "../../src/data/communityFixtures";
+import { blankDetails, historicalSrujana } from "../../src/data/communityFixtures";
 export const accounts = [
   ["asha", "Asha", "Student", "/home"],
   ["member", "Riya", "Club member", "/home"],
   ["isha", "Isha", "Club lead", "/club/overview"],
   ["faculty", "Prof. Kavya", "Faculty", "/workflow/queue"],
+  ["faculty-alt", "Prof. Mehta", "Faculty", "/workflow/queue"],
   ["hod", "Dr. Rao", "HOD", "/workflow/queue"],
   ["resource", "Kiran", "Resource admin", "/workflow/calendar"],
   ["super", "Dr. Sen", "Super admin", "/admin"],
@@ -118,6 +119,7 @@ function seed(db: SqliteDatabase) {
   c.exec(
     "INSERT INTO colleges VALUES('preview','Preview College',1,0); INSERT INTO college_domains VALUES('preview','preview.invalid'); INSERT INTO clubs VALUES('preview','ieee','IEEE Student Branch','IE',1)",
   );
+  c.exec("INSERT INTO clubs VALUES('preview','coding','Coding Club','CC',0),('preview','photography','Photography Club','PH',0)");
   for (const [id, name] of accounts) {
     c.prepare("INSERT INTO users VALUES(?,?,?,?)").run(
       id,
@@ -136,6 +138,7 @@ function seed(db: SqliteDatabase) {
   c.exec("INSERT INTO mentor_assignments VALUES('fixture-asha','preview','asha','faculty','super',CURRENT_DATE,NULL,'PREVIEW001'),('fixture-member','preview','member','faculty','super',CURRENT_DATE,NULL,'PREVIEW002')");
   for (const [id, role] of [
     ["faculty", "faculty"],
+    ["faculty-alt", "faculty"],
     ["hod", "hod"],
     ["resource", "resource-admin"],
     ["super", "super-admin"],
@@ -144,7 +147,7 @@ function seed(db: SqliteDatabase) {
       id,
       role,
       '["ISE"]',
-      '["ana","ana-seminar","mech-seminar","ece-seminar"]',
+      role==="faculty"||role==="hod" ? "[]" : '["ana","ana-seminar","mech-seminar","ece-seminar"]',
       '["ieee"]',
     );
   c.prepare(
@@ -219,7 +222,7 @@ function seed(db: SqliteDatabase) {
     JSON.stringify({
       id: "review-event",
       type: "event",
-      title: "TechFest",
+      title: "TechFest Opening Night",
       club: "IEEE Student Branch",
       initials: "IE",
       venue: d.venueName,
@@ -228,6 +231,38 @@ function seed(db: SqliteDatabase) {
       details: d,
     }),
   );
+  // Reuse the demo artwork for a separate, bookable Preview College performance.
+  const performanceDate = new Date(Date.parse(now) + 19800000 + 5 * 86400000).toISOString().slice(0, 10);
+  const performance = {
+    ...historicalSrujana,
+    id: "preview-srujana",
+    club: "IEEE Student Branch",
+    initials: "IE",
+    date: performanceDate,
+    time: "15:00",
+    details: {
+      ...d,
+      category: historicalSrujana.details.category,
+      posterId: historicalSrujana.details.posterId,
+      posterAlt: historicalSrujana.details.posterAlt,
+      posterSample: true,
+      caption: historicalSrujana.details.caption,
+      description: "Preview performance using the original October concert artwork.",
+      venueName: "",
+      eventDate: performanceDate,
+      startTime: "15:00",
+      endTime: "17:00",
+      registrationClosesAt: new Date(performanceDate + "T15:00:00+05:30").toISOString(),
+    },
+  };
+  c.prepare("INSERT INTO events VALUES('preview',?,'ieee','isha','published',?,?)")
+    .run(performance.id, now, JSON.stringify(performance));
+  const registration = {
+    id: "srujana-example-registration", eventId: performance.id, userId: "member",
+    status: "registered", createdAt: now, changedAt: now,
+  };
+  c.prepare("INSERT INTO registrations(college_id,id,event_id,user_id,status,queue_order,created_at,data) VALUES('preview',?,?,?,'registered',1,?,?)")
+    .run(registration.id, performance.id, registration.userId, now, JSON.stringify(registration));
   for (const [i, step] of [
     [0, 0],
     [1, 1],
@@ -252,7 +287,7 @@ function seed(db: SqliteDatabase) {
         end: 18,
         recruit: false,
         status: i === 2 ? "confirmed" : "pending",
-        createdAt: now,
+        createdAt: i===0?new Date(Date.now()-3*86400000).toISOString():now,
         expiresAt: new Date(Date.now() + 2 * 86400000).toISOString(),
         revision: step + 1,
         chainVersion: 1,
@@ -312,38 +347,29 @@ function seed(db: SqliteDatabase) {
       details,
     }),
   );
-  const ms = Date.now(),
-    today = new Date(ms + 19800000).toISOString().slice(0, 10);
-  const live = { ...d, eventDate: today, startTime: "00:00", endTime: "24:00" };
-  c.prepare(
-    "INSERT INTO events VALUES('preview','live','ieee','isha','published',?,?)",
-  ).run(
-    now,
-    JSON.stringify({
-      id: "live",
-      type: "event",
-      title: "Stage rehearsal",
-      club: "IEEE Student Branch",
-      initials: "IE",
-      venue: venue.name,
-      date: today,
-      time: "00:00",
-      details: live,
+  const rehearsalDay = new Date(Date.parse(now) + 19800000 + 3 * 86400000).toISOString().slice(0,10);
+  const rehearsal = {
+    ...d, eventDate: rehearsalDay, startTime: "14:00", endTime: "18:00",
+    registrationClosesAt: new Date(rehearsalDay + "T14:00:00+05:30").toISOString(),
+    publishedAt: new Date(Date.parse(now) - 3600000).toISOString(),
+  };
+  c.prepare("INSERT INTO events VALUES('preview','live','ieee','isha','published',?,?)").run(
+    rehearsal.publishedAt, JSON.stringify({
+      id:"live", type:"event", title:"Stage rehearsal", club:"IEEE Student Branch", initials:"IE",
+      venue:venue.name, date:rehearsalDay, time:rehearsal.startTime, details:rehearsal,
     }),
   );
-  const start = Date.parse(today + "T00:00:00+05:30");
-
-  c.prepare(
-    "INSERT INTO volunteer_roles(college_id,id,event_id,club_id,title,description,spots,start_ms,end_ms,deadline_ms,status,created_at,updated_at) VALUES('preview','stage','live','ieee','Stage managers','Coordinate the stage team',5,?,?,?,'open',?,?)",
-  ).run(
-    Math.max(start, ms - 1800000),
-    Math.min(start + 86400000, ms + 7200000),
-    start - 3600000,
-    now,
-    now,
+  const insertRole = c.prepare(
+    "INSERT INTO volunteer_roles(college_id,id,event_id,club_id,title,description,spots,start_ms,end_ms,deadline_ms,status,created_at,updated_at) VALUES('preview',?,?,'ieee',?,?,?,?,?,?,'open',?,?)",
   );
-  c.prepare(
-    "INSERT INTO volunteer_role_applications(college_id,role_id,user_id,status,active_shift,reason,created_at,updated_at,start_ms,end_ms) SELECT college_id,id,'member','accepted',1,'Preview shift',?,?,start_ms,end_ms FROM volunteer_roles WHERE college_id='preview' AND id='stage'",
-  ).run(now, now);
+  const deadline = Date.parse(rehearsalDay + "T10:00:00+05:30");
+  insertRole.run("stage","live","Stage manager","Coordinate the stage team",2,
+    Date.parse(rehearsalDay + "T14:00:00+05:30"),Date.parse(rehearsalDay + "T18:00:00+05:30"),deadline,now,now);
+  insertRole.run("event-ushers","review-event","ushers","Welcome event attendees",5,
+    Date.parse(day + "T17:00:00+05:30"),Date.parse(day + "T20:00:00+05:30"),deadline,now,now);
+  const acceptStageManager = c.prepare(
+    "INSERT INTO volunteer_role_applications(college_id,role_id,user_id,status,active_shift,reason,created_at,updated_at,start_ms,end_ms) SELECT college_id,id,?,'accepted',1,'Preview shift',?,?,start_ms,end_ms FROM volunteer_roles WHERE college_id='preview' AND id='stage'",
+  );
+  for (const user of ["member", "asha"]) acceptStageManager.run(user, now, now);
   return db;
 }

@@ -1,11 +1,11 @@
 import {RealVolunteerRoles} from '../volunteering/RealVolunteering';
-import { sharedMode } from "../../services/shared/runtime";
+import { serverNow, session, sharedMode } from "../../services/shared/runtime";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import { PageHeader, type Show } from "../../components/communityUI";
 import { Card } from "../../components/ui";
 import { historicalSrujana } from "../../data/communityFixtures";
-import { canManage, community } from "../../services/communityService";
+import { acceptsRegistrations, canManage, community, eventEnded } from "../../services/communityService";
 import { EventCard } from "./EventCard";
 export function HistoricalSample({ show }: { show: Show }) {
   if (sharedMode)
@@ -23,20 +23,21 @@ export function HistoricalSample({ show }: { show: Show }) {
         eyebrow="Historical sample · not an upcoming event"
       />
       <div className="feed">
+
         <EventCard event={historicalSrujana} show={show} preview />
       </div>
     </div>
   );
 }
 
-export function EventDetail({ show }: { show: Show }) {
+export function EventDetail({ show, studentPolish = false }: { show: Show; studentPolish?: boolean }) {
   const { eventId } = useParams();
   const [query] = useSearchParams();
   const { state } = useCommunity();
   const user = community.currentUser();
   let event;
   try {
-    event = community.getEvent(eventId ?? "", query.get("preview") === "1");
+    event = community.getEvent(eventId ?? "", query.get("preview") === "1" || sharedMode && query.get("view") === "lead");
   } catch (e) {
     return (
       <div className="community-page">
@@ -53,12 +54,13 @@ export function EventDetail({ show }: { show: Show }) {
       </div>
     );
   }
+  const leadView = sharedMode && query.get("view")==="lead" && canManage(event,user.id);
   const preview = query.get("preview") === "1" && canManage(event, user.id);
   return (
     <div className="event-detail">
       <PageHeader
         title={preview ? "Student preview" : "Event details"}
-        back={preview ? `/club/posts/${event.id}/edit` : sharedMode ? "/home" : "/"}
+        back={leadView ? "/club/events" : preview ? `/club/posts/${event.id}/edit` : sharedMode ? "/home" : "/"}
         eyebrow={preview ? "Same card as the student feed" : undefined}
       />
       {preview && (
@@ -67,13 +69,19 @@ export function EventDetail({ show }: { show: Show }) {
         </p>
       )}
       <div className="feed">
+        {sharedMode && session?.bookingRole === "super-admin" && !preview && !leadView &&
+          event.details.status === "published" && !eventEnded(event,serverNow()) &&
+          <Link className="button link-button" to={`/club/posts/${encodeURIComponent(event.id)}/edit?registration=1`}>
+            {acceptsRegistrations(event.details) ? "Manage registration" : "Add registration"}
+          </Link>}
         <EventCard
           event={state.events.find((e) => e.id === event!.id)!}
           show={show}
-          preview={preview}
+          preview={preview || leadView}
           detail={!preview}
+          studentPolish={studentPolish && !preview}
         />
-        {sharedMode&&!preview&&<RealVolunteerRoles eventId={event.id} show={show}/>}
+        {sharedMode&&!preview&&!leadView&&<RealVolunteerRoles eventId={event.id} show={show}/>}
       </div>
     </div>
   );

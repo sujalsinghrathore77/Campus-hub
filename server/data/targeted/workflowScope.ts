@@ -12,6 +12,8 @@ export type Selection = {
   venueId?: string;
   date?: string;
   clubId?: string;
+  facultyId?: string;
+  reviewerIds?: string[];
   cursor?: string;
   maintenance?: boolean;
   command?: boolean;
@@ -55,20 +57,18 @@ export async function workflowScope(
     .first();
   const lead = await db
     .prepare(
-      "SELECT club_id FROM club_memberships WHERE college_id=? AND user_id=? AND role='lead' LIMIT 1",
+      "SELECT m.club_id FROM club_memberships m WHERE m.college_id=? AND m.user_id=? AND m.role='lead' AND NOT EXISTS(SELECT 1 FROM admin_club_state st WHERE st.college_id=m.college_id AND st.club_id=m.club_id AND st.state IN ('archived','suspended')) ORDER BY m.club_id",
     )
     .bind(col, u)
-    .first();
+    .all<{club_id:string}>();
   const actor: Actor = {
     id: u,
     name: a.name,
     collegeId: col,
-    role: (staff?.role ?? (lead ? "lead" : "student")) as Actor["role"],
+    role: (staff?.role ?? (lead.results.length ? "lead" : "student")) as Actor["role"],
     clubIds: staff
       ? JSON.parse(String(staff.clubs))
-      : lead
-        ? [String(lead.club_id)]
-        : [],
+      : lead.results.map(row=>row.club_id),
     departments: staff ? JSON.parse(String(staff.departments)) : [],
     venueIds: staff ? JSON.parse(String(staff.venues)) : [],
   };
@@ -90,13 +90,10 @@ export async function workflowScope(
       q.clubId ?? (target ? JSON.parse(String(target.data)).clubId : undefined),
     otherUserId: target ? String(target.user_id) : undefined,
   });
-  for (const m of snapshot.directory.memberships)
-    if (
-      m.userId === u &&
-      m.role === "lead" &&
-      !actor.clubIds.includes(m.clubId)
-    )
-      actor.clubIds.push(m.clubId);
+  if (staff)
+    for (const m of snapshot.directory.memberships)
+      if (m.userId===u && m.role==="lead" && !actor.clubIds.includes(m.clubId))
+        actor.clubIds.push(m.clubId);
   let filter = "1=0",
     v: unknown[] = [];
   if (q.maintenance) {
@@ -145,12 +142,19 @@ export async function workflowScope(
       filter = "b.venue_id IN(SELECT j.value FROM json_each(?) AS j)";
       v = [JSON.stringify(actor.venueIds)];
     } else {
-      filter =
-        "(COALESCE(json_extract(b.data,'$.department'),json_extract(vr.data,'$.department'),'unassigned') IN(SELECT j.value FROM json_each(?) AS j) OR (?='faculty' AND json_extract(b.data,'$.clubId') IN(SELECT j.value FROM json_each(?) AS j))) AND(?='[]' OR b.venue_id IN(SELECT j.value FROM json_each(?) AS j))";
+      const department = "COALESCE(json_extract(b.data,'$.department'),json_extract(vr.data,'$.department'),'unassigned') IN(SELECT value FROM json_each(?))";
+      // A committed faculty snapshot survives coordinator changes and is private to that reviewer.
+      const savedFaculty = `(SELECT json_extract(reviewer.value,'$.id')
+        FROM json_each(b.data,'$.chain') step
+        JOIN json_each(b.data,'$.reviewAssignments') reviewer ON reviewer.key=json_extract(step.value,'$.id')
+        WHERE json_extract(step.value,'$.role')='faculty' AND json_extract(b.data,'$.clubId')<>'' LIMIT 1)`;
+      const venues = "(?='[]' OR b.venue_id IN(SELECT value FROM json_each(?)))";
+      filter = actor.role === "faculty"
+        ? `COALESCE(${savedFaculty},CASE WHEN ${department} OR json_extract(b.data,'$.clubId') IN(SELECT value FROM json_each(?)) THEN ? END)=? AND ${venues}`
+        : `${department} AND ${venues}`;
       v = [
         JSON.stringify(actor.departments),
-        actor.role,
-        JSON.stringify(actor.clubIds),
+        ...(actor.role === "faculty" ? [JSON.stringify(actor.clubIds), u, u] : []),
         JSON.stringify(actor.venueIds),
         JSON.stringify(actor.venueIds),
       ];
@@ -182,7 +186,7 @@ export async function workflowScope(
   const rows = rr.results.slice(0, 100);
   const configs = await db
     .prepare(
-      "SELECT v.*,c.version,c.steps FROM venue_resources v LEFT JOIN workflow_chains c ON c.college_id=v.college_id AND c.venue_id=v.id WHERE v.college_id=? AND v.id>? AND(?='' OR v.id=?) ORDER BY v.id LIMIT 101",
+      "SELECT v.*,c.version,c.steps FROM venue_resources v LEFT JOIN workflow_chains c ON c.college_id=v.college_id AND c.venue_id=v.id WHERE v.college_id=? AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=v.college_id AND ar.venue_id=v.id AND ar.archived=1) AND v.id>? AND(?='' OR v.id=?) ORDER BY v.id LIMIT 101",
     )
     .bind(col, cursors.venues ?? "", venueId, venueId)
     .all();
@@ -197,7 +201,7 @@ export async function workflowScope(
     const chunk = missingVenues.slice(n, n + 40);
     const v = await db
       .prepare(
-        `SELECT v.*,c.version,c.steps FROM venue_resources v LEFT JOIN workflow_chains c ON c.college_id=v.college_id AND c.venue_id=v.id WHERE v.college_id=? AND v.id IN(${chunk.map(() => "?").join(",")}) LIMIT 40`,
+        `SELECT v.*,c.version,c.steps FROM venue_resources v LEFT JOIN workflow_chains c ON c.college_id=v.college_id AND c.venue_id=v.id WHERE v.college_id=? AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=v.college_id AND ar.venue_id=v.id AND ar.archived=1) AND v.id IN(${chunk.map(() => "?").join(",")}) LIMIT 40`,
       )
       .bind(col, ...chunk)
       .all();
@@ -336,11 +340,17 @@ export async function workflowScope(
     b.clubName =
       snapshot.directory.clubs.find((c) => c.id === b.clubId)?.name ??
       b.clubName;
+  const clubCoordinators=Object.fromEntries((await db.prepare(
+    "SELECT club_id,coordinator FROM admin_club_state WHERE college_id=? AND coordinator IS NOT NULL AND coordinator<>'' AND club_id IN(SELECT value FROM json_each(?))")
+    .bind(col,JSON.stringify(q.clubId ? [q.clubId] : actor.role==="lead" ? actor.clubIds : []))
+    .all<{club_id:string;coordinator:string}>()).results.map(row=>[row.club_id,row.coordinator]));
+  const explicitReviewers=[u,q.facultyId,...(q.reviewerIds??[]),...Object.values(clubCoordinators),
+    ...(venues.find(venue=>venue.id===venueId)?.steps.map(step=>step.reviewerId)??[])].filter(Boolean);
   const reviewersRows = await db
     .prepare(
-      "SELECT s.*,u.name FROM workflow_staff s JOIN users u ON u.id=s.user_id WHERE s.college_id=? AND s.user_id>? AND(?='' OR s.user_id=?) ORDER BY s.user_id LIMIT 101",
+      "SELECT s.*,u.name FROM workflow_staff s JOIN users u ON u.id=s.user_id JOIN college_memberships m ON m.college_id=s.college_id AND m.user_id=s.user_id AND m.active=1 WHERE s.college_id=? AND NOT EXISTS(SELECT 1 FROM account_deletions d WHERE d.user_id=s.user_id) AND s.user_id>? AND(?='' OR s.user_id IN(SELECT value FROM json_each(?))) ORDER BY s.user_id LIMIT 101",
     )
-    .bind(col, cursors.reviewers ?? "", venueId, u)
+    .bind(col, cursors.reviewers ?? "", venueId, JSON.stringify(explicitReviewers))
     .all();
   if (reviewersRows.results.length > 100)
     next.reviewers = String(reviewersRows.results[99].user_id);
@@ -361,7 +371,7 @@ export async function workflowScope(
     for (const role of ["faculty", "hod", "resource-admin"]) {
       const witness = await db
         .prepare(
-          "SELECT s.*,u.name FROM workflow_staff s JOIN users u ON u.id=s.user_id WHERE s.college_id=? AND s.role=? AND ((s.role='resource-admin' AND ? IN(SELECT j.value FROM json_each(s.venues) AS j)) OR(s.role IN('faculty','hod') AND (s.venues='[]' OR ? IN(SELECT j.value FROM json_each(s.venues) AS j)) AND (? IN(SELECT j.value FROM json_each(s.departments) AS j) OR(s.role='faculty' AND((?='' AND s.clubs<>'[]') OR ? IN(SELECT j.value FROM json_each(s.clubs) AS j)))))) ORDER BY s.user_id LIMIT 1",
+          "SELECT s.*,u.name FROM workflow_staff s JOIN users u ON u.id=s.user_id JOIN college_memberships m ON m.college_id=s.college_id AND m.user_id=s.user_id AND m.active=1 WHERE s.college_id=? AND NOT EXISTS(SELECT 1 FROM account_deletions d WHERE d.user_id=s.user_id) AND s.role=? AND ((s.role='resource-admin' AND ? IN(SELECT j.value FROM json_each(s.venues) AS j)) OR(s.role IN('faculty','hod') AND (s.venues='[]' OR ? IN(SELECT j.value FROM json_each(s.venues) AS j)) AND (? IN(SELECT j.value FROM json_each(s.departments) AS j) OR(s.role='faculty' AND((?='' AND s.clubs<>'[]') OR ? IN(SELECT j.value FROM json_each(s.clubs) AS j)))))) ORDER BY CASE WHEN ? IN(SELECT j.value FROM json_each(s.clubs) AS j) THEN 0 ELSE 1 END,s.user_id LIMIT 1",
         )
         .bind(
           col,
@@ -369,6 +379,7 @@ export async function workflowScope(
           venueId,
           venueId,
           venue?.department ?? "",
+          q.clubId ?? requests.find((r) => r.id === q.id)?.clubId ?? "",
           q.clubId ?? requests.find((r) => r.id === q.id)?.clubId ?? "",
           q.clubId ?? requests.find((r) => r.id === q.id)?.clubId ?? "",
         )
@@ -473,9 +484,10 @@ export async function workflowScope(
     ttlMinutes: ttl,
     reminderMinutes: reminders,
     reviewers,
+    clubCoordinators,
     venues,
     requests,
-    blocks: blocks.results.slice(0, 100).map((r) => JSON.parse(String(r.data))),
+    blocks: blocks.results.slice(0, 100).map((r) => {const block=JSON.parse(String(r.data));delete block.kept;return block;}),
     audit,
     notices: (q.maintenance
       ? notices.results
@@ -486,6 +498,7 @@ export async function workflowScope(
   return {
     s,
     actor,
+    facultyClubIds: actor.role === "faculty" ? JSON.parse(String(staff?.clubs ?? "[]")) as string[] : [],
     snapshot: snapshot as Snapshot,
     legacy,
     page: {

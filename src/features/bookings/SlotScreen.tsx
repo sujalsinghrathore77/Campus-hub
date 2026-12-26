@@ -57,6 +57,7 @@ export function Slot({
     [recruit, setRecruit] = useState(true);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+
     lock = useRef(false);
   const [loaded, setLoaded] = useState<Loaded | null>(null),
     [loadError, setLoadError] = useState(""),
@@ -93,6 +94,8 @@ export function Slot({
       ?.querySelector<HTMLElement>(`[data-date="${date}"]`)
       ?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [date]);
+  if (sharedMode && bookingRole==="lead" && clubMode) return <Navigate replace
+    to={"/club/bookings?"+new URLSearchParams({venue:venueId,...(clubDraft?.clubId?{club:clubDraft.clubId}:{})})}/>;
   if (!venue) return <Navigate to="/book" replace />;
   const ready = loaded?.key === key && !loadError;
   const { opens, closes, increment } = hoursFor(venue.id),
@@ -215,7 +218,7 @@ export function Slot({
         <button
           className="icon-button"
           aria-label="Back to Book a space"
-          onClick={() => navigate(clubMode ? "/workflow/book" : "/book")}
+          onClick={() => navigate(clubMode ? "/workflow/book"+(clubDraft?.clubId ? "?club="+encodeURIComponent(clubDraft.clubId) : "") : "/book")}
         >
           <ChevronLeft size={20} />
         </button>
@@ -515,7 +518,7 @@ export function Slot({
         </Button>
         <p className="muted booking-local-note">
           {sharedMode
-            ? "Pending holds are shared and expire automatically. Staff approval is not yet available."
+            ? "Your hold expires automatically if the approval route is not completed."
             : "Demo availability and pending holds stay on this device."}
         </p>
       </div></> : <Card>Students can view availability. Club leads, faculty and HOD can request a venue.</Card>}

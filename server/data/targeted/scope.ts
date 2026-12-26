@@ -71,17 +71,17 @@ export async function loadScope(
       eventId = row.event_id;
     }
   }
-  const event = eventId
-    ? await db
-        .prepare("SELECT data FROM events WHERE college_id=? AND id=? LIMIT 1")
-        .bind(col, eventId)
-        .first<{ data: string }>()
-    : null;
-  if (event) state.events = [JSON.parse(event.data) as EventPost];
+  // Read the write guard before the event. A concurrent post edit or pause
+  // must invalidate the snapshot before this request can commit.
+  const [version, eventRows] = await db.batch([
+    db.prepare("SELECT revision FROM colleges WHERE id=? LIMIT 1").bind(col),
+    db.prepare("SELECT data FROM events WHERE college_id=? AND id=? AND ?<>'' LIMIT 1").bind(col,eventId,eventId),
+  ]);
+  const event = eventRows.results[0];
+  if (event) state.events = [JSON.parse(String(event.data)) as EventPost];
   const e = state.events[0],
     club = spec.clubId ?? e?.details.clubId ?? "";
   const initial = await db.batch([
-    db.prepare("SELECT revision FROM colleges WHERE id=? LIMIT 1").bind(col),
     db
       .prepare(
         "SELECT u.id,u.name,m.year FROM users u JOIN college_memberships m ON m.user_id=u.id AND m.college_id=? WHERE m.active=1 AND (u.id=? OR u.id=?) LIMIT 2",
@@ -98,13 +98,13 @@ export async function loadScope(
       )
       .bind(col, user, other, club, spec.membershipId ?? ""),
   ]);
-  state.revision = Number(initial[0].results[0]?.revision ?? 0);
-  const memberships = initial[3].results as unknown as Membership[],
-    users = initial[1].results.map((r) => ({
+  state.revision = Number(version.results[0]?.revision ?? 0);
+  const memberships = initial[2].results as unknown as Membership[],
+    users = initial[0].results.map((r) => ({
       ...r,
       label: r.name,
     })) as unknown as DemoUser[],
-    clubs = initial[2].results.map((r) => ({
+    clubs = initial[1].results.map((r) => ({
       ...r,
       verified: !!r.verified,
     })) as unknown as Club[];
@@ -206,7 +206,7 @@ export async function loadScope(
         "event_id=? AND user_id=?",
         [eventId, user],
       );
-    if (["saveDraft", "postUpdate", "lifecycle"].includes(op))
+    if (["saveDraft", "configureRegistration", "postUpdate", "lifecycle"].includes(op))
       await read(
         "updates",
         "event_updates",

@@ -167,3 +167,29 @@
 .linked-venue-block .badge {justify-self:start;}
 
 .linked-venue-block {min-width:0;overflow-wrap:anywhere;}
+
+.staff-surface .workflow-page > .staff-compact-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 16px;
+  padding-bottom: 12px;
+}
+.staff-surface .staff-compact-header > div:first-child { min-width: 0; }
+.staff-surface .workflow-page > .staff-compact-header h1 {
+  display: block;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+.staff-header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.staff-header-actions .icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 13px;
+}
+.staff-header-actions .staff-avatar { border: 1px solid var(--line); }
+.staff-account-actions { display: grid; gap: 8px; }
+.staff-account-actions p { margin: 0; }

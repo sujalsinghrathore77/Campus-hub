@@ -1,3 +1,4 @@
+import {canReadPost,restrictAnnouncementNotices} from "../../services/postAudience";
 import {runBookingReminders} from "../../jobs/bookingReminders";
 import {HttpError} from '../../http/errors';
 import {deliveryInsert,drainDeliveries} from '../targeted/outbox';
@@ -125,15 +126,16 @@ export class PostgresRepository {
       a.collegeId,
       "feed",
       await this.epoch(a.collegeId),
-      JSON.stringify([cursor, limit]),
+      JSON.stringify([a.id,cursor,limit]),
       async () => {
         const rows = await this.db.pool.query(
-          `SELECT e.data,e.created_at FROM events e WHERE e.college_id=$1 AND e.status='published' AND ($2::text IS NULL OR e.created_at<$2 OR(e.created_at=$2 AND e.id>$3)) ORDER BY e.created_at DESC,e.id LIMIT $4`,
+          `SELECT e.data,e.created_at FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=$1 AND e.status='published' AND ${postgresSQL(canReadPost("e","$5"))} AND ($2::text IS NULL OR e.created_at<$2 OR(e.created_at=$2 AND e.id>$3)) ORDER BY e.created_at DESC,e.id LIMIT $4`,
           [
             a.collegeId,
             cursor?.createdAt ?? null,
             cursor?.id ?? "",
             limitOf(limit) + 1,
+            a.id,
           ],
         );
         const more = rows.rows.length > limitOf(limit),
@@ -218,7 +220,7 @@ export class PostgresRepository {
             ? "b.venue_id=ANY($4::text[])"
             : `(b.data::jsonb->>'department'=ANY($5::text[]) ${staff.role === "faculty" ? "OR b.data::jsonb->>'clubId'=ANY($6::text[])" : ""}) AND(cardinality($4::text[])=0 OR b.venue_id=ANY($4::text[]))`;
       const r = await c.query(
-        `WITH typed AS(SELECT $4::text[],$5::text[],$6::text[]) SELECT b.data FROM booking_requests b WHERE b.college_id=$1 AND b.status='pending' AND b.id>$2 AND b.expires_at>$3 AND (${access}) AND(b.data::jsonb#>>ARRAY['chain',b.data::jsonb->>'step','role']=$7 OR $7='super-admin') ORDER BY b.id LIMIT $8`,
+        `WITH typed AS(SELECT $4::text[],$5::text[],$6::text[]) SELECT b.data FROM booking_requests b WHERE b.college_id=$1 AND b.status='pending' AND b.id>$2 AND b.expires_at>$3 AND (${access}) AND((b.data::jsonb#>>ARRAY['chain',b.data::jsonb->>'step','role']=$7 AND (b.data::jsonb->>'assignedReviewer' IS NULL OR b.data::jsonb->>'assignedReviewer'=$9)) OR $7='super-admin') ORDER BY b.id LIMIT $8`,
         [
           a.collegeId,
           after,
@@ -228,6 +230,7 @@ export class PostgresRepository {
           clubs,
           staff.role,
           limitOf(limit) + 1,
+          a.id,
         ],
       );
       return this.page(r.rows, limit);
@@ -262,7 +265,7 @@ export class PostgresRepository {
     limit = 20,
   ) {
     const r = await this.db.pool.query(
-      "SELECT data FROM notifications WHERE college_id=$1 AND user_id=$2 AND($3::text IS NULL OR created_at<$3 OR(created_at=$3 AND id>$4)) ORDER BY created_at DESC,id LIMIT $5",
+      `SELECT data FROM notifications WHERE college_id=$1 AND user_id=$2 AND ${postgresSQL(restrictAnnouncementNotices("notifications"))} AND($3::text IS NULL OR created_at<$3 OR(created_at=$3 AND id>$4)) ORDER BY created_at DESC,id LIMIT $5`,
       [
         a.collegeId,
         a.id,
@@ -280,7 +283,29 @@ export class PostgresRepository {
       hasMore: rows.length > n,
     };
   }
-  async register(a:Account,eventId:string,key:string,ack:boolean){try{const r=await this.db.pool.query('SELECT campus_register($1,$2,$3,$4,$5,$6,$7) registration',[a.collegeId,a.id,eventId,key,ack,JSON.stringify(['register',eventId,ack]),new Date(Date.now()).toISOString()]);return r.rows[0].registration as Registration;}catch(e){const match=/^CAMPUS\|(\d+)\|(\w+)\|(.+)$/.exec((e as Error).message);if(match)throw new HttpError(Number(match[1]),match[2],match[3]);throw e;}}
+  async register(a: Account, eventId: string, key: string, ack: boolean) {
+    try {
+      const r = await this.db.pool.query(
+        `WITH member AS MATERIALIZED (
+           SELECT user_id FROM college_memberships WHERE college_id=$1 AND user_id=$2 AND active=1 FOR SHARE
+         ), visible AS MATERIALIZED (
+           SELECT e.id FROM events e JOIN member ON true
+           WHERE e.college_id=$1 AND e.id=$3 AND ${postgresSQL(canReadPost("e","member.user_id"))}
+           FOR UPDATE OF e
+         )
+         SELECT EXISTS(SELECT 1 FROM member) active,
+           (SELECT campus_register($1,$2,id,$4,$5,$6,$7) FROM visible) registration`,
+        [a.collegeId,a.id,eventId,key,ack,JSON.stringify(["register",eventId,ack]),iso()],
+      );
+      assert(r.rows[0].active,403,"COLLEGE_ACCESS_REQUIRED","Your college access is inactive.");
+      assert(r.rows[0].registration,404,"NOT_FOUND","Event unavailable.");
+      return r.rows[0].registration as Registration;
+    } catch (e) {
+      const match = /^CAMPUS\|(\d+)\|(\w+)\|(.+)$/.exec((e as Error).message);
+      if (match) throw new HttpError(Number(match[1]),match[2],match[3]);
+      throw e;
+    }
+  }
   async cancelRegistration(a: Account, eventId: string, key: string) {
     return this.db.transaction(async (c) => {
       await this.active(c, a);

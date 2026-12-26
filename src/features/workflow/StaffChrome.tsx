@@ -1,5 +1,8 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink } from "react-router-dom";
+import { Badge } from "../../components/ui";
+import { clearSharedSession, session } from "../../services/shared/runtime";
+import { BookingBell } from "../notifications/BookingBell";
 import {
   CalendarDays,
   Clock3,
@@ -10,6 +13,37 @@ import {
   Users,
   X,
 } from "lucide-react";
+export function StaffHeader({title,role,name}:{title:string;role:string;name:string}) {
+  const [menu,setMenu]=useState<"account"|"signout"|null>(null);
+  const initials=name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase();
+  return <header className="workflow-header staff-compact-header">
+    <div><Badge>{role}</Badge><h1>{title}</h1></div>
+    <div className="staff-header-actions">
+      <BookingBell allNotices/>
+      <button className="icon-button staff-avatar" type="button" aria-label={"Account menu "+initials} aria-haspopup="dialog"
+        onClick={()=>setMenu("account")}><span aria-hidden="true">{initials}</span></button>
+    </div>
+    {menu && <StaffSheet key={menu} title={menu==="account"?"Account":"Sign out?"} close={()=>setMenu(null)}>
+      <div className="staff-account-actions">
+        {menu==="account" ? <>
+          <Link className="button secondary" to="/workflow/profile" onClick={()=>setMenu(null)}>Profile</Link>
+          {session?.externalStaffOnly
+            ? <><button className="button secondary" disabled>Student view</button>
+              <p className="muted">This invited account has access to its staff workspace.</p></>
+            : <Link className="button secondary" to="/home" onClick={()=>setMenu(null)}>Student view</Link>}
+          <button className="button secondary" type="button" onClick={()=>setMenu("signout")}>Sign out</button>
+        </> : <>
+          <p>Sign out of Campus Hub on this device?</p>
+          <button className="button" type="button" onClick={()=>{
+            clearSharedSession();
+            window.location.assign("/signout-with-chatgpt?return_to=/sign-in");
+          }}>Sign out</button>
+          <button className="button secondary" type="button" onClick={()=>setMenu(null)}>Stay signed in</button>
+        </>}
+      </div>
+    </StaffSheet>}
+  </header>;
+}
 export function StaffNavigation({
   role,
   hasMentees = false,

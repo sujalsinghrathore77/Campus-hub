@@ -118,6 +118,10 @@ function validEvent(value: unknown): boolean {
     return false;
   const details = value.details;
   if (!record(details)) return false;
+  if (details.postKind !== undefined && details.postKind !== "announcement") return false;
+  if (details.announcementAudience !== undefined && (details.postKind !== "announcement" || !oneOf("college","club-members")(details.announcementAudience))) return false;
+  if ((details.registrationEnabled !== undefined && details.registrationEnabled !== true) ||
+      (details.registrationsPaused !== undefined && details.registrationsPaused !== true)) return false;
   const template = blankDetails("", "", "");
   for (const [key, expected] of Object.entries(template)) {
     const actual = details[key];
@@ -187,6 +191,9 @@ export function validCommunityState(value: unknown): value is CommunityState {
 
 export function validPostInput(value: unknown): boolean {
   if (!record(value)) return false;
+  if (value.postKind !== undefined && value.postKind !== "announcement") return false;
+  if (value.announcementAudience !== undefined && (value.postKind !== "announcement" || !oneOf("college","club-members")(value.announcementAudience))) return false;
+  if (value.registrationEnabled !== undefined && value.registrationEnabled !== true) return false;
   return Object.entries(blankInput()).every(([key, expected]) => {
     const actual = value[key];
     if (key === "posterId") return nullableText(actual);

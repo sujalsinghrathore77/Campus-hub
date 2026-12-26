@@ -1,6 +1,7 @@
+import {canReadPost} from "./postAudience";
 import {loadScope} from '../data/targeted/scope';
 import { posterVariants } from "./posterVariants";
-import { commit, priorMutation } from "../db/snapshot";
+import { commit, priorMutation, stateDiff } from "../db/snapshot";
 import { decode as decodePng } from "fast-png";
 import {
   decode as decodeWebp,
@@ -105,10 +106,11 @@ export async function uploadAsset(
   eventId: string,
   file: File,
   requestId: string,
+  link?: {revision:number;alt:string},
 ) {
   const allowed = await db
     .prepare(
-      "SELECT 1 FROM events e JOIN club_memberships m ON m.college_id=e.college_id AND m.club_id=e.club_id AND m.user_id=? AND m.role='lead' WHERE e.college_id=? AND e.id=? AND e.status IN ('draft','published')",
+      "SELECT 1 FROM events e JOIN club_memberships m ON m.college_id=e.college_id AND m.club_id=e.club_id AND m.user_id=? AND m.role='lead' WHERE e.college_id=? AND e.id=? AND e.status IN ('draft','published') AND json_extract(e.data,'$.details.draftDeletedAt') IS NULL AND NOT EXISTS(SELECT 1 FROM admin_club_state a WHERE a.college_id=e.college_id AND a.club_id=e.club_id AND a.state IN('archived','suspended'))",
     )
     .bind(account.id, account.collegeId, eventId)
     .first();
@@ -136,11 +138,13 @@ export async function uploadAsset(
     eventId,
     file.type,
     digest,
+    ...(link ? [link] : []),
   ]);
   const id = crypto.randomUUID();
   let key = "";
   const variantKeys: string[] = [];
-  const variants = posterVariants(bytes, file.type);
+  // The editor serves the bounded original. Older clients can still read stored variants.
+  const variants = link ? [] : posterVariants(bytes, file.type);
   let committed = false;
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -161,6 +165,10 @@ export async function uploadAsset(
         "PERMISSION",
         "Only an assigned lead can upload a poster for this club.",
       );
+      assert(!link || event.details.revision===link.revision,409,"REVISION_CONFLICT",
+        "This post changed before the poster could be attached. Reopen the latest version, then select the poster again.");
+      assert(!link || (link.alt.length<=300 && (event.details.status!=="published" || link.alt.trim())),400,
+        "POSTER_ALT","Describe the poster in 300 characters or fewer before attaching it to a published post.");
       const recent = await db
         .prepare(
           "SELECT COUNT(*) total FROM poster_assets WHERE college_id=? AND user_id=? AND created_at>?",
@@ -177,23 +185,24 @@ export async function uploadAsset(
         "UPLOAD_LIMIT",
         "Please wait before uploading more posters.",
       );
-      key = `${account.collegeId}/${event.details.clubId}/${id}`;
-      await bucket.put(key, bytes, {
-        httpMetadata: { contentType: file.type },
-      });
-      for (const v of variants) {
-        const vk = key + "/w" + v.variant;
-        await bucket.put(vk, v.bytes, {
-          httpMetadata: { contentType: v.mime },
-        });
-        if (!variantKeys.includes(vk)) variantKeys.push(vk);
+      if (!key) {
+        key = `${account.collegeId}/${event.details.clubId}/${id}`;
+        await bucket.put(key,bytes,{httpMetadata:{contentType:file.type}});
+        for (const v of variants) {
+          const vk = key + "/w" + v.variant;
+          variantKeys.push(vk);
+          await bucket.put(vk,v.bytes,{httpMetadata:{contentType:v.mime}});
+        }
       }
+      const updated = link ? {...event,details:{...event.details,posterId:id,posterAlt:link.alt,posterSample:false,
+        revision:event.details.revision+1,updatedAt:new Date().toISOString()}} : undefined;
       const result = {
         id,
         mime: file.type,
         ...size,
         name: "Event poster",
         createdAt: new Date().toISOString(),
+        ...(updated ? {event:updated} : {}),
       };
       try {
         await commit(
@@ -234,6 +243,7 @@ export async function uploadAsset(
                   v.bytes.length,
                 ),
             ),
+            ...(updated ? stateDiff(db,snapshot,{...snapshot.state,events:[updated]}) : []),
           ],
           "uploadAsset",
         );
@@ -257,8 +267,10 @@ export async function uploadAsset(
     );
   } finally {
     if (!committed && key) {
-      await bucket.delete(key).catch(() => {});
-      for (const vk of variantKeys) await bucket.delete(vk).catch(() => {});
+      // A lost commit acknowledgment must never cause a referenced object to be deleted.
+      const retained = await db.prepare("SELECT 1 FROM poster_assets WHERE college_id=? AND id=?")
+        .bind(account.collegeId,id).first().catch(()=>true);
+      if (!retained) await Promise.allSettled([key,...variantKeys].map(name=>bucket.delete(name)));
     }
   }
 }
@@ -284,11 +296,11 @@ export async function readAsset(
     .first();
   const visible = await db
     .prepare(
-      "SELECT 1 yes FROM events e WHERE e.college_id=? AND json_extract(e.data,'$.details.posterId')=? AND (e.status='published' OR EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) LIMIT 1",
+      `SELECT 1 yes FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND json_extract(e.data,'$.details.posterId')=? AND ((e.status='published' AND ${canReadPost("e","?")}) OR EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) LIMIT 1`,
     )
-    .bind(account.collegeId, id, account.id)
+    .bind(account.collegeId,id,account.id,account.id)
     .first();
-  assert(lead || visible, 404, "ASSET_NOT_FOUND", "Poster unavailable.");
+  assert(lead || (!account.externalLeadOnly && visible), 404, "ASSET_NOT_FOUND", "Poster unavailable.");
   const selected = variant
     ? await db
         .prepare(
@@ -298,7 +310,7 @@ export async function readAsset(
         .first<{ object_key: string; mime: string }>()
     : null;
   assert(
-    !variant || selected,
+    !variant || selected || [320,768].includes(variant),
     404,
     "ASSET_NOT_FOUND",
     "Poster variant unavailable.",
@@ -308,26 +320,24 @@ export async function readAsset(
   return new Response(await object.arrayBuffer(), {
     headers: {
       "Content-Type": selected?.mime ?? asset.mime,
-      "Cache-Control": "private, max-age=86400, immutable",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });
 }
-/** Removal retires metadata only. Retention/cleanup is an explicit operator procedure, never a request-side orphan sweep. */
 export async function retireAsset(
   db: Database,
   account: Account,
   id: string,
   requestId: string,
+  bucket?: Bucket,
 ) {
   const fingerprint = JSON.stringify(["retireAsset", id]);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const previous = await priorMutation(db, account, requestId, fingerprint);
-    if (previous) return previous.result;
     const asset = await db
-      .prepare("SELECT club_id FROM poster_assets WHERE college_id=? AND id=?")
+      .prepare("SELECT club_id,object_key,status FROM poster_assets WHERE college_id=? AND id=?")
       .bind(account.collegeId, id)
-      .first<{ club_id: string }>();
+      .first<{ club_id: string;object_key:string;status:string }>();
     const snapshot=await loadScope(db,account,{clubId:asset?.club_id});
     const referenced=await db.prepare("SELECT id FROM events WHERE college_id=? AND json_extract(data,'$.details.posterId')=? LIMIT 1").bind(account.collegeId,id).first();
     assert(
@@ -348,8 +358,9 @@ export async function retireAsset(
       "ASSET_REFERENCED",
       "This poster is still used by a post or draft.",
     );
+    const previous = await priorMutation(db, account, requestId, fingerprint);
     try {
-      await commit(
+      if (!previous && asset.status!=="retired") await commit(
         db,
         snapshot,
         account,
@@ -365,7 +376,6 @@ export async function retireAsset(
         ],
         "retireAsset",
       );
-      return { retired: true };
     } catch (e) {
       if (
         e instanceof Error &&
@@ -374,6 +384,13 @@ export async function retireAsset(
         continue;
       throw e;
     }
+    // The committed status prevents any subsequent save from referencing these objects.
+    if (bucket) {
+      const variants=(await db.prepare("SELECT object_key FROM poster_variants WHERE college_id=? AND asset_id=?")
+        .bind(account.collegeId,id).all<{object_key:string}>()).results;
+      await Promise.all([asset,...variants].map(row=>bucket.delete(row.object_key)));
+    }
+    return {retired:true};
   }
   throw new HttpError(
     409,

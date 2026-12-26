@@ -58,7 +58,12 @@ export function QuestionsSheet({
         </div>
       )}
       <div className="question-list">
-        {questions.map((q) => (
+        {questions.map((q) => q.adminRemovalReason ? (
+          <article className="question hidden-question" key={q.id}>
+            <strong>Removed by an administrator</strong>
+            <p>{q.adminRemovalReason}</p>
+          </article>
+        ) : (
           <article
             className={`question ${q.hiddenReason ? "hidden-question" : ""}`}
             key={q.id}

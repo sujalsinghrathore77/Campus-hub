@@ -1,3 +1,8 @@
+import { acceptsRegistrations } from "../events/eventQueries";
+import { VolunteerSummary } from "./VolunteerSummary";
+import { CompactCall } from "../feed/CompactCards";
+import { readableDate, readableTime } from "../events/EventCard";
+import { clubs } from "../../data/communityFixtures";
 import { subscribeVolunteerChanges } from "../../services/volunteering/events";
 import { SharedPaging } from "../../components/SharedPaging";
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -5,8 +10,8 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, type Overlay } from "../../components/ui";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import { community } from "../../services/communityService";
-import { serverNow } from "../../services/shared/runtime";
-import { volunteering } from "../../services/volunteering/client";
+import { serverNow, sharedMode } from "../../services/shared/runtime";
+import { volunteering, useLeadVolunteerRoles } from "../../services/volunteering/client";
 import type {
   VolunteerRole,
   VolunteerHub,
@@ -14,6 +19,7 @@ import type {
   RoleInput,
   VolunteerApplication,
 } from "../../services/volunteering/contracts";
+import {StaffSheet} from "../workflow/StaffChrome";
 import "../../styles/real-volunteering.css";
 type Show = (o: Overlay | null) => void;
 const format = (ms: number) =>
@@ -24,7 +30,15 @@ const format = (ms: number) =>
     hour: "numeric",
     minute: "2-digit",
   }).format(ms);
-function useLoad<T>(load: () => Promise<T>) {
+function shiftTime(start: number, end: number) {
+  const ist = (ms: number) => new Date(ms + 330 * 60000).toISOString();
+  const from = ist(start), to = ist(end);
+  const first = readableTime(from.slice(11,16)), last = readableTime(to.slice(11,16));
+  if (from.slice(0,10) !== to.slice(0,10)) return format(start) + " – " + format(end);
+  return readableDate(from.slice(0,10)).replace(",", "") + " · " +
+    (first.slice(-2) === last.slice(-2) ? first.slice(0,-3) : first) + "–" + last;
+}
+function useLoad<T>(load: () => Promise<T>, enabled=true) {
   const [value, setValue] = useState<T | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -40,19 +54,20 @@ function useLoad<T>(load: () => Promise<T>) {
     }
   }, [load]);
   useEffect(() => {
+    if (!enabled) return;
     void refresh();
     const changed = () => {
       void refresh();
     };
     return subscribeVolunteerChanges(changed);
-  }, [refresh]);
+  }, [refresh,enabled]);
   return { value, error, busy, refresh };
 }
-function Failure({ error, retry }: { error: string; retry: () => void }) {
+function Failure({ error, retry, label = "Retry volunteering data" }: { error: string; retry: () => void; label?:string }) {
   return error ? (
     <Card>
       <p role="alert">{error}</p>
-      <Button onClick={retry}>Retry volunteering data</Button>
+      <Button onClick={retry}>{label}</Button>
     </Card>
   ) : null;
 }
@@ -101,7 +116,7 @@ function ReasonSheet({
     </form>
   );
 }
-function RoleCard({ role, show }: { role: VolunteerRole; show: Show }) {
+function RoleCard({ role, show, compact = false }: { role: VolunteerRole; show: Show; compact?: boolean }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const applied = role.ownStatus === "applied" || role.ownStatus === "accepted",
@@ -110,30 +125,8 @@ function RoleCard({ role, show }: { role: VolunteerRole; show: Show }) {
       !role.pauseReason &&
       role.filled < role.spots &&
       serverNow() < role.deadlineMs;
-  return (
-    <Card className="real-volunteer-call">
-      <div className="real-volunteer-heading">
-        <Badge tone="dark-lime">Volunteers needed</Badge>
-        <Badge tone={role.ownStatus === "accepted" ? "green" : "indigo"}>
-          {role.ownStatus ?? role.status}
-        </Badge>
-      </div>
-      <h2>{role.title}</h2>
-      <Link to={"/events/" + role.eventId}>{role.eventTitle}</Link>
-      <p>
-        {format(role.startMs)} – {format(role.endMs)} IST ·{" "}
-        {role.venue || "Venue to be confirmed"}
-      </p>
-      <p>{role.description}</p>
-      <p>
-        <strong>
-          {role.filled} of {role.spots} filled
-        </strong>{" "}
-        · Apply by {format(role.deadlineMs)} IST
-      </p>
-      {role.pauseReason && <p role="status">{role.pauseReason}</p>}
-      {error && <p role="alert">{error}</p>}
-      {applied ? (
+  const club = clubs.find(c => c.id === role.clubId);
+  const action = (applied ? (
         <Button
           className="dark full"
           onClick={() =>
@@ -185,16 +178,55 @@ function RoleCard({ role, show }: { role: VolunteerRole; show: Show }) {
                   ? "All places filled"
                   : "Applications closed"}
         </Button>
-      )}
+      ));
+  if (compact) {
+    const status = applied ? (role.ownStatus === "accepted" ? "Accepted" : "Applied")
+      : role.ownStatus === "declined" ? "Declined" : role.filled >= role.spots ? "All places filled"
+      : available ? "Volunteers needed" : "Applications closed";
+    return <CompactCall id={role.eventId} title={role.spots + " " + role.title + " for " + role.eventTitle}
+      header={{shared:true, club:club?.name ?? role.eventTitle, initials:club?.initials, byline:club?.verified ? "Verified club" : "Volunteer call", status, muted:!available}}
+      when={shiftTime(role.startMs, role.endMs)} venue={role.venue || "Venue to be confirmed"} filled={role.filled} total={role.spots}
+      action={applied || (available && role.ownStatus !== "declined") ? action : null} error={error}/>;
+  }
+  return (
+    <Card className="real-volunteer-call">
+      <div className="real-volunteer-heading">
+        <Badge tone="dark-lime">Volunteers needed</Badge>
+        <Badge tone={role.ownStatus === "accepted" ? "green" : "indigo"}>
+          {role.ownStatus ?? role.status}
+        </Badge>
+      </div>
+      <h2>{role.title}</h2>
+      <Link to={"/events/" + role.eventId}>{role.eventTitle}</Link>
+      <p>
+        {format(role.startMs)} – {format(role.endMs)} IST ·{" "}
+        {role.venue || "Venue to be confirmed"}
+      </p>
+      <p>{role.description}</p>
+      <p>
+        <strong>
+          {role.filled} of {role.spots} filled
+        </strong>{" "}
+        · Apply by {format(role.deadlineMs)} IST
+      </p>
+      {role.pauseReason && <p role="status">{role.pauseReason}</p>}
+      {error && <p role="alert">{error}</p>}
+      {action}
     </Card>
   );
 }
 export function RealVolunteerRoles({
   show,
   eventId,
+  compact = false,
+  query = "",
+  emptyMessage,
 }: {
   show: Show;
   eventId?: string;
+  compact?: boolean;
+  query?: string;
+  emptyMessage?: string;
 }) {
   const load = useCallback(
     () => volunteering.roles(eventId ? { eventId } : {}),
@@ -208,14 +240,16 @@ export function RealVolunteerRoles({
     setExtra([]);
     setCursor(undefined);
   }, [value]);
+  const search = query.trim().toLowerCase();
+  const matches = [...(value?.items ?? []), ...extra].filter(role =>
+    !search || [role.title, role.eventTitle, role.venue, clubs.find(c => c.id === role.clubId)?.name].join(" ").toLowerCase().includes(search)
+  );
   return (
-    <section className="real-volunteering" aria-label="Volunteer roles">
+    <section className={compact ? "compact-feed-roles" : "real-volunteering"} aria-label="Volunteer roles">
       <Failure error={error || pageError} retry={() => void refresh()} />
       {busy && !value && <p role="status">Loading volunteer roles…</p>}
-      {value &&
-        [...value.items, ...extra].map((r) => (
-          <RoleCard key={r.id} role={r} show={show} />
-        ))}
+      {value && matches.map(role => <RoleCard key={role.id} role={role} show={show} compact={compact} />)}
+      {value && !matches.length && emptyMessage && <Card className="empty-state"><p>{emptyMessage}</p></Card>}
       {eventId && value && !value.items.length && (
         <p className="muted">No volunteer roles posted for this event.</p>
       )}
@@ -242,42 +276,37 @@ export function RealVolunteerRoles({
     </section>
   );
 }
-export function RealVolunteerHub({ show }: { show: Show }) {
+export function RealVolunteerHub({ show, studentPolish = false }: { show: Show; studentPolish?: boolean }) {
   const load = useCallback(() => volunteering.hub(), []);
   const { value, error, busy, refresh } = useLoad<VolunteerHub>(load);
   return (
-    <div className="volunteer-screen real-volunteering real-volunteer-page">
-      <h1>Volunteering</h1>
+    <div className="volunteer-screen">
+      <header><h1>Volunteering</h1></header>
       <Failure error={error} retry={() => void refresh()} />
       {busy && !value && <p role="status">Loading your shifts…</p>}
-      {value && (
-        <>
-          <Card>
-            <h2>Your campus contribution</h2>
-            <p>
-              <strong>{value.hours} hours</strong> · {value.points} activity
-              points
-            </p>
-            <p>Hours are added after verified attendance</p>
-          </Card>
-          <h2 className="section-label">Next shift</h2>
-          {value.next ? (
-            <RoleCard role={value.next} show={show} />
-          ) : (
-            <Card>
-              <h3>No accepted shifts yet</h3>
-              <Link className="text-button" to="/home">
-                Find a volunteer call
-              </Link>
-            </Card>
-          )}
-          <Button className="full" disabled>
-            Check-in · coming later
-          </Button>
-          <h2 className="section-label">Certificates</h2>
-          <p className="muted">No certificates yet</p>
-        </>
-      )}
+      {value && <>
+        <VolunteerSummary hours={value.hours} points={value.points} />
+        <h2 className="section-label">Next shift</h2>
+        <Card className="shift-card">
+          {value.next ? <>
+            <div className="shift-heading">
+              <div><h3>{value.next.title}</h3>
+                <p className="muted">{value.next.eventTitle} · {value.next.venue} · {shiftTime(value.next.startMs, value.next.endMs)}</p>
+              </div>
+              <Badge tone="green">Accepted</Badge>
+            </div>
+            <Button className="full" onClick={() => show({
+              title: "Shift details", sheet: true, body: <RoleCard role={value.next!} show={show} />,
+            })}>View shift details</Button>
+            {!studentPolish && <p className="muted">Check-in · coming later</p>}
+          </> : <>
+            <h3>No accepted shifts yet</h3>
+            <Link className={studentPolish ? "button student-primary-link" : "text-button"} to={studentPolish ? "/home?filter=volunteer-calls" : "/home"}>Find a volunteer call</Link>
+          </>}
+        </Card>
+        <div className="certificate-heading"><h2>Certificates</h2></div>
+        <Card className="shift-card"><p className="muted">No certificates yet. Hours and certificates follow verified attendance.</p></Card>
+      </>}
     </div>
   );
 }
@@ -297,10 +326,18 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
   const saveLock=useRef(false);
   const { state } = useCommunity(),
     { roleId } = useParams(),
-    [q] = useSearchParams();
+    [q,setQuery] = useSearchParams();
+  const [editorOpen,setEditorOpen]=useState(false);
+  useEffect(()=>{
+    if (!sharedMode || applicantsOnly || q.get("create")!=="1") return;
+    setEditorOpen(true);
+    const next=new URLSearchParams(q);
+    next.delete("create");
+    setQuery(next,{replace:true});
+  },[q,setQuery,applicantsOnly]);
   const eligible = state.events.filter(
     (e) =>
-      e.details.status === "published" && (!clubId || e.details.clubId===clubId) &&
+      e.details.status === "published" && acceptsRegistrations(e.details) && (!clubId || e.details.clubId===clubId) &&
       community.leadMemberships().some((m) => m.clubId === e.details.clubId),
   );
   const firstEligibleId = eligible[0]?.id;
@@ -322,8 +359,10 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [saving, setSaving] = useState(false);
-  const load = useCallback(() => volunteering.roles({ manage: "1",clubId }), [clubId]),
-    roles = useLoad(load);
+  const load = useCallback(() => volunteering.roles({ manage: "1",clubId }), [clubId]);
+  const localRoles=useLoad(load,!sharedMode);
+  const sharedRoles=useLeadVolunteerRoles(clubId);
+  const roles=sharedMode ? sharedRoles : localRoles;
   const appLoad = useCallback(
       () => (roleId ? volunteering.applicants(roleId) : Promise.resolve(null)),
       [roleId],
@@ -365,8 +404,10 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
       setForm((v) => ({
         ...v,
         start,
-        end: e.details.eventDate + "T" + e.details.endTime,
-        deadline: localInput(Date.parse(start + ":00+05:30") - 86400000),
+        end: e.details.endTime ? e.details.eventDate + "T" + e.details.endTime : "",
+        deadline: Date.parse(start + ":00+05:30") - 86400000 > serverNow()
+          ? localInput(Date.parse(start + ":00+05:30") - 86400000)
+          : "",
       }));
     }
   }, [eventId, editing]);
@@ -399,23 +440,22 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
     });
   return (
     <div className="community-page real-volunteering real-volunteer-page">
-      <Link className="text-button" to="/club">
-        Back to club workspace
-      </Link>
+      {!sharedMode && <Link className="text-button" to="/club">Back to club workspace</Link>}
       <h1>{roleId || applicantsOnly ? "Volunteer applicants" : "Volunteer calls"}</h1>
       {!roleId && <SharedPaging />}
       <Failure
         error={roles.error || apps.error}
+        label={sharedMode ? "Try again" : undefined}
         retry={() => {
           void roles.refresh();
           void apps.refresh();
         }}
       />
-      {error && <p role="alert">{error}</p>}
+      {error && !editorOpen && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {roleId ? (
         <>
-          {apps.busy && !apps.value && <p role="status">Loading applicants…</p>}
+          {apps.busy && !apps.value && <div role="status"><p>Loading applicants…</p><div className="lead-booking-skeleton" aria-hidden="true"/></div>}
           {apps.value && (
             <>
               <Card>
@@ -496,8 +536,11 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
         </>
       ) : (
         <>
-          {!applicantsOnly&&<Card>
-            <h2>{editing ? "Edit volunteer call" : "Post a volunteer call"}</h2>
+          {sharedMode && !applicantsOnly && <Button onClick={()=>{setError("");setEditorOpen(true);}}>+ Volunteer call</Button>}
+          {!applicantsOnly && (!sharedMode || editorOpen) && (() => {
+            const title=editing ? "Edit volunteer call" : "Post a volunteer call";
+            const formContent=<>
+            <h2 tabIndex={-1}>{title}</h2>
             {!eligible.length ? (
               <p>Publish an event before creating a volunteer call.</p>
             ) : (
@@ -533,6 +576,7 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
                     );
                     setDraftRoleId("role-" + crypto.randomUUID());
                     setEditing(null);
+                    setEditorOpen(false);
                     setForm((v) => ({ ...v, title: "", description: "" }));
                   } catch (e) {
                     setError((e as Error).message);
@@ -592,6 +636,16 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
                     }
                   />
                 </label>
+                {eligible.filter(event => event.id === eventId).map(event => event.details.endTime ? (
+                  <p key={event.id}>
+                    Shift must be inside {readableDate(event.details.eventDate)}, {readableTime(event.details.startTime)} to {readableTime(event.details.endTime)}.
+                    Apply-by must be in the future and no later than shift start.
+                  </p>
+                ) : (
+                  <p key={event.id}>
+                    This event has no end time. <Link to={"/club/posts/" + event.id + "/edit"}>Edit the event</Link> and set its end time before posting a volunteer call.
+                  </p>
+                ))}
                 {(["start", "end", "deadline"] as const).map((k) => (
                   <label key={k}>
                     {k === "start"
@@ -610,7 +664,8 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
                     />
                   </label>
                 ))}
-                <Button disabled={saving} className="full">
+                {sharedMode && error && <p role="alert">{error}</p>}
+                <Button disabled={saving || !eligible.find(event => event.id === eventId)?.details.endTime} className="full">
                   {saving
                     ? "Saving…"
                     : editing
@@ -621,17 +676,20 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
                   <Button
                     type="button"
                     className="secondary"
-                    onClick={() => setEditing(null)}
+                    onClick={() => {setEditing(null);setEditorOpen(false);}}
                   >
                     Cancel edit
                   </Button>
                 )}
               </form>
             )}
-          </Card>}
-          {roles.value && !roles.value.items.length&&<p>No volunteer calls for this club.</p>}
+          </>;
+          return sharedMode ? <StaffSheet title={title} close={()=>{setEditorOpen(false);setEditing(null);setError("");}}>{formContent}</StaffSheet>
+            : <Card>{formContent}</Card>;
+          })()}
+          {roles.value && !roles.value.items.length&&<p>No volunteer calls yet</p>}
           {roles.busy && !roles.value && (
-            <p role="status">Loading your roles…</p>
+            <div role="status"><p>Loading your roles…</p><div className="lead-booking-skeleton" aria-hidden="true"/></div>
           )}
           {roles.value &&
             [...roles.value.items, ...moreRoles].map((r) => (
@@ -639,6 +697,7 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
                 <h2>{r.title}</h2>
                 <p>
                   {r.eventTitle} · {r.filled} of {r.spots} filled
+                  {r.applicantCount!==undefined && ` · ${r.applicantCount} applicants`}
                 </p>
                 <Badge>{r.status}</Badge>
                 {r.pauseReason && <p>{r.pauseReason}</p>}
@@ -650,7 +709,7 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
                 </Link>
                 {!applicantsOnly && r.status !== "cancelled" && (
                   <div className="real-volunteer-actions">
-                    <Button className="secondary" onClick={() => setEditing(r)}>
+                    <Button className="secondary" onClick={() => {setEditing(r);setError("");setEditorOpen(true);}}>
                       Edit
                     </Button>
                     {(["close", "cancel"] as const).map((kind) => (

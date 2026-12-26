@@ -1,3 +1,4 @@
+import { acceptsRegistrations } from "../../src/features/events/eventQueries";
 import type { Account, Database, Statement } from "../types";
 import { assert, HttpError } from "../http/errors";
 import { enqueue } from "../data/targeted/outbox";
@@ -23,7 +24,7 @@ const many = async (db: Database, sql: string, ...args: unknown[]) =>
       .all<Row>()
   ).results;
 const visible =
-  "e.status='published' AND COALESCE(json_extract(e.data,'$.details.historicalDemo'),'false') NOT IN ('true','1')";
+  "NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.status='published' AND COALESCE(json_extract(e.data,'$.details.historicalDemo'),'false') NOT IN ('true','1')";
 async function access(db: Database, a: Account) {
   assert(
     await one(
@@ -106,7 +107,7 @@ export async function volunteerRoles(
   const pending=mine && club ? await one(db,"SELECT count(*) total FROM volunteer_role_applications x JOIN volunteer_roles r ON r.college_id=x.college_id AND r.id=x.role_id WHERE r.college_id=? AND r.club_id=? AND x.status='applied'",a.collegeId,club):null;
   const rows = await many(
     db,
-    roleSelect +
+    (mine ? roleSelect.replace("SELECT r.*,","SELECT r.*,(SELECT count(*) FROM volunteer_role_applications x WHERE x.college_id=r.college_id AND x.role_id=r.id AND x.status<>'withdrawn') applicant_count,") : roleSelect) +
       ` WHERE r.college_id=? AND (?='' OR r.club_id=?) AND (?='' OR r.event_id=?) AND (?='' OR r.id=?) AND ${mine ? "EXISTS(SELECT 1 FROM club_memberships cm WHERE cm.college_id=r.college_id AND cm.club_id=r.club_id AND cm.user_id=? AND cm.role='lead')" : visible} AND (?='' OR r.created_at>? OR(r.created_at=? AND r.id>?)) ORDER BY r.created_at,r.id LIMIT 21`,
     a.id,
     a.collegeId,club,club,
@@ -122,7 +123,7 @@ export async function volunteerRoles(
   );
   const page = rows.slice(0, 20);
   return {
-    items: page.map(projection),
+    items: page.map(row=>({...projection(row), ...(mine ? {applicantCount:Number(row.applicant_count)} : {})})),
     ...(pending?{pendingApplicants:Number(pending.total)}:{}),
     nextCursor:
       rows.length > 20
@@ -227,20 +228,17 @@ function input(v: RoleInput, event: Row) {
   const e = JSON.parse(event.data).details,
     start = Date.parse(e.eventDate + "T" + e.startTime + ":00+05:30"),
     end = Date.parse(e.eventDate + "T" + e.endTime + ":00+05:30");
+  assert(Number.isFinite(start) && Number.isFinite(end) && end > start,
+    400, "VOLUNTEER_WINDOW", "Set an end time after the start time on the published event before posting a volunteer call.");
+  const now = Date.now();
+  assert(Number.isSafeInteger(v.startMs) && v.startMs >= start && v.startMs < end && v.startMs > now,
+    400, "VOLUNTEER_WINDOW", "Shift start must be in the future and within the event window (IST).");
+  assert(Number.isSafeInteger(v.endMs) && v.endMs > v.startMs && v.endMs <= end,
+    400, "VOLUNTEER_WINDOW", "Shift end must be after shift start and no later than the event end (IST).");
+  assert(Number.isSafeInteger(v.deadlineMs) && v.deadlineMs > now && v.deadlineMs <= v.startMs,
+    400, "VOLUNTEER_WINDOW", "The application deadline must be in the future and no later than shift start (IST).");
   assert(
-    [v.startMs, v.endMs, v.deadlineMs].every(Number.isSafeInteger) &&
-      v.startMs >= start &&
-      v.endMs <= end &&
-      v.endMs > v.startMs &&
-      v.startMs > Date.now() &&
-      v.deadlineMs <= v.startMs &&
-      v.deadlineMs > Date.now(),
-    400,
-    "VOLUNTEER_WINDOW",
-    "The shift must fit within the event window, with a future application deadline.",
-  );
-  assert(
-    event.status === "published" && e.venueState !== "changed",
+    event.status === "published" && acceptsRegistrations(e) && e.venueState !== "changed",
     409,
     "VOLUNTEER_CLOSED",
     "Use a published event with an available venue.",

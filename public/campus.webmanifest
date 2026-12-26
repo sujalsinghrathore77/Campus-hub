@@ -1,0 +1,14 @@
+{
+  "name":"CampusEvent",
+  "short_name":"CampusEvent",
+  "display":"standalone",
+  "background_color":"#101216",
+  "theme_color":"#101216",
+  "start_url":"/",
+  "scope":"/",
+  "icons":[
+    {"src":"/campus-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/campus-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"/campus-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

@@ -194,6 +194,9 @@ check(
         startTime: "16:00",
         endTime: "18:00",
         capacity: 1,
+        postKind: "announcement",
+        announcementAudience: "club-members",
+        registrationEnabled: true,
         waitlistEnabled: true,
         registrationOpensAt: "2026-01-01T00:00:00Z",
         registrationClosesAt: "2030-01-01T00:00:00Z",
@@ -208,6 +211,11 @@ check(
         "INSERT INTO events VALUES('alpha','native-event','club-a','lead-a','published',$1,$2)",
         [d.createdAt, JSON.stringify(e)],
       );
+      await db.pool.query(`INSERT INTO club_memberships VALUES
+        ('alpha','registered-member-a','club-a','student-a','member'),
+        ('alpha','registered-member-b','club-a','student-b','member')`);
+      await expect(repo.register(account("student-c"), "native-event", "non-member-request", true))
+        .rejects.toMatchObject({status:404});
       const req = new Request("https://campus.test/api/mutations", {
         method: "POST",
         headers: {

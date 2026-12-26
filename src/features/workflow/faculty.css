@@ -250,3 +250,50 @@
   body:has(.preview-bar) .workflow-page:has(.faculty-profile) > .workflow-header { padding-top: 10px; }
   body:has(.preview-bar) .workflow-body.faculty-profile { gap: 8px; }
 }
+
+.staff-surface .faculty-live-calendar .faculty-calendar-head { padding-top: 0; }
+.faculty-live-calendar .faculty-calendar-head .button { width: 100%; }
+.faculty-live-calendar .faculty-week { gap: 1.5px; }
+.faculty-live-calendar .faculty-week button { padding-inline: 0; }
+.faculty-venue-scroll { display: flex; align-items: center; min-width: 0; gap: 4px; }
+.faculty-venue-scroll .faculty-chips {
+  flex: 1;
+  min-width: 0;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.faculty-venue-scroll .faculty-chips .chip {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.faculty-venue-scroll .faculty-venue-arrows { display: flex; flex: none; }
+.faculty-venue-scroll .faculty-venue-arrows .icon-button { width: 44px; height: 44px; }
+.faculty-live-calendar .faculty-timeline { grid-template-columns: 44px minmax(0,1fr); }
+.faculty-live-calendar .faculty-track { background-color: #edf7ee; }
+.faculty-live-calendar .faculty-period { overflow: hidden; }
+.faculty-availability-loading .lead-booking-skeleton { margin-top: 8px; }
+.faculty-legend,.faculty-day-details { list-style: none; padding: 0; margin: 0; min-width: 0; }
+.faculty-legend { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 10px; font-size: 12px; }
+.faculty-legend li::before,.faculty-day-details strong::before {
+  content: "";
+  display: inline-block;
+  margin-right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--slot-key,#526459);
+}
+.faculty-live-calendar [data-kind="held"] { --slot-key: #986400; }
+.faculty-live-calendar [data-kind="booked"] { --slot-key: #136c38; }
+.faculty-live-calendar [data-kind="blocked"] { --slot-key: #9e2929; }
+.faculty-day-details { display: grid; gap: 6px; font-size: 13px; }
+.faculty-day-details li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.faculty-day-details strong { overflow-wrap: anywhere; }
+.staff-surface .faculty-profile .profile-responsibilities .faculty-assignment-help {
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 0;
+}

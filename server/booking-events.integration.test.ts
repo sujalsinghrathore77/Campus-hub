@@ -1,3 +1,4 @@
+import {studentVenues} from "./services/studentVenues";
 import {drainDeliveries} from './data/targeted/outbox';
 import {api} from "./http/api";
 import {beforeEach,afterEach,it,expect,vi} from "vitest";
@@ -45,6 +46,21 @@ it("enforces venue capacity, immutable place/time, ownership and client flag rej
  for(const values of [{...input,capacity:121},{...input,eventDate:addDays(e.details.eventDate,1)},{...input,venueName:"Another room"},{...input,bookingId:"forged"}])await expect(mutateCommunity(db,account("lead-a"),"saveDraft",[e.id,values,e.details.revision],crypto.randomUUID())).rejects.toThrow();
  for(const user of ["lead-b","student-a"])for(const op of ["saveDraft","publish"] as const)await expect(mutateCommunity(db,account(user),op,op==="saveDraft"?[e.id,input,e.details.revision]:[e.id],crypto.randomUUID())).rejects.toMatchObject({code:"PERMISSION"});
  await mutateCommunity(db,account("lead-a"),"saveDraft",[e.id,{...input,venueConfirmed:true,linkedBookingId:"forged",venueState:"changed"},e.details.revision],crypto.randomUUID());const saved=await event(id);expect(saved.details.linkedBookingId).toBe(id);expect(saved.details.venueState).toBeUndefined();expect((saved as unknown as {venueConfirmed?:boolean}).venueConfirmed).toBeUndefined();
+});
+it("edits registration without unlinking or rescheduling an approved venue booking",async()=>{
+ const id=await confirm(),initial=await publish(id);
+ const before=await booking(id);
+ const configure=(settings:object)=>mutateCommunity(db,account("lead-a"),"configureRegistration",
+   [initial.id,settings,initial.details.revision],crypto.randomUUID());
+ await expect(configure({startTime:"17:00"})).rejects.toMatchObject({status:400});
+ await configure({capacity:40,waitlistEnabled:true});
+ const current=await event(id);
+ expect(current.details).toMatchObject({linkedBookingId:id,bookingId:initial.details.bookingId,
+   eventDate:before.date,startTime:"16:00",endTime:"18:00",capacity:40,waitlistEnabled:true});
+ const restored=await mutateCommunity(db,account("lead-a"),"configureRegistration",
+   [initial.id,{capacity:null},current.details.revision],crypto.randomUUID()) as EventPost;
+ expect(restored.details.capacity).toBe(before.attendees);
+ expect(await booking(id)).toEqual(before);
 });
 it.each(["cancel","override"])("%s cascades once while preserving registrations and blocking new ones",async action=>{
  const id=await confirm(),e=await publish(id);await mutateCommunity(db,account("student-a"),"register",[e.id,true],crypto.randomUUID());const b=await booking(id);
@@ -103,3 +119,137 @@ it("HTTP sessions hide the private booking draft and reject a different club's p
 });
 
 it("writes exactly one expiry audit and notice across both maintenance adapters and retries",async()=>{const id=await submit(),b=await booking(id);vi.spyOn(Date,'now').mockReturnValue(Date.parse(b.expiresAt)+1);await maintainWorkflow(db,account('student-a'),env);await maintainWorkflow(db,account('student-a'),env);expect(db.connection.prepare("SELECT count(*) n FROM booking_audit WHERE request_id=? AND json_extract(data,'$.action')='expire'").get(id)?.n).toBe(1);expect(db.connection.prepare("SELECT count(*) n FROM booking_notices WHERE request_id=? AND json_extract(data,'$.message') LIKE 'Hold expired%'").get(id)?.n).toBe(1);});
+
+it("projects active college venues, public events and private occupancy",async()=>{
+  const id=await confirm(), request=await booking(id);
+  const params=new URLSearchParams({venueId:"ana",date:request.date});
+  const student=account("student-a");
+  expect((await studentVenues(db,student,params)).events).toEqual([]);
+  const e=await publish(id);
+  const view=await studentVenues(db,student,params);
+  expect(view.items[0]).toMatchObject({name:"Pilot seminar room",hours:{opens:540,closes:1200,increment:30}});
+  expect(view.events).toEqual([expect.objectContaining({id:e.id,start:960,end:1080})]);
+  expect(view.schedule?.blocks).toEqual([{start:16,end:18,kind:"booked",label:"Occupied"}]);
+  expect(JSON.stringify(view)).not.toContain("Presentations and discussion");
+  expect((await studentVenues(db,account("outsider","beta"),new URLSearchParams())).items).toEqual([]);
+  await expect(studentVenues(db,account("outsider","beta"),params)).rejects.toMatchObject({status:404});
+  db.connection.prepare("UPDATE venue_resources SET data=json_set(data,'$.studentVisible',0)").run();
+  expect((await studentVenues(db,student,new URLSearchParams())).items).toEqual([]);
+  await expect(studentVenues(db,student,params)).rejects.toMatchObject({status:404});
+});
+
+it("returns the right category and never estimates hours for an unavailable resource",async()=>{
+  const student = account("student-a");
+  const list = (category:string) => studentVenues(db,student,new URLSearchParams({category}));
+  expect((await list("Sports")).items).toEqual([]);
+  expect((await list("Halls")).items[0]).toMatchObject({id:"ana",approvals:["Faculty","HOD","Admin"]});
+  db.connection.prepare("UPDATE venue_resources SET name=?,data=json_set(data,'$.category','Labs','$.location','Updated block','$.capacity',95),opens_minutes=555,closes_minutes=1185 WHERE id='ana'")
+    .run("Updated room");
+  expect((await list("Halls")).items).toEqual([]);
+  expect((await list("Labs")).items[0]).toMatchObject({
+    id:"ana",name:"Updated room",capacity:95,location:"Updated block",hours:{opens:555,closes:1185},
+  });
+  db.connection.prepare("UPDATE venue_resources SET closes_minutes=opens_minutes WHERE id='ana'").run();
+  expect((await list("Labs")).items[0]).toMatchObject({hours:null,status:{kind:"unknown"}});
+  expect((await studentVenues(db,student,new URLSearchParams({venueId:"ana"}))).schedule).toBeNull();
+  db.connection.prepare("UPDATE venue_resources SET data=json_set(data,'$.approved',0) WHERE id='ana'").run();
+  expect((await list("Labs")).items).toEqual([]);
+});
+
+it("refreshes private holds, approvals, blocks and replacement bookings for an independent student read",async()=>{
+  const id = await submit();
+  const b = await booking(id);
+  const student = account("student-a");
+  const read = (date = b.date) => studentVenues(db,student,new URLSearchParams({venueId:"ana",date}));
+  const range = {start:16,end:18,label:"Occupied"};
+  const initial = await read();
+  expect(initial.schedule?.blocks).toEqual([{...range,kind:"held"}]);
+  expect(initial.events).toEqual([]);
+  expect(initial.days?.find(day=>day.date===b.date)?.status).toBe("partly");
+  expect((await read(addDays(b.date,1))).schedule?.blocks).toEqual([]);
+
+  for (const role of roles) await decide(id,role);
+  expect((await read()).schedule?.blocks).toEqual([{...range,kind:"booked"}]);
+  const published = await publish(id);
+  expect((await read()).events).toEqual([expect.objectContaining({id:published.id})]);
+
+  const current = await booking(id);
+  await workflowCommand(db,account("lead-a"),env,{kind:"cancel",key:crypto.randomUUID(),id,
+    expectedRevision:current.revision,reason:"Move the event to another day"});
+  expect((await read()).schedule?.blocks).toEqual([]);
+  expect((await read()).events).toEqual([]);
+  const next = addDays(b.date,1);
+  const replacement = await workflowCommand(db,account("lead-a"),env,{kind:"submit",key:crypto.randomUUID(),
+    clubId:"club-a",venueId:"ana",eventName:"Replacement venue request",purpose:"Presentations and discussion for college students.",
+    attendees:60,date:next,start:16,end:18,recruit:false});
+  expect((await read()).schedule?.blocks).toEqual([]);
+  expect((await read(next)).schedule?.blocks).toEqual([{...range,kind:"held"}]);
+  for (const role of roles) await decide(replacement.id,role);
+  await workflowCommand(db,account("resource-admin"),env,{kind:"block",key:crypto.randomUUID(),venueId:"ana",
+    date:next,start:12,end:13,label:"Confidential exam",reason:"Restricted details for staff only",override:false,affected:[]});
+  const refreshed = await read(next);
+  expect(refreshed.schedule?.blocks).toEqual([{start:12,end:13,kind:"blocked",label:"Occupied"},{...range,kind:"booked"}]);
+  expect(JSON.stringify(refreshed)).not.toMatch(/Confidential exam|Restricted details|Replacement venue request/);
+});
+
+it("releases expired holds in the read model before a maintenance sweep",async()=>{
+  const id = await submit(), b = await booking(id);
+  vi.spyOn(Date,"now").mockReturnValue(Date.parse(b.expiresAt));
+  const view = await studentVenues(db,account("student-a"),new URLSearchParams({venueId:"ana",date:b.date}));
+  expect(view.schedule?.blocks).toEqual([]);
+  expect(view.days?.find(day=>day.date===b.date)?.status).toBe("free");
+  expect((await booking(id)).status).toBe("pending");
+});
+
+it("deletes only the authorized revision of an unpublished draft while preserving its booking and audit",async()=>{
+  const id=await confirm(), draft=await event(id), before=await booking(id);
+  const args=[draft.id,"delete-draft",String(draft.details.revision)];
+  for(const [user,college,status] of [["student-a","alpha",403],["lead-b","alpha",403],["outsider","beta",404]] as const)
+    await expect(mutateCommunity(db,account(user,college),"lifecycle",args,crypto.randomUUID())).rejects.toMatchObject({status});
+  await expect(mutateCommunity(db,account("lead-a"),"lifecycle",[...args.slice(0,2),"999"],crypto.randomUUID())).rejects.toMatchObject({status:409});
+  const key=crypto.randomUUID();
+  await mutateCommunity(db,account("lead-a"),"lifecycle",args,key);
+  await mutateCommunity(db,account("lead-a"),"lifecycle",args,key);
+  expect((await event(id)).details.draftDeletedAt).toBeTruthy();
+  expect(await booking(id)).toEqual(before);
+  expect(db.connection.prepare("SELECT COUNT(*) n FROM booking_audit WHERE request_id=? AND json_extract(data,'$.newState')='draft deleted'").get(id)?.n).toBe(1);
+  const {workflowRead}=await import("./services/workflow");
+  expect((await workflowRead(db,account("lead-a"),env)).requests.find(item=>item.id===id)?.eventDraftDeleted).toBe(true);
+  await expect(mutateCommunity(db,account("lead-a"),"saveDraft",[draft.id,inputFromEvent(draft),1],crypto.randomUUID())).rejects.toMatchObject({status:404});
+  const response=await api(new Request("https://campus.test/api/session?eventId="+draft.id,{headers:{
+    "oai-authenticated-user-id":"lead-a","oai-authenticated-user-email":"lead-a@pilot.test",
+  }}),env);
+  expect((await response.json()).state.events.map((item:EventPost)=>item.id)).not.toContain(draft.id);
+});
+
+it("archives an ended event only for lead organization and preserves student history and booking data",async()=>{
+  const id=await confirm(), published=await publish(id);
+  await mutateCommunity(db,account("student-a"),"register",[published.id,true],crypto.randomUUID());
+  await mutateCommunity(db,account("lead-a"),"lifecycle",[published.id,"close"],crypto.randomUUID());
+  await expect(mutateCommunity(db,account("lead-a"),"lifecycle",[published.id,"archive"],crypto.randomUUID())).rejects.toMatchObject({status:409});
+  await expect(mutateCommunity(db,account("lead-a"),"lifecycle",[published.id,"delete-draft",String(published.details.revision)],crypto.randomUUID())).rejects.toMatchObject({status:409});
+  const original=await booking(id);
+  const registrations=db.connection.prepare("SELECT * FROM registrations WHERE event_id=?");
+  const before=registrations.all(published.id);
+  vi.spyOn(Date,"now").mockReturnValue(Date.parse(published.details.eventDate+"T18:00:00+05:30"));
+  await mutateCommunity(db,account("lead-a"),"lifecycle",[published.id,"archive"],crypto.randomUUID());
+  expect((await event(id)).details).toMatchObject({status:"published",leadArchivedAt:expect.any(String)});
+  const response=await api(new Request("https://campus.test/api/session?eventId="+published.id,{headers:{
+    "oai-authenticated-user-id":"student-a","oai-authenticated-user-email":"student-a@pilot.test",
+  }}),env);
+  expect((await response.json()).state.events.map((item:EventPost)=>item.id)).toContain(published.id);
+  expect(registrations.all(published.id)).toEqual(before);
+  expect(await booking(id)).toEqual(original);
+});
+
+it("creates a populated first draft atomically and retains it on an idempotent retry",async()=>{
+  const {blankInput}=await import("../src/data/communityFixtures");
+  const owner=account("lead-a"), id=crypto.randomUUID(), token=crypto.randomUUID();
+  await expect(mutateCommunity(db,owner,"createDraft",["lead-membership-a",id,{...blankInput(),venueMode:"unsupported"}],token)).rejects.toMatchObject({status:400});
+  expect(db.connection.prepare("SELECT COUNT(*) n FROM events").get()?.n).toBe(0);
+  const args=["lead-membership-a",id,{...blankInput(),title:"First intentional save",description:"Retain this authored draft."}];
+  const draft=await mutateCommunity(db,owner,"createDraft",args,token) as EventPost;
+  expect(draft).toMatchObject({id,title:"First intentional save",details:{revision:1}});
+  expect(await mutateCommunity(db,owner,"createDraft",args,token)).toEqual(draft);
+  expect(db.connection.prepare("SELECT COUNT(*) n FROM events").get()?.n).toBe(1);
+});

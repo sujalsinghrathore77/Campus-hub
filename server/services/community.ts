@@ -6,11 +6,13 @@ import { AppError } from "../../src/lib/errors";
 import { HttpError, assert } from "../http/errors";
 import type { Account, Database } from "../types";
 import { commit, priorMutation, stateDiff } from "../db/snapshot";
-import { canManage } from "../../src/features/events/eventQueries";
+import { acceptsRegistrations, canManage } from "../../src/features/events/eventQueries";
 import { inputFromEvent } from "../../src/features/events/eventQueries";
 export const mutationNames = [
   "createDraft",
   "saveDraft",
+  "configureRegistration",
+  "setRegistrationState",
   "publish",
   "lifecycle",
   "applyVolunteer",
@@ -50,8 +52,10 @@ export async function mutateCommunity(
   );
   assert(operation!=='applyVolunteer',409,'VOLUNTEER_ROLE_REQUIRED','Apply to an event-linked volunteer role from the feed.');
   const counts: Record<MutationName, number[]> = {
-    createDraft: [2],
+    createDraft: [2, 3],
     saveDraft: [3],
+    configureRegistration: [3],
+    setRegistrationState: [3],
     publish: [1],
     lifecycle: [2, 3],
     applyVolunteer: [1],
@@ -81,9 +85,9 @@ export async function mutateCommunity(
   );
   assert(
     args.every((v, i) =>
-      operation === "saveDraft" && i === 1
+      ((["saveDraft", "configureRegistration"].includes(operation) && i === 1) || (operation === "createDraft" && i === 2))
         ? !!v && typeof v === "object" && !Array.isArray(v)
-        : operation === "saveDraft" && i === 2
+        : ["saveDraft","configureRegistration","setRegistrationState"].includes(operation) && i === 2
           ? Number.isInteger(v) && Number(v) >= 0
           : [
                 "setInterest",
@@ -133,6 +137,22 @@ export async function mutateCommunity(
       "COLLEGE_ACCESS_REQUIRED",
       "Your college access is no longer active.",
     );
+    const post = snapshot.state.events[0];
+    const managesRegistration = operation === "configureRegistration" || operation === "setRegistrationState";
+    const registrationAdmin = managesRegistration && !!await db.prepare(
+      "SELECT 1 FROM workflow_staff WHERE college_id=? AND user_id=? AND role='super-admin'",
+    ).bind(account.collegeId,account.id).first();
+    if (managesRegistration) {
+      assert(post && (registrationAdmin || canManage(post, account.id, snapshot.directory.memberships)),
+        403,"PERMISSION","Only an authorised club lead or college super admin can manage registration.");
+    }
+    assert(registrationAdmin || post?.details.announcementAudience !== "club-members" ||
+      snapshot.directory.memberships.some(m=>m.clubId===post.details.clubId && m.userId===account.id),
+      404,"NOT_FOUND","This post is not available.");
+    if((operation==="lifecycle" || managesRegistration) && post)
+      assert(!await db.prepare("SELECT 1 FROM admin_club_state WHERE college_id=? AND club_id=? AND state IN ('archived','suspended')")
+        .bind(account.collegeId,snapshot.state.events[0].details.clubId).first(),
+        403,"PERMISSION","This club is no longer active.");
     if(operation==='publish'){
       const target=snapshot.state.events.find(e=>e.id===args[0]);
       assert(target&&await db.prepare('SELECT 1 FROM clubs WHERE college_id=? AND id=? AND verified=1').bind(account.collegeId,target.details.clubId).first(),403,'CLUB_UNVERIFIED','Your club must be verified by a college super admin before posting.');
@@ -224,6 +244,7 @@ export async function mutateCommunity(
           snapshot.bookings as unknown as import("../../src/services/bookingEvents/domain").BookingSource[],
         venues: snapshot.venues,
       }),
+      registrationAdmin,
     );
     try {
       // These inputs come from a server whitelist; no identity, role or college is accepted from the caller.
@@ -234,8 +255,7 @@ export async function mutateCommunity(
             typeof arg === "number" ||
             typeof arg === "boolean" ||
             arg === null ||
-            (operation === "saveDraft" &&
-              i === 1 &&
+            (((["saveDraft", "configureRegistration"].includes(operation) && i === 1) || (operation === "createDraft" && i === 2)) &&
               arg &&
               typeof arg === "object"),
         ),
@@ -265,9 +285,11 @@ export async function mutateCommunity(
           "VALIDATION",
           "Provide a true or false selection.",
         );
+      if (operation === "setRegistrationState")
+        assert(["pause","reopen","close"].includes(String(args[1])),400,"VALIDATION","Choose a registration action.");
       if (operation === "lifecycle")
         assert(
-          ["close", "cancel", "archive"].includes(String(args[1])),
+          ["close", "cancel", "archive", "delete-draft"].includes(String(args[1])),
           400,
           "VALIDATION",
           "Choose a valid event action.",
@@ -287,10 +309,10 @@ export async function mutateCommunity(
       const result = fn.apply(service, args);
       if (operation === "createDraft") {
         const event = state.events.find((e) => e.id === String(args[1]));
-        if (event) event.details.eligibility = "Members of this college";
+        if (event && args.length===2) event.details.eligibility = "Members of this college";
       }
-      if (operation === "saveDraft" || operation === "publish") {
-        const event = state.events.find((e) => e.id === args[0]);
+      if (operation === "saveDraft" || operation === "publish" || (operation === "createDraft" && args.length===3)) {
+        const event = state.events.find((e) => e.id === (operation === "createDraft" ? args[1] : args[0]));
         if (event?.details.posterId) {
           const asset = await db
             .prepare(
@@ -329,7 +351,7 @@ export async function mutateCommunity(
       const sideWrites: import("../types").Statement[] = [];
       if (operation === "publish" && snapshot.state.events[0]?.details.status !== "published") {
         const event = state.events[0];
-        sideWrites.push(enqueue(db,{id:JSON.stringify(["published",account.collegeId,event.id]), college:account.collegeId,event:event.id,club:event.details.clubId,kind:"published",title:"New event: "+event.title,message:event.club+" posted an event.",audience:"followers"}));
+        sideWrites.push(enqueue(db,{id:JSON.stringify(["published",account.collegeId,event.id]), college:account.collegeId,event:event.id,club:event.details.clubId,kind:"published",title:(event.details.postKind==="announcement"?"New announcement: ":"New event: ")+event.title,message:event.club+(event.details.postKind==="announcement"?" posted an announcement.":" posted an event."),audience:"followers"}));
       }
       for (const update of state.updates.filter(
         (u) => !snapshot.state.updates.some((old) => old.id === u.id),
@@ -351,8 +373,10 @@ export async function mutateCommunity(
       }
       // Promotions may exceed one bounded read. Continue via an idempotent job.
       if (
-        operation === "saveDraft" &&
-        state.events[0]?.details.status === "published"
+        (operation === "saveDraft" || operation === "configureRegistration" ||
+          (operation === "setRegistrationState" && args[1] === "reopen")) &&
+        state.events[0]?.details.status === "published" && acceptsRegistrations(state.events[0].details) &&
+        !state.events[0].details.registrationsClosed
       )
         sideWrites.push(
           enqueue(db, {
@@ -419,17 +443,17 @@ export async function mutateCommunity(
               id,
               actorId: account.id,
               actorName: account.name,
-              role: "club-lead",
+              role: registrationAdmin ? "super-admin" : "club-lead",
               requestId: e.details.linkedBookingId!,
               action: "event-" + operation,
               previousState:
                 snapshot.state.events.find((old) => old.id === e.id)?.details
                   .status ?? "none",
-              newState: e.details.status,
+              newState: e.details.draftDeletedAt ? "draft deleted" : e.details.leadArchivedAt ? "management archived" : e.details.status,
               occurredAt: createdAt,
               reason:
                 e.details.cancellationReason ||
-                "Club lead saved event changes.",
+                "Saved event changes.",
             };
           return db
             .prepare(

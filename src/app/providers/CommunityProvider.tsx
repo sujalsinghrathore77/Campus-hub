@@ -3,6 +3,7 @@ import { maintainDemoWorkflow } from "../../services/workflow/demoStore";
 import { initialiseDemoSession } from "../../services/persistence/demoSession";
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
   useState,
@@ -13,11 +14,13 @@ import type { CommunityState } from "../../data/models";
 import { community, COMMUNITY_CHANGED } from "../../services/communityService";
 import {
   ApiError,
+  clearSharedSession,
   request,
   refreshShared,
   session,
   sharedMode,
   usesPreviewBookingRefresh,
+  reuseLeadSession,
 } from "../../services/shared/runtime";
 type Value = { state: CommunityState; refresh: () => void } | null;
 const Context = createContext<Value>(null);
@@ -26,9 +29,9 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
     [error, setError] = useState(""),
     [status, setStatus] = useState(0), [code,setCode]=useState("");
   const location = useLocation();
-  async function refresh() {
+  async function refresh(force=false) {
     try {
-      if (sharedMode) await refreshShared();
+      if (sharedMode) await refreshShared(force);
       else { initialiseDemoSession(); await maintainDemoWorkflow(); }
       setState(community.read());
       setError("");
@@ -37,6 +40,7 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
       setError((e as Error).message);
       setStatus(e instanceof ApiError ? e.status : 0);setCode(e instanceof ApiError?e.code:"");
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        clearSharedSession();
         setState(null);
         if (e.status===401 && document.querySelector("[data-preview-workspace]")) {
           window.location.replace("/__preview/workspace?return_to="+encodeURIComponent(window.location.pathname));
@@ -44,9 +48,10 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
       }
     }
   }
+  const registrationRoute = new URLSearchParams(location.search).has("registration");
   useEffect(() => {
-    void refresh();
-  }, [location.pathname]);
+    if (!sharedMode || !reuseLeadSession(location.pathname,location.search,session)) void refresh();
+  }, [location.pathname, registrationRoute]);
   useEffect(() => {
     const changed = () => {
       if (!sharedMode || session) setState(community.read());
@@ -54,9 +59,17 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
     const focus = () => {
       void refresh();
     };
+    const restore = (event:PageTransitionEvent) => {
+      if (!sharedMode || !event.persisted) return;
+      if (!session) setState(null);
+      void refresh();
+    };
+    const postCommitted = () => void refresh(true);
     window.addEventListener(COMMUNITY_CHANGED, changed);
     window.addEventListener("storage", focus);
     window.addEventListener("focus", focus);
+    window.addEventListener("pageshow", restore);
+    window.addEventListener("campusevent:post-committed", postCommitted);
     let active = true;
     let delay = 5000;
     let lastRevision: number | undefined;
@@ -88,10 +101,28 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(COMMUNITY_CHANGED, changed);
       window.removeEventListener("storage", focus);
       window.removeEventListener("focus", focus);
+      window.removeEventListener("pageshow", restore);
+      window.removeEventListener("campusevent:post-committed", postCommitted);
       active = false;
       clearTimeout(timer);
     };
-  }, [location.pathname]);
+  }, []);
+  useEffect(()=>{
+    if(!sharedMode)return;
+    const splash=document.getElementById("campus-loading");
+    if (!state && [401,403].includes(status) && splash && !document.querySelector("[data-preview-workspace]")) {
+      window.location.replace(status===403 ? "/sign-in?reason=restricted" : "/sign-in");
+      return;
+    }
+    if(state || status===403) splash?.dispatchEvent(new Event("campus:ready"));
+  },[state,status]);
+  useEffect(()=>{
+    const retry=document.getElementById("campus-loading-retry");
+    const handle=(event:Event)=>{event.preventDefault();void refresh();};
+    retry?.addEventListener("campus:retry",handle);
+    return ()=>retry?.removeEventListener("campus:retry",handle);
+  },[]);
+  if(!state&&sharedMode&&document.getElementById("campus-loading") && status!==403)return null;
   if(!state&&sharedMode&&(status===401||status===403))return <SignIn status={status} code={code}/>;
   if (!state)
     return (
@@ -99,7 +130,7 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
         <h1>CampusEvent</h1>
         <p>
           {sharedMode
-            ? "Acharya Institute of Technology · shared pilot"
+            ? "Acharya Institute of Technology"
             : "Local demo"}
         </p>
         <p role={error ? "alert" : "status"}>
@@ -125,9 +156,7 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
             Retry
           </button>
         )}
-        <p>
-          <a href="/demo/">Open preserved local demo</a>
-        </p>
+        {!sharedMode && <p><a href="/demo/">Open preserved local demo</a></p>}
       </div>
     );
   return (
@@ -141,7 +170,7 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
           </button>
         </div>
       )}
-      {children}
+      {sharedMode ? <Fragment key={session?.college.id+":"+session?.user.id}>{children}</Fragment> : children}
     </Context.Provider>
   );
 }

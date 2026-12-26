@@ -1,3 +1,4 @@
+import {canReadPost} from "../../services/postAudience";
 import {drainAdministrationNotices} from "../../jobs/administrationNotices";
 import type { Database, Statement } from "../../types";
 /** Enqueue within the same batch/transaction as the authoritative change. */
@@ -110,6 +111,10 @@ export async function drainDeliveries(
         writes.push(notice(delivery));
         done = true;
       } else if (job.kind.startsWith("promotion:")) {
+        const revision = await db
+          .prepare("SELECT revision FROM colleges WHERE id=? LIMIT 1")
+          .bind(job.college_id)
+          .first<{ revision: number }>();
         const event = await db
           .prepare(
             "SELECT data FROM events WHERE college_id=? AND id=? LIMIT 1",
@@ -129,10 +134,6 @@ export async function drainDeliveries(
         )
           done = true;
         else {
-          const revision = await db
-            .prepare("SELECT revision FROM colleges WHERE id=? LIMIT 1")
-            .bind(job.college_id)
-            .first<{ revision: number }>();
           const count = await db
             .prepare(
               "SELECT count(*) n FROM registrations WHERE college_id=? AND event_id=? AND status='registered'",
@@ -282,8 +283,8 @@ export async function drainDeliveries(
                 take,
               ];
         const rows = job.audience_kind === "followers"
-          ? (await db.prepare("SELECT 0 AS id,user_id FROM follows WHERE college_id=? AND club_id=? AND user_id>? AND created_at<=? ORDER BY user_id LIMIT ?")
-              .bind(job.college_id,job.club_id,job.cursor_id || "",job.created_at,take).all<{id:number;user_id:string}>()).results
+          ? (await db.prepare(`SELECT 0 AS id,f.user_id FROM follows f JOIN events e ON e.college_id=f.college_id AND e.club_id=f.club_id AND e.id=? WHERE f.college_id=? AND f.club_id=? AND f.user_id>? AND f.created_at<=? AND ${canReadPost("e","f.user_id")} ORDER BY f.user_id LIMIT ?`)
+              .bind(job.event_id,job.college_id,job.club_id,job.cursor_id || "",job.created_at,take).all<{id:number;user_id:string}>()).results
           : job.audience_kind.startsWith("user:")
           ? cursor < 0
             ? [{ id: 0, user_id: job.audience_kind.slice(5) }]

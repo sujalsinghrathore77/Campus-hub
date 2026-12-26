@@ -1,3 +1,5 @@
+import {restrictAnnouncementNotices} from "./postAudience";
+import {readCollegeProfile,profileWrites} from "./adminProfile";
 import type { Account, Database, Env, Identity, Statement } from "../types";
 import { assert, HttpError } from "../http/errors";
 import { enqueueAdministrationNotice } from "../jobs/administrationNotices";
@@ -106,6 +108,7 @@ export async function collegeSettings(
     "Review the permitted college domains.",
   );
   return {
+    ...await readCollegeProfile(db,college),
     revision: Number(r?.revision ?? 0),
     domains: domains.map((x) => x.domain),
     expiryDays: Number(r?.expiry_days ?? 3),
@@ -174,7 +177,7 @@ export async function noticePage(
       id,
     );
   const [events, system, bookings] = await Promise.all([
-    query("notifications", "event", "user_id=?", [a.id]),
+    query("notifications", "event", `user_id=? AND ${restrictAnnouncementNotices("notifications")} AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.college_id=notifications.college_id AND q.id=json_extract(notifications.data,'$.questionId') AND json_extract(q.data,'$.adminRemovalReason') IS NOT NULL)`, [a.id]),
     query("system_notifications", "system", "user_id=?", [a.id]),
     query(
       "booking_notices",
@@ -383,8 +386,8 @@ export async function administrationCommand(
   assert(
     c &&
       Object.hasOwn(fields, c.kind) &&
-      Object.keys(c).length === fields[c.kind].length &&
-      Object.keys(c).every((k) => fields[c.kind].includes(k)),
+      Object.keys(c).filter(k=>k!=="profile").length === fields[c.kind].length &&
+      Object.keys(c).every((k) => (fields[c.kind].includes(k)||(c.kind==="settings"&&k==="profile"))),
     400,
     "VALIDATION",
     "Use only the supported settings fields.",
@@ -453,6 +456,7 @@ export async function administrationCommand(
           .bind(guard, a.collegeId, college!.revision),
       ];
     let subject = "college";
+    const priorSettings=c.kind==="settings"?await collegeSettings(db,a.collegeId):null;
     if (c.kind === "club") {
       assert(
         ["verify", "reject"].includes(c.decision) &&
@@ -625,6 +629,7 @@ export async function administrationCommand(
             .bind(a.collegeId, c.userId),
         );
     } else {
+      if(c.profile) writes.push(...profileWrites(db,a,c.profile));
       let legacyPolicy: unknown;
       try {
         legacyPolicy = JSON.parse(env.BOOKING_REMINDER_MINUTES ?? "[60,15]");
@@ -685,8 +690,12 @@ export async function administrationCommand(
         a.collegeId,
         ...c.domains.map((d) => "%@" + d),
       );
+      // Production checks verified existing staff directly. Keep the domain
+      // guard on changes to the allowlist, but let those admins edit metadata.
+      const sameDomains = env.productionInviteRequired && priorSettings?.domains.length === c.domains.length &&
+        c.domains.every(domain => priorSettings.domains.includes(domain));
       assert(
-        admins,
+        admins || sameDomains,
         409,
         "LAST_ADMIN_DOMAIN",
         "Keep an allowed domain for at least one active super admin.",
@@ -743,6 +752,7 @@ export async function administrationCommand(
                 }
               : c.kind === "settings"
                 ? {
+                    before:priorSettings,after:{profile:c.profile??priorSettings?.profile,domains:c.domains,expiryDays:c.expiryDays,reminderMinutes:c.reminderMinutes},
                     domains: c.domains,
                     expiryDays: c.expiryDays,
                     reminderMinutes: c.reminderMinutes,
@@ -930,6 +940,9 @@ export async function deleteAccount(
         .prepare("DELETE FROM system_notifications WHERE user_id=?")
         .bind(identity.id),
       db.prepare("DELETE FROM notice_reads WHERE user_id=?").bind(identity.id),
+      ...(env.productionInviteRequired
+        ? [db.prepare("DELETE FROM student_registration WHERE user_id=?").bind(identity.id)]
+        : []),
       db
         .prepare("DELETE FROM member_profiles WHERE user_id=?")
         .bind(identity.id),

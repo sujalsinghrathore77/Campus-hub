@@ -1,5 +1,5 @@
-import {roster} from "../records/service";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   Link,
   useNavigate,
@@ -25,6 +25,8 @@ import { scope, type WorkflowView } from "../../services/workflow/engine";
 import { freshKey, useWorkflow, ist } from "./WorkflowScreens";
 import { StaffSheet } from "./StaffChrome";
 import type { ScheduleBlock } from "../../data/models";
+import type { AvailabilityResponse } from "../../services/contracts/availability";
+import { approvalVenues, assignmentHelp, facultyWithoutAssignments, freeIntervals, unassignedFaculty } from "./facultyCalendar";
 import "./faculty.css";
 
 export const pendingFor = (v: WorkflowView) =>
@@ -32,7 +34,7 @@ export const pendingFor = (v: WorkflowView) =>
     (b) =>
       b.status === "pending" &&
       b.ownerId !== v.actor.id &&
-      b.chain[b.step]?.role === v.actor.role &&
+      b.chain[b.step]?.role === v.actor.role && (!b.assignedReviewer || b.assignedReviewer===v.actor.id) &&
       scope(v.actor, b),
   );
 const dateLabel = (date: string, options: Intl.DateTimeFormatOptions) =>
@@ -44,69 +46,112 @@ function useDay(venue: string, date: string, clock: string) {
   const [result, set] = useState<{
     key: string;
     blocks: ScheduleBlock[];
+    hours?: AvailabilityResponse["hours"];
     error?: string;
   }>();
+  const [attempt,setAttempt]=useState(0);
   const key = venue + "/" + date;
+  const demoClock=sharedMode ? null : clock;
   useEffect(() => {
+    if(!venue || !date) return;
     let active = true;
-    if (venue && date)
-      loadAvailability(venue, date, Date.parse(clock))
-        .then((r) => {
-          if (active) set({ key, blocks: r.blocks });
-        })
-        .catch((e) => {
-          if (active) set({ key, blocks: [], error: e.message });
-        });
+    let controller:AbortController|undefined;
+    async function load() {
+      if(controller) return;
+      controller=new AbortController();
+      const timeout=AbortSignal.timeout(8_000);
+      try {
+        if(demoClock!==null) {
+          const result=await loadAvailability(venue,date,Date.parse(demoClock));
+          if(active) set({key,blocks:result.blocks});
+        } else {
+          const result=await request<AvailabilityResponse>("/api/bookings/availability?"+new URLSearchParams({venueId:venue,date}),
+            undefined,false,AbortSignal.any([controller.signal,timeout]));
+          if(active) set({key,blocks:result.blocks,hours:result.hours});
+        }
+      } catch(error) {
+        if(active) set({key,blocks:[],error:timeout.aborted?"Availability took too long to load.":(error as Error).message});
+      } finally {
+        controller=undefined;
+      }
+    }
+    void load();
+    const events=demoClock===null ? ["focus","campusevent:booking-write"] : [];
+    for(const event of events) window.addEventListener(event,load);
+    const timer=demoClock===null ? window.setInterval(()=>{if(!document.hidden) void load();},30_000) : undefined;
     return () => {
       active = false;
+      controller?.abort();
+      clearInterval(timer);
+      for(const event of events) window.removeEventListener(event,load);
     };
-  }, [key, venue, date, clock]);
-  return result?.key === key ? result : undefined;
+  }, [key,venue,date,demoClock,attempt]);
+  return {day:result?.key===key ? result : undefined,retry:()=>{set(undefined);setAttempt(n=>n+1);}};
+}
+function FacultyVenueChips({options,venue,select}:{options:{id:string;name:string}[];venue:string;select:(id:string)=>void}) {
+  const strip=useRef<HTMLDivElement>(null);
+  const [scroll,setScroll]=useState({previous:false,next:false});
+  const measure=()=>{
+    const el=strip.current;
+    if(el) setScroll({previous:el.scrollLeft>2,next:el.scrollLeft+el.clientWidth<el.scrollWidth-2});
+  };
+  useEffect(()=>{
+    if(!strip.current) return;
+    const observer=new ResizeObserver(measure);
+    observer.observe(strip.current);
+    measure();
+    return ()=>observer.disconnect();
+  },[options.length]);
+  const move=(direction:number)=>strip.current?.scrollBy({left:direction*(strip.current.clientWidth-28),behavior:"smooth"});
+  const chips=<div ref={strip} onScroll={measure} className="faculty-chips" role="group" aria-label="Venues">
+      {options.map(x=><button type="button" key={x.id} className={"chip "+(x.id===venue?"selected":"")}
+        aria-pressed={x.id===venue} onClick={()=>select(x.id)}>{x.name}</button>)}
+    </div>;
+  if(!sharedMode) return chips;
+  return <div className="faculty-venue-scroll">{chips}
+    {(scroll.previous||scroll.next)&&<div className="faculty-venue-arrows">
+      {scroll.previous&&<button className="icon-button" aria-label="Show earlier venues" onClick={()=>move(-1)}><ChevronLeft size={16}/></button>}
+      {scroll.next&&<button className="icon-button" aria-label="Show more venues" onClick={()=>move(1)}><ChevronRight size={16}/></button>}
+    </div>}
+  </div>;
 }
 export function FacultyCalendar() {
   const v = useWorkflow().view!;
   const firstPending = pendingFor(v)
     .filter((b) => b.date >= v.window.min && b.date <= v.window.max)
     .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)[0];
-  const [venue, setVenue] = useState(
-      firstPending?.venueId ?? venues[0]?.id ?? "",
+  const options=sharedMode ? v.venues : venues;
+  const [selectedVenue, setVenue] = useState(
+      firstPending?.venueId ?? options[0]?.id ?? "",
     ),
     [date, setDate] = useState(firstPending?.date ?? v.window.min);
-  const day = useDay(venue, date, v.serverTime),
+  const venue=options.find(x=>x.id===selectedVenue)?.id??options[0]?.id??"";
+  const {day,retry} = useDay(venue, date, v.serverTime),
     requests = pendingFor(v).filter(
       (b) => b.venueId === venue && b.date === date,
     );
-  const hours = v.venues.find((x) => x.id === venue)?.hours ?? hoursFor(venue),
+  const hours = day?.hours ?? v.venues.find((x) => x.id === venue)?.hours ?? hoursFor(venue),
     start = Math.min(hours.opens, ...(day?.blocks ?? []).map((b) => b.start)),
     end = Math.max(hours.closes, ...(day?.blocks ?? []).map((b) => b.end));
   return (
-    <section className="workflow-body faculty">
+    <section className={"workflow-body faculty"+(sharedMode?" faculty-live-calendar":"")}>
       <div className="faculty-calendar-head">
-        <div>
+        {!sharedMode && <div>
           <Badge>
             {v.actor.role === "hod" ? "HOD" : "Faculty coordinator"}
           </Badge>
           <h1>Calendar</h1>
-        </div>
+        </div>}
         <Link
           className="button"
           to={"/workflow/book?" + new URLSearchParams({ venue, date })}
         >
-          + Book venue
+          {sharedMode?"+ Book a venue":"+ Book venue"}
         </Link>
       </div>
-      <div className="faculty-chips" aria-label="Venues">
-        {venues.map((x) => (
-          <button
-            className={"chip " + (x.id === venue ? "selected" : "")}
-            aria-pressed={x.id === venue}
-            key={x.id}
-            onClick={() => setVenue(x.id)}
-          >
-            {x.name}
-          </button>
-        ))}
-      </div>
+      {sharedMode&&facultyWithoutAssignments(v)&&<Card><p>{unassignedFaculty}</p></Card>}
+      {!venue&&sharedMode ? <Card><p>No venues are available in your booking scope.</p></Card> : <>
+      <FacultyVenueChips options={options} venue={venue} select={setVenue}/>
       <label>
         Choose date
         <input
@@ -158,12 +203,16 @@ export function FacultyCalendar() {
         </button>
       </div>
       {day?.error ? (
-        <p role="alert">{day.error}</p>
+        <Card><p role="alert">{day.error}</p>{sharedMode&&<button className="button secondary" onClick={retry}>Try again</button>}</Card>
       ) : !day ? (
-        <p role="status">Loading availability…</p>
+        sharedMode ? <Card className="faculty-availability-loading"><p role="status">Loading availability…</p>
+          <div className="lead-booking-skeleton" aria-hidden="true"/></Card> : <p role="status">Loading availability…</p>
+      ) : sharedMode && !day.blocks.length ? (
+        <Card><p>No bookings for this venue on this day.</p>
+          <p className="muted">Available during opening hours · {formatRange(hours.opens,hours.closes)} IST</p></Card>
       ) : (
-        <Card
-          className="faculty-timeline"
+        <section
+          className="card faculty-timeline"
           aria-label="Day schedule, India Standard Time"
         >
           <div>
@@ -203,12 +252,25 @@ export function FacultyCalendar() {
               );
             })}
           </div>
-        </Card>
+        </section>
       )}
-      <small>
+      {sharedMode ? <>
+        <ul className="faculty-legend" aria-label="Availability legend">
+          <li data-kind="free">Available</li><li data-kind="held">Held · pending approval</li>
+          <li data-kind="booked">Confirmed · reserved</li><li data-kind="blocked">Blocked · official event or exam</li>
+        </ul>
+        <small>Times in IST</small>
+        {day && !day.error && !!day.blocks.length && <ul className="faculty-day-details" aria-label="Time slots">
+          {[...freeIntervals(hours,day.blocks).map(slot=>({...slot,kind:"free",label:"Available"})),
+            ...day.blocks.map(slot=>({...slot,label:slot.kind==="held"?"Held":slot.kind==="booked"?"Confirmed":slot.label}))
+          ].sort((a,b)=>a.start-b.start).map((slot,i)=><li key={i} data-kind={slot.kind}>
+            <strong>{slot.label}</strong><span>{formatRange(slot.start,slot.end)}</span>
+          </li>)}
+        </ul>}
+      </> : <small>
         Held – pending approval · Confirmed – reserved · Blocked – official
         event or exam · Times in IST
-      </small>
+      </small>}
       <Card>
         <h2>
           {requests.length} {requests.length === 1 ? "request" : "requests"}{" "}
@@ -221,6 +283,7 @@ export function FacultyCalendar() {
         ))}
         {!requests.length && <p>No reviews for this venue on this day.</p>}
       </Card>
+      </>}
     </section>
   );
 }
@@ -245,7 +308,7 @@ export function FacultyBook() {
     [end, to] = useState("12:00"),
     [saved, setSaved] = useState(""),
     [message, setMessage] = useState("");
-  const day = useDay(venue, date, v.serverTime),
+  const {day,retry} = useDay(venue, date, v.serverTime),
     selected = v.venues.find((x) => x.id === venue),
     s = decimal(start),
     e = decimal(end),
@@ -387,6 +450,7 @@ export function FacultyBook() {
                   : "Choose valid times")}
         </Badge>
       </div>
+      {sharedMode&&day?.error&&<button type="button" className="button secondary" onClick={retry}>Try again</button>}
       <div className="faculty-pair">
         <label>
           Expected attendees
@@ -556,7 +620,7 @@ export function FacultyHistory() {
         ))
       ) : (
         <Card>
-          {tab === "decisions"
+          {sharedMode && facultyWithoutAssignments(v) ? <p>{unassignedFaculty}</p> : tab === "decisions"
             ? "Your approvals and declines will appear here after you review a request."
             : "Venue requests you submit will appear here with their current approval step."}
         </Card>
@@ -570,10 +634,6 @@ export function FacultyHistory() {
   );
 }
 
-export function useMentees(role:string){
- const [total,set]=useState(0),[error,fail]=useState("");
- useEffect(()=>{let active=true;if(role==="faculty")roster().then(r=>active&&set(r.total)).catch(e=>active&&fail(e.message));return()=>{active=false}},[role]);return {total:role==="faculty"?total:0,error};
-}
 export function StaffProfile({
   role,
   view,
@@ -643,6 +703,10 @@ export function StaffProfile({
     ).length ?? 0;
   const faculty = role === "faculty";
   const department = profile?.department || view?.actor.departments.join(", ");
+  const coordinated=sharedMode ? (view?.coordinatedClubs ?? []).map(c=>c.name).join(", ")
+    : clubs.filter(c=>view?.actor.clubIds.includes(c.id)).map(c=>c.name).join(", ");
+  const assignedVenues=view ? (sharedMode ? approvalVenues(view) : view.venues.filter(v=>v.steps.some(s=>s.role===role)))
+    .map(v=>v.name).join(", ") : "";
   return (
     <section className={"workflow-body faculty"+(faculty?" faculty-profile":"")}>
       {error && <p role="alert">{error}</p>}
@@ -666,7 +730,7 @@ export function StaffProfile({
           </div>
         </div>
         <div style={faculty ? undefined : {display:"contents"}} className="profile-role-list"><Badge>{label}</Badge>
-        {role === "faculty" && !!view?.actor.clubIds.length && (
+        {role === "faculty" && (sharedMode ? !!coordinated : !!view?.actor.clubIds.length) && (
           <Badge>Club coordinator</Badge>
         )}
         {mentees > 0 && <Badge>Mentor</Badge>}</div>
@@ -687,20 +751,16 @@ export function StaffProfile({
         <h2>Responsibilities</h2>{["hod","super-admin"].includes(role)&&<Link to="/workflow/assignments">Assign mentors</Link>}
         <p>
           <span>Clubs coordinated</span>{faculty ? null : " · "}<span>
-          {clubs
-            .filter((c) => view?.actor.clubIds.includes(c.id))
-            .map((c) => c.name)
-            .join(", ") || "None assigned"}
+          {coordinated || "None assigned"}
           </span>
         </p>
         <p>
           <span>Venues in my approval chain</span>{faculty ? null : " · "}<span>
-          {view?.venues
-            .filter((v) => v.steps.some((s) => s.role === role))
-            .map((v) => v.name)
-            .join(", ") || "None assigned"}
+          {assignedVenues || "None assigned"}
           </span>
         </p>
+        {sharedMode && faculty && (!coordinated || !assignedVenues) &&
+          <p className="faculty-assignment-help">{view&&facultyWithoutAssignments(view)?unassignedFaculty:assignmentHelp}</p>}
         {role === "faculty" || role === "hod" ? (
           <Link to="/workflow/attendance">
             <span>Attendance lists to confirm</span>{faculty ? null : " · "}<span>{listCount}</span>
@@ -732,14 +792,14 @@ export function StaffProfile({
           </Link>
         ))}
       </Card>
-      {sharedMode ? (
+      {sharedMode ? (view ? null : (
         <a
           className="button secondary"
           href="/signout-with-chatgpt?return_to=/sign-in"
         >
           Sign out
         </a>
-      ) : (
+      )) : (
         <Link
           className="button secondary"
           to="/workspace"

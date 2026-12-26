@@ -41,7 +41,8 @@ export async function controlledSetup(db: Database, raw: string | undefined) {
     "CONFIGURATION",
     "Server-side college setup is invalid.",
   );
-  for (const a of config!.assignments ?? []) {
+  const managed=await db.prepare("SELECT 1 FROM admin_revisions WHERE college_id=?").bind(config!.collegeId).first();
+  for (const a of managed?[]:config!.assignments ?? []) {
     assert(
       typeof a.userId === "string" &&
         typeof a.email === "string" &&
@@ -117,7 +118,7 @@ export async function controlledSetup(db: Database, raw: string | undefined) {
     });
     await db
       .prepare(
-        "INSERT INTO venue_resources(college_id,id,name,data,opens_minutes,closes_minutes,increment_minutes,approval_chain) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(college_id,id) DO UPDATE SET name=excluded.name,data=excluded.data,opens_minutes=excluded.opens_minutes,closes_minutes=excluded.closes_minutes,increment_minutes=excluded.increment_minutes,approval_chain=excluded.approval_chain WHERE venue_resources.data!=excluded.data",
+        "INSERT INTO venue_resources(college_id,id,name,data,opens_minutes,closes_minutes,increment_minutes,approval_chain) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(college_id,id) DO UPDATE SET name=excluded.name,data=excluded.data,opens_minutes=excluded.opens_minutes,closes_minutes=excluded.closes_minutes,increment_minutes=excluded.increment_minutes,approval_chain=excluded.approval_chain WHERE venue_resources.data!=excluded.data AND NOT EXISTS(SELECT 1 FROM admin_resources ar WHERE ar.college_id=venue_resources.college_id AND ar.venue_id=venue_resources.id)",
       )
       .bind(
         config!.collegeId,
