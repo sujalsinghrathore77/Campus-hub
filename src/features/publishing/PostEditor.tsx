@@ -21,6 +21,7 @@ import { Badge, Button, Card } from "../../components/ui";
 import { blankDetails, blankInput, clubs } from "../../data/communityFixtures";
 import type { EventPost, PostInput } from "../../data/models";
 import {
+  acceptsRegistrations,
   canManage,
   community,
   inputFromEvent,
@@ -33,12 +34,19 @@ import {
 import { AccessDenied } from "../clubs/AccessDenied";
 import { EventCard } from "../events/EventCard";
 import { Field } from "./EditorField";
+import { RegistrationEditorRoute, registrationLabel } from "./RegistrationEditor";
 import { PostDetailsStep } from "./PostDetailsStep";
 import { PosterImage } from "./PosterImage";
 import { useUnsavedChanges } from "./useUnsavedChanges";
 import { sharedPostIssues, type PostIssue } from "./postValidation";
 const steps = ["details", "poster", "confirm"] as const;
 export function PostEditor({ show }: { show: Show }) {
+  const [query] = useSearchParams();
+  return sharedMode && query.get("registration")==="1"
+    ? <RegistrationEditorRoute show={show}/>
+    : <PublishingEditor show={show}/>;
+}
+function PublishingEditor({ show }: { show: Show }) {
   const posterUploads = !sharedMode || session?.posterUploads === true;
   const { eventId } = useParams();
   const { state } = useCommunity();
@@ -70,6 +78,7 @@ export function PostEditor({ show }: { show: Show }) {
   const [checked, setChecked] = useState(false);
   const unsavedDialog = useUnsavedChanges(
     JSON.stringify(values) !== savedValues || busy,
+    sharedMode,
   );
   const lock = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -119,7 +128,7 @@ export function PostEditor({ show }: { show: Show }) {
     setValues((v) => {
       const next = { ...v, [key]: value };
       const start = (input:PostInput) => Date.parse(input.eventDate+"T"+input.startTime+":00+05:30");
-      if (!announcement && (key === "eventDate" || key === "startTime") && Number.isFinite(start(next))) {
+      if (acceptsRegistrations(next) && (key === "eventDate" || key === "startTime") && Number.isFinite(start(next))) {
         if (!v.registrationClosesAt || Date.parse(v.registrationClosesAt) === start(v)) next.registrationClosesAt = new Date(start(next)).toISOString();
         if (!v.registrationOpensAt) next.registrationOpensAt = event.details.createdAt;
       }
@@ -354,6 +363,9 @@ export function PostEditor({ show }: { show: Show }) {
           eyebrow={club.name}
           back="/club"
         />
+        {sharedMode && record && !record.details.leadArchivedAt && <Link className="button link-button" to="?registration=1">
+          {registrationLabel(record)}
+        </Link>}
         <div className="editor-stepper" aria-label="Publishing steps">
           {steps.map((s, i) => (
             <button

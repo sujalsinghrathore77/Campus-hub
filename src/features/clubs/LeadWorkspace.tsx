@@ -1,3 +1,4 @@
+import { acceptsRegistrations } from "../events/eventQueries";
 import {BookingBell} from "../notifications/BookingBell";
 import { useLeadVolunteerRoles, volunteering } from "../../services/volunteering/client";
 import { useState, useEffect, useRef } from "react";
@@ -134,7 +135,7 @@ export function LeadWorkspace({ show }: { show: Show }) {
     .filter(
       (e) =>
         e.details.status === "published" &&
-        (!sharedMode || e.details.postKind!=="announcement") &&
+        (!sharedMode || acceptsRegistrations(e.details)) &&
         (!sharedMode || !e.details.leadArchivedAt) &&
         Date.parse(
           e.details.eventDate +
@@ -364,13 +365,13 @@ export function LeadWorkspace({ show }: { show: Show }) {
                   {sharedMode ? <div className="lead-event-card-actions"><small>{club?.name}</small>
                     <LeadEventActions event={e} now={now} show={show}/></div> : <small>{club?.name}</small>}
                 </div>
-                {sharedMode && <small>{e.details.postKind==="announcement"?"Announcement":"Event with registration"}</small>}
+                {sharedMode && <small>{acceptsRegistrations(e.details)?"Event with registration":"Announcement"}</small>}
                 <h2>{e.title}</h2>
                 <p>
                   {e.details.eventDate && new Date(e.details.eventDate+"T12:00:00+05:30")
                     .toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short"})}
-                  {e.details.eventDate && (e.details.postKind!=="announcement" || e.venue) ? " · " : ""}
-                  {e.details.postKind==="announcement" ? e.venue : e.details.venueName||"Venue to be confirmed"}
+                  {e.details.eventDate && (acceptsRegistrations(e.details) || e.venue) ? " · " : ""}
+                  {!acceptsRegistrations(e.details) ? e.venue : e.details.venueName||"Venue to be confirmed"}
                 </p>
                 {e.details.linkedBookingId && (
                   <Badge tone="green">Venue confirmed</Badge>
@@ -378,7 +379,7 @@ export function LeadWorkspace({ show }: { show: Show }) {
                 {e.details.status === "draft" ? (
                   <p>{sharedMode ? "Finish the post details, then publish. A poster is optional." : "Add a description and poster, then publish."}</p>
                 ) : (
-                  e.details.postKind==="announcement" ? null : stats(e)
+                  acceptsRegistrations(e.details) ? stats(e) : null
                 )}
                 {!sharedMode && links(e)}
               </Card>

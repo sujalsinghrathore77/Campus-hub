@@ -217,11 +217,14 @@ export function clearSharedSession() {
 }
 export async function refreshShared(force=false) {
   const target = /\/(?:events|club\/posts)\/([^/]+)/.exec(location.pathname)?.[1]??"";
-  if (!force && reload?.target===target) return reload.work;
+  const registration = location.pathname.startsWith("/club/posts/") && new URLSearchParams(location.search).has("registration");
+  const routeKey = registration ? target + "?registration" : target;
+  if (!force && reload?.target===routeKey) return reload.work;
   reload?.controller.abort();
   const controller=new AbortController(), signal=controller.signal;
   const work = (async () => {
     const params = new URLSearchParams(target ? { eventId:target } : {});
+    if (registration) params.set("registration","1");
     const initial=await request<SharedSession>(`/api/session?${params}`,undefined,false,signal);
     if(signal.aborted) return;
     installSession(initial);
@@ -237,7 +240,7 @@ export async function refreshShared(force=false) {
       installSession(part,true);
     }
   })().catch(error=>{if(!signal.aborted) throw error;});
-  reload={target,controller,work};
+  reload={target:routeKey,controller,work};
   try {
     await work;
   } finally {
@@ -257,6 +260,8 @@ export async function loadMoreShared(detailOffset?: number) {
     location.pathname,
   )?.[1];
   if (eventId) params.set("eventId", eventId);
+  if (location.pathname.startsWith("/club/posts/") && new URLSearchParams(location.search).has("registration"))
+    params.set("registration","1");
   const page=await request<SharedSession>(`/api/session?${params}`);
   if (scope===readScope() && page.state.revision>=Number(session?.state.revision??0)) installSession(page,true);
 }
@@ -270,6 +275,8 @@ export const serverNow = () =>
 const mutations = new Set([
   "createDraft",
   "saveDraft",
+  "configureRegistration",
+  "setRegistrationState",
   "publish",
   "lifecycle",
   "applyVolunteer",
@@ -294,6 +301,8 @@ const mutations = new Set([
 type AsyncMethods =
   | "createDraft"
   | "saveDraft"
+  | "configureRegistration"
+  | "setRegistrationState"
   | "publish"
   | "lifecycle"
   | "applyVolunteer"
@@ -342,7 +351,7 @@ export function communityFacade(
             body,
             true,
           );
-          if ((key === "createDraft" || key === "saveDraft" || key === "publish") && session && scope === readScope()) {
+          if ((key === "createDraft" || key === "saveDraft" || key === "configureRegistration" || key === "setRegistrationState" || key === "publish") && session && scope === readScope()) {
             const event = value.result as SharedSession["state"]["events"][number];
             // Install the committed server response before revalidating the feed.
             const events = session.state.events;

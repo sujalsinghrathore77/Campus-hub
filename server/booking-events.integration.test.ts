@@ -47,6 +47,21 @@ it("enforces venue capacity, immutable place/time, ownership and client flag rej
  for(const user of ["lead-b","student-a"])for(const op of ["saveDraft","publish"] as const)await expect(mutateCommunity(db,account(user),op,op==="saveDraft"?[e.id,input,e.details.revision]:[e.id],crypto.randomUUID())).rejects.toMatchObject({code:"PERMISSION"});
  await mutateCommunity(db,account("lead-a"),"saveDraft",[e.id,{...input,venueConfirmed:true,linkedBookingId:"forged",venueState:"changed"},e.details.revision],crypto.randomUUID());const saved=await event(id);expect(saved.details.linkedBookingId).toBe(id);expect(saved.details.venueState).toBeUndefined();expect((saved as unknown as {venueConfirmed?:boolean}).venueConfirmed).toBeUndefined();
 });
+it("edits registration without unlinking or rescheduling an approved venue booking",async()=>{
+ const id=await confirm(),initial=await publish(id);
+ const before=await booking(id);
+ const configure=(settings:object)=>mutateCommunity(db,account("lead-a"),"configureRegistration",
+   [initial.id,settings,initial.details.revision],crypto.randomUUID());
+ await expect(configure({startTime:"17:00"})).rejects.toMatchObject({status:400});
+ await configure({capacity:40,waitlistEnabled:true});
+ const current=await event(id);
+ expect(current.details).toMatchObject({linkedBookingId:id,bookingId:initial.details.bookingId,
+   eventDate:before.date,startTime:"16:00",endTime:"18:00",capacity:40,waitlistEnabled:true});
+ const restored=await mutateCommunity(db,account("lead-a"),"configureRegistration",
+   [initial.id,{capacity:null},current.details.revision],crypto.randomUUID()) as EventPost;
+ expect(restored.details.capacity).toBe(before.attendees);
+ expect(await booking(id)).toEqual(before);
+});
 it.each(["cancel","override"])("%s cascades once while preserving registrations and blocking new ones",async action=>{
  const id=await confirm(),e=await publish(id);await mutateCommunity(db,account("student-a"),"register",[e.id,true],crypto.randomUUID());const b=await booking(id);
  const c:WorkflowCommand=action==="cancel"?{kind:"cancel",key:crypto.randomUUID(),id,expectedRevision:b.revision,reason:"Venue is needed for an official examination"}:{kind:"block",key:crypto.randomUUID(),venueId:b.venueId,date:b.date,start:b.start,end:b.end,label:"Semester exam",reason:"Venue is needed for an official examination",override:true,affected:[b.id+"@"+b.revision]};

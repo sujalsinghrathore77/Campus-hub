@@ -123,6 +123,8 @@ export interface EventDetails {
   volunteerHours: number | null;
   volunteerCertificate: boolean;
   registrationsClosed: boolean;
+  registrationEnabled?: true;
+  registrationsPaused?: true;
   cancellationReason: string;
   pinnedQuestionId: string | null;
   seedInterestedCount: number;
@@ -147,6 +149,7 @@ export type PostInput = Pick<CampusEvent, "title"> &
   Pick<
     EventDetails,
     | "postKind"
+    | "registrationEnabled"
     | "announcementAudience"
     | "category"
     | "caption"

@@ -1,11 +1,11 @@
 import {RealVolunteerRoles} from '../volunteering/RealVolunteering';
-import { sharedMode } from "../../services/shared/runtime";
+import { serverNow, session, sharedMode } from "../../services/shared/runtime";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import { PageHeader, type Show } from "../../components/communityUI";
 import { Card } from "../../components/ui";
 import { historicalSrujana } from "../../data/communityFixtures";
-import { canManage, community } from "../../services/communityService";
+import { acceptsRegistrations, canManage, community, eventEnded } from "../../services/communityService";
 import { EventCard } from "./EventCard";
 export function HistoricalSample({ show }: { show: Show }) {
   if (sharedMode)
@@ -23,6 +23,7 @@ export function HistoricalSample({ show }: { show: Show }) {
         eyebrow="Historical sample · not an upcoming event"
       />
       <div className="feed">
+
         <EventCard event={historicalSrujana} show={show} preview />
       </div>
     </div>
@@ -68,6 +69,11 @@ export function EventDetail({ show, studentPolish = false }: { show: Show; stude
         </p>
       )}
       <div className="feed">
+        {sharedMode && session?.bookingRole === "super-admin" && !preview && !leadView &&
+          event.details.status === "published" && !eventEnded(event,serverNow()) &&
+          <Link className="button link-button" to={`/club/posts/${encodeURIComponent(event.id)}/edit?registration=1`}>
+            {acceptsRegistrations(event.details) ? "Manage registration" : "Add registration"}
+          </Link>}
         <EventCard
           event={state.events.find((e) => e.id === event!.id)!}
           show={show}

@@ -253,9 +253,18 @@ it("activates only valid Gmail club invitations and removes access on the existi
     const asset=await image.json();
     expect((await call("/api/assets/"+asset.id,{headers})).status).toBe(200);
     expect((await write("publish",[announcement])).status).toBe(200);
+    const settings={
+      eventDate:new Date(Date.now()+7*86400000).toISOString().slice(0,10),startTime:"17:00",
+      registrationOpensAt:new Date(Date.now()-60000).toISOString(),registrationClosesAt:new Date(Date.now()+86400000).toISOString(),
+    };
+    const enabled=await write("configureRegistration",[announcement,settings,3]);
+    expect(enabled.status).toBe(200);
+    expect((await enabled.json()).result.details).toMatchObject({posterId:asset.id,registrationEnabled:true});
+    expect((await write("setRegistrationState",[announcement,"pause",4])).status).toBe(200);
     expect((await login()).headers.get("location")).toBe("/club/overview");
     expect((await action({action:"remove-lead",id:leader.id,scope:"club-a"})).status).toBe(200);
     vi.mocked(firebaseIdentity).mockResolvedValue(leader);
+    expect((await write("setRegistrationState",[announcement,"reopen",5])).status).toBe(403);
     expect((await call("/api/volunteering/roles?manage=1&clubId=club-a",{headers})).status).toBe(403);
     expect((await draft(clubA.id)).status).toBe(403);
     expect((await call("/api/assets/"+asset.id,{headers})).status).toBe(404);

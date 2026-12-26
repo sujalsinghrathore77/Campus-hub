@@ -316,3 +316,90 @@ for (const width of [358,390,1280]) test(`real publishing and session recovery a
     await studentContext.close();
   }
 });
+
+for (const width of [390,1280]) test(`add registration to the same published post at ${width}px`,async({browser,baseURL},info)=>{
+  test.skip(info.project.name === "device-local" || (info.project.name === "audit-webkit" && width !== 390));
+  test.setTimeout(60_000);
+  const device = width === 1280 ? {} : info.project.name === "audit-webkit" ? devices["iPhone 13"] : devices["Pixel 7"];
+  const options = {...device,baseURL,viewport:{width,height:844}};
+  const leadContext = await browser.newContext(options), studentContext = await browser.newContext(options);
+  const lead = await leadContext.newPage(), student = await studentContext.newPage();
+  const title = "Same post registration " + width + " " + info.project.name;
+  const content = "The original announcement and its poster remain on the shared link.";
+  try {
+    await lead.goto("/__preview/workspace");
+    await lead.getByRole("button",{name:/Club lead Isha/}).click();
+    await lead.getByRole("button",{name:"Announcement",exact:true}).click();
+    await lead.getByLabel("Title",{exact:true}).fill(title);
+    await lead.getByLabel("Description",{exact:true}).fill(content);
+    await lead.getByRole("button",{name:/Next: poster/}).click();
+
+    const {encode} = await import("fast-png");
+    const image = Buffer.from(encode({width:20,height:10,data:new Uint8Array(20*10*4).fill(220)}));
+    await lead.getByLabel("Poster alt text").fill("Original club poster");
+    await lead.locator('input[type=file]').setInputFiles({name:"club.png",mimeType:"image/png",buffer:image});
+    await expect(lead.getByRole("img",{name:"Original club poster"}).first()).toBeVisible();
+    await lead.getByRole("button",{name:/Next: publish confirmation/}).click();
+    await lead.getByRole("button",{name:"Publish to college feed"}).click();
+    await expect(lead.getByRole("heading",{name:"Posted. Students can now see it."})).toBeVisible();
+
+    const posterRequest = () => student.waitForResponse(response => /\/api\/assets\//.test(response.url()) && response.status() === 200);
+    const initialPoster = posterRequest();
+    await student.goto("/__preview/workspace");
+    await student.getByRole("button",{name:/Student Asha/}).click();
+    const card = student.locator(".social-event-card").filter({hasText:title});
+    const href = await card.getByRole("link",{name:title}).getAttribute("href");
+    expect(href).toMatch(/^\/events\//);
+    await expect(card.getByRole("button",{name:/register/i})).toHaveCount(0);
+    const poster = new URL((await initialPoster).url()).pathname;
+    await expect(card.getByRole("img",{name:"Original club poster"})).toBeVisible();
+
+    await lead.getByRole("button",{name:"Close dialog"}).click();
+    await lead.getByRole("navigation",{name:"Club navigation"}).getByText("Events",{exact:true}).click();
+    await lead.getByRole("button",{name:"Actions for "+title}).click();
+    await lead.getByRole("link",{name:"Add registration",exact:true}).click();
+    await lead.getByRole("button",{name:"Save registration settings"}).click();
+    await expect(lead.getByLabel("Event date")).toHaveAttribute("aria-invalid","true");
+    await lead.getByLabel("Event date").fill(day);
+    await lead.getByLabel("Start time").fill("14:00");
+    await lead.getByLabel("End time (optional)").fill("18:00");
+    await lead.getByLabel("Capacity (optional)").fill("2");
+    await lead.getByRole("button",{name:"Preview as student"}).click();
+    await expect(lead.getByRole("img",{name:"Original club poster"})).toBeVisible();
+    await lead.getByRole("button",{name:"Save registration settings"}).click();
+    await expect(lead.getByText("Registration added to the original post.")).toBeVisible();
+    await lead.reload();
+    await expect(lead.getByRole("heading",{name:"Manage registration"})).toBeVisible();
+
+    const refreshedPoster = posterRequest();
+    await student.reload();
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole("link",{name:title})).toHaveAttribute("href",href!);
+    expect(new URL((await refreshedPoster).url()).pathname).toBe(poster);
+    await expect(card.getByRole("img",{name:"Original club poster"})).toBeVisible();
+    await expect(card).toContainText(content);
+    await student.goto(href!);
+    await student.getByRole("button",{name:"Register now",exact:true}).click();
+    await student.getByRole("checkbox").check();
+    await student.getByRole("button",{name:"Confirm registration"}).click();
+    await expect(student.getByRole("heading",{name:"You’re registered"})).toBeVisible();
+
+    await lead.reload();
+    await expect(lead.locator(".registration-list")).toContainText("Asha");
+    await lead.getByLabel("Capacity (optional)").fill("3");
+    await lead.getByRole("button",{name:"Save registration settings"}).click();
+    await expect(lead.getByText("Registration settings saved.")).toBeVisible();
+    await lead.getByRole("button",{name:"Pause registration",exact:true}).click();
+    await expect(lead.getByText("Registration paused.",{exact:true})).toBeVisible();
+    await lead.getByRole("button",{name:"Reopen registration",exact:true}).click();
+    await expect(lead.getByText("Registration reopened.",{exact:true})).toBeVisible();
+    await lead.getByRole("button",{name:"Close registration",exact:true}).click();
+    await expect(lead.getByText("Registration closed.",{exact:true})).toBeVisible();
+    await expect(lead.locator(".registration-list")).toContainText("Asha");
+    for (const page of [lead,student])
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally {
+    await leadContext.close();
+    await studentContext.close();
+  }
+});

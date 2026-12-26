@@ -283,7 +283,29 @@ export class PostgresRepository {
       hasMore: rows.length > n,
     };
   }
-  async register(a:Account,eventId:string,key:string,ack:boolean){try{const r=await this.db.pool.query('SELECT campus_register($1,$2,$3,$4,$5,$6,$7) registration',[a.collegeId,a.id,eventId,key,ack,JSON.stringify(['register',eventId,ack]),new Date(Date.now()).toISOString()]);return r.rows[0].registration as Registration;}catch(e){const match=/^CAMPUS\|(\d+)\|(\w+)\|(.+)$/.exec((e as Error).message);if(match)throw new HttpError(Number(match[1]),match[2],match[3]);throw e;}}
+  async register(a: Account, eventId: string, key: string, ack: boolean) {
+    try {
+      const r = await this.db.pool.query(
+        `WITH member AS MATERIALIZED (
+           SELECT user_id FROM college_memberships WHERE college_id=$1 AND user_id=$2 AND active=1 FOR SHARE
+         ), visible AS MATERIALIZED (
+           SELECT e.id FROM events e JOIN member ON true
+           WHERE e.college_id=$1 AND e.id=$3 AND ${postgresSQL(canReadPost("e","member.user_id"))}
+           FOR UPDATE OF e
+         )
+         SELECT EXISTS(SELECT 1 FROM member) active,
+           (SELECT campus_register($1,$2,id,$4,$5,$6,$7) FROM visible) registration`,
+        [a.collegeId,a.id,eventId,key,ack,JSON.stringify(["register",eventId,ack]),iso()],
+      );
+      assert(r.rows[0].active,403,"COLLEGE_ACCESS_REQUIRED","Your college access is inactive.");
+      assert(r.rows[0].registration,404,"NOT_FOUND","Event unavailable.");
+      return r.rows[0].registration as Registration;
+    } catch (e) {
+      const match = /^CAMPUS\|(\d+)\|(\w+)\|(.+)$/.exec((e as Error).message);
+      if (match) throw new HttpError(Number(match[1]),match[2],match[3]);
+      throw e;
+    }
+  }
   async cancelRegistration(a: Account, eventId: string, key: string) {
     return this.db.transaction(async (c) => {
       await this.active(c, a);

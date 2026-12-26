@@ -16,6 +16,7 @@ import { Badge, Button, Card } from "../../components/ui";
 import { clubs } from "../../data/communityFixtures";
 import type { EventPost } from "../../data/models";
 import {
+  acceptsRegistrations,
   community,
   eventCounts,
   eventEnded,
@@ -25,6 +26,11 @@ import { CompanySheet } from "../company/CompanySheet";
 import { QuestionsSheet } from "../discussions/QuestionsSheet";
 import { postAge, studentName } from "../student/presentation";
 import { PosterImage } from "../publishing/PosterImage";
+function eligibilityLabel(rule: string) {
+  if (rule === "year-1") return "First-year students only";
+  if (rule === "club-members") return "Organising club members only";
+  return "All college students";
+}
 export function readableDate(date: string) {
   if (!date) return "Date to be confirmed";
   return new Date(`${date}T12:00:00+05:30`).toLocaleDateString("en-IN", {
@@ -71,7 +77,8 @@ export function EventCard({
   const { state } = useCommunity();
   const user = community.currentUser();
   const d = event.details;
-  const announcement = sharedMode && d.postKind === "announcement";
+  const announcementPost = sharedMode && d.postKind === "announcement";
+  const announcement = announcementPost && !acceptsRegistrations(d);
   const club = clubs.find((c) => c.id === d.clubId)!;
   const [expanded, setExpanded] = useState(detail);
   const counts = eventCounts(event, state);
@@ -88,6 +95,9 @@ export function EventCard({
   const validPreview = sharedMode && preview && d.status==="draft" &&
     Number.isFinite(Date.parse(d.registrationOpensAt)) && Number.isFinite(Date.parse(d.registrationClosesAt));
   const availability = registrationAvailability(validPreview ? {...event,details:{...d,status:"published"}} : event, state, user.id, now);
+  const registrationLabel = announcementPost
+    ? ({Register:"Register now", "Opens soon":"Registration opening soon", "On waitlist":"Waitlisted"}[availability.label] ?? availability.label)
+    : availability.label;
   const ended = studentPolish && availability.label === "Event ended";
   const posted = studentPolish ? postAge(d.publishedAt, now) : postTime(d.publishedAt);
   const endedPill = ended ? <span className="badge neutral student-ended" role="status" aria-disabled="true">Event ended</span> : null;
@@ -133,10 +143,10 @@ export function EventCard({
             {event.venue}
           </p>
           <p>
-            <strong>Eligibility:</strong> {d.eligibility}
+            <strong>Eligibility:</strong> {d.eligibility || (sharedMode ? eligibilityLabel(d.eligibilityRule) : "")}
           </p>
           <p>
-            <strong>Entry:</strong> {d.entryRules}
+            <strong>Entry:</strong> {d.entryRules || (sharedMode ? "No additional entry rules" : "")}
           </p>
           <p>
             {d.pricing === "paid"
@@ -179,10 +189,10 @@ export function EventCard({
       ),
     });
   }
-  if (!announcement && compact && !d.posterId) return <CompactEvent id={event.id} title={event.title} when={readableDate(d.eventDate) + " · " + readableTime(d.startTime)}
+  if (!announcementPost && compact && !d.posterId) return <CompactEvent id={event.id} title={event.title} when={readableDate(d.eventDate) + " · " + readableTime(d.startTime)}
     venue={event.venue || "Venue to be confirmed"} going={event.sharedCounts?.registered} studentPolish={studentPolish} poster={d.posterId} alt={d.posterAlt}
     header={{shared:true, club:club.name, initials:club.initials, byline:(club.verified ? "Verified club · " : "") + posted, status:d.status === "cancelled" ? "Cancelled" : "Event"}}
-    action={endedPill ?? <Button disabled={!availability.allowed} onClick={register}>{availability.label}</Button>} />;
+    action={endedPill ?? <Button disabled={!availability.allowed} onClick={register}>{registrationLabel}</Button>} />;
   const questions = () =>
     show({
       title: "Ask club",
@@ -322,7 +332,7 @@ export function EventCard({
                 ? `Paid · ${d.fee}`
                 : "Free"}
           </Badge>
-          <span>{d.eligibility}</span>
+          <span>{d.eligibility || (sharedMode ? eligibilityLabel(d.eligibilityRule) : "")}</span>
         </div>}
         <p className={`user-copy event-caption${d.linkedBookingId && d.venueState === "changed" ? " has-venue-change" : ""}`}>
           {d.linkedBookingId && d.venueState === "changed" && (
@@ -331,17 +341,17 @@ export function EventCard({
               {d.venueChangedReason} New registrations are paused.
             </span>
           )}
-          {announcement ? d.description : d.caption}
+          {announcementPost ? d.description : d.caption}
         </p>
         {!announcement && expanded && (
           <div className="expanded-details">
-            <p className="user-copy">{d.description}</p>
-            <p>
+            {!announcementPost && <p className="user-copy">{d.description}</p>}
+            {(!announcementPost || d.entryRules) && <p>
               <strong>Entry rules:</strong> {d.entryRules}
-            </p>
-            <p>
+            </p>}
+            {(!announcementPost || d.contact) && <p>
               <strong>Organiser help:</strong> {d.contact}
-            </p>
+            </p>}
             <p className="muted">
               Registrations: {displayTimestamp(d.registrationOpensAt)} –{" "}
               {displayTimestamp(d.registrationClosesAt)} IST
@@ -369,17 +379,17 @@ export function EventCard({
                       <p>
                         <strong>{event.title}</strong>
                       </p>
-                      <p className="user-copy">{d.caption}</p>
+                      {!announcementPost && <p className="user-copy">{d.caption}</p>}
                       <p className="user-copy">{d.description}</p>
                       <p>
-                        <strong>Eligibility:</strong> {d.eligibility}
+                        <strong>Eligibility:</strong> {d.eligibility || (sharedMode ? eligibilityLabel(d.eligibilityRule) : "")}
                       </p>
-                      <p>
+                      {(!announcementPost || d.entryRules) && <p>
                         <strong>Entry rules:</strong> {d.entryRules}
-                      </p>
-                      <p>
+                      </p>}
+                      {(!announcementPost || d.contact) && <p>
                         <strong>Help:</strong> {d.contact}
-                      </p>
+                      </p>}
                       <p className="muted">
                         Registration: {displayTimestamp(d.registrationOpensAt)}{" "}
                         – {displayTimestamp(d.registrationClosesAt)} IST
@@ -445,7 +455,7 @@ export function EventCard({
           disabled={preview || !availability.allowed}
           onClick={register}
         >
-          {availability.label}
+          {registrationLabel}
         </Button>)}
         {!announcement && <p className="interest-note">Interest does not reserve a place.</p>}
         {!preview &&

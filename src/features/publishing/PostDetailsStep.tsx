@@ -3,6 +3,7 @@ import { Badge, Button, Card } from "../../components/ui";
 import { categories } from "../../data/communityFixtures";
 import type { EventPost, PostInput } from "../../data/models";
 import { readState } from "../bookings/bookingService";
+import { acceptsRegistrations } from "../events/eventQueries";
 import type { PostIssue } from "./postValidation";
 import { Field } from "./EditorField";
 export function dateTimeInput(iso: string) {
@@ -31,6 +32,7 @@ export function PostDetailsStep({
   linkedVenue,
   linkedBookingId,
   issues = [],
+  registrationOnly = false,
 }: {
   values: PostInput;
   set: <K extends keyof PostInput>(key: K, value: PostInput[K]) => void;
@@ -40,6 +42,7 @@ export function PostDetailsStep({
   linkedVenue?:EventPost["venueBooking"];
   linkedBookingId?:string;
   issues?:PostIssue[];
+  registrationOnly?:boolean;
 }) {
   const announcement = values.postKind === "announcement";
   const field = (key: keyof PostInput) => sharedMode ? {field:key,issue:issues.find(i=>i.field===key)?.message} : {};
@@ -52,7 +55,7 @@ export function PostDetailsStep({
         onNext();
       }}
     >
-      <Card className="editor-section">
+      {!registrationOnly && <Card className="editor-section">
         <h2>The essentials</h2>
         <Field label={announcement ? "Title" : "Event title"} {...field("title")}>
           <input
@@ -103,9 +106,9 @@ export function PostDetailsStep({
             maxLength={5000}
           />
         </Field>
-      </Card>
+      </Card>}
       {linkedBookingId?<Card className="editor-section linked-venue-block"><h2>Linked campus venue</h2><strong>{linkedVenue?.venueName??values.venueName}</strong><p>{values.eventDate} · {values.startTime}–{values.endTime} IST</p><p className="muted">Venue and time are read-only. Changing them requires a new booking request.</p><Badge tone={linkedVenue?.status==="confirmed"?"green":"amber"}>{linkedVenue?.status==="confirmed"?"Venue confirmed":"Venue changed · booking is no longer confirmed"}</Badge></Card>:<Card className="editor-section">
-        <h2>When and where{announcement ? " (optional)" : ""}</h2>
+        <h2>When and where{announcement && !registrationOnly && !acceptsRegistrations(values) ? " (optional)" : ""}</h2>
         <p className="muted">
           All event and registration times use IST (Asia/Kolkata).
         </p>
@@ -141,7 +144,7 @@ export function PostDetailsStep({
               set("venueMode", e.target.value as PostInput["venueMode"])
             }
           >
-            <option value="tbc">{announcement ? "No venue specified" : "Venue to be confirmed"}</option>
+            <option value="tbc">{announcement && !registrationOnly && !acceptsRegistrations(values) ? "No venue specified" : "Venue to be confirmed"}</option>
             <option value="external">Off-campus / online venue</option>
             {!announcement && (!sharedMode || values.venueMode==="booking") && <option value="booking">Link a campus booking</option>}
           </select>
@@ -183,10 +186,10 @@ export function PostDetailsStep({
           </>
         )}
       </Card>}
-      {!announcement && <Card className="editor-section">
+      {(registrationOnly || acceptsRegistrations(values)) && <Card className="editor-section">
         <h2>Entry and registration</h2>
-        {sharedMode && <p className="muted">Eligibility, entry rules, registration times and organiser help are required.</p>}
-        <Field label={sharedMode ? "Audience eligibility rule" : "Eligibility rule"}>
+        {sharedMode && <p className="muted">{registrationOnly || announcement ? "Choose who can register and set the registration window. Entry rules and organiser help are optional." : "Eligibility, entry rules, registration times and organiser help are required."}</p>}
+        <Field label={sharedMode ? "Audience eligibility rule" : "Eligibility rule"} {...field("eligibilityRule")}>
           <select
             value={values.eligibilityRule}
             onChange={(e) => {
@@ -268,7 +271,7 @@ export function PostDetailsStep({
           />
         </Field>
         <Field
-          label="Capacity (optional)"
+          label="Capacity (optional)" {...field("capacity")}
           hint={linkedBookingId?`Blank uses the approved attendee count. Maximum ${linkedVenue?.capacity??"the venue capacity"}.`:"Leave blank for no capacity limit."}
         >
           <input
@@ -363,7 +366,7 @@ export function PostDetailsStep({
         )}
       </Card>)}
       <Button className="full" disabled={busy} type="submit">
-        Next: poster and preview
+        {registrationOnly ? "Save registration settings" : "Next: poster and preview"}
       </Button>
     </form>
   );

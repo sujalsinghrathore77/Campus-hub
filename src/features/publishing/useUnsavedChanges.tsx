@@ -2,7 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useBeforeUnload, useBlocker } from "react-router-dom";
 import { useNavigationGuard } from "../../app/providers/NavigationGuard";
 import { Modal } from "../../components/ui";
-export function useUnsavedChanges(dirty: boolean) {
+export function useUnsavedChanges(dirty: boolean, includeRegistrationNavigation = false) {
   const { setUnsaved } = useNavigationGuard();
   useEffect(() => {
     setUnsaved(dirty);
@@ -21,7 +21,9 @@ export function useUnsavedChanges(dirty: boolean) {
   );
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
+      dirty && (currentLocation.pathname !== nextLocation.pathname ||
+        includeRegistrationNavigation &&
+        new URLSearchParams(currentLocation.search).has("registration") !== new URLSearchParams(nextLocation.search).has("registration")),
   );
   return blocker.state === "blocked" ? (
     <Modal

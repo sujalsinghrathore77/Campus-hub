@@ -487,6 +487,103 @@ describe("shared pilot security and storage", () => {
     expect((await mutate("lead-a","lifecycle",[id,"cancel","Announcement withdrawn"])).status).toBe(200);
     expect((await request("student-a","/api/assets/"+next.id)).status).toBe(404);
   });
+  it("adds registration to the same published announcement and preserves its poster, audiences and participants", async () => {
+    const id = "announcement-registration";
+    const draft = {...blankInput(),postKind:"announcement" as const,announcementAudience:"club-members" as const,
+      title:"Club poster announcement",description:"Original announcement copy.",category:"Sports"};
+    const settings = {
+      eventDate:new Date(Date.now()+7*86400000).toISOString().slice(0,10),startTime:"17:00",endTime:"19:00",
+      registrationOpensAt:new Date(Date.now()-60000).toISOString(),
+      registrationClosesAt:new Date(Date.now()+6*86400000).toISOString(),
+      capacity:2,waitlistEnabled:true,
+    };
+    const post = async (user: string) => (await (await request(user,"/api/session?eventId="+id)).json()).state.events.find((event: {id:string})=>event.id===id);
+    db.connection.exec(`INSERT INTO club_memberships VALUES
+      ('alpha','event-member-a','club-a','student-a','member'),('alpha','event-member-b','club-a','student-b','member'),
+      ('alpha','event-member-c','club-a','student-c','member');`);
+    expect((await mutate("lead-a","createDraft",["lead-membership-a",id,{...draft,registrationEnabled:true}])).status).toBe(200);
+    expect((await post("lead-a")).details.registrationEnabled).toBeUndefined();
+    const form = new FormData();
+    form.set("eventId",id);form.set("file",poster());form.set("revision","1");form.set("alt","The club poster");
+    const image = await api(new Request(origin+"/api/assets",{method:"POST",headers:{origin,"X-CampusEvent-CSRF":"same-origin",
+      "Idempotency-Key":crypto.randomUUID(),"oai-authenticated-user-id":"lead-a","oai-authenticated-user-email":"lead-a@pilot.test"},body:form}),{DB:db,BUCKET:bucket});
+    expect(image.status).toBe(200);
+    const asset = await image.json();
+    expect((await mutate("lead-a","publish",[id])).status).toBe(200);
+    const before = await post("student-a");
+    expect(before.details.posterId).toBe(asset.id);
+    expect((await mutate("student-a","register",[id,true])).status).toBe(409);
+    expect((await mutate("student-a","setSaved",[id,true])).status).toBe(200);
+    for (const identity of ["lead-b","student-a","outsider"])
+      expect((await mutate(identity,"configureRegistration",[id,settings,before.details.revision])).status).toBe(403);
+    const apply = await mutate("lead-a","configureRegistration",[id,{...settings,title:"Ignore title",posterId:"ignore",announcementAudience:"college"},before.details.revision]);
+    expect(apply.status).toBe(200);
+    const after = await post("student-a");
+    expect(after).toMatchObject({id,title:before.title,club:before.club,details:{
+      description:before.details.description,publishedAt:before.details.publishedAt,posterId:asset.id,posterAlt:"The club poster",
+      postKind:"announcement",announcementAudience:"club-members",registrationEnabled:true,registrationsClosed:false,
+    }});
+    expect((await request("student-a","/api/assets/"+asset.id)).status).toBe(200);
+    expect((await request("outsider","/api/assets/"+asset.id)).status).toBe(404);
+    expect(db.connection.prepare("SELECT count(*) n FROM events").get()?.n).toBe(1);
+    const registers = await Promise.all(["student-a","student-b","student-c"].map(user=>mutate(user,"register",[id,true])));
+    expect(registers.map(result=>result.status)).toEqual([200,200,200]);
+    expect(db.connection.prepare("SELECT count(*) n FROM registrations WHERE event_id=? AND status='registered'").get(id)?.n).toBe(2);
+    expect((await mutate("student-a","register",[id,true])).status).toBe(200);
+    expect(db.connection.prepare("SELECT count(*) n FROM registrations WHERE event_id=?").get(id)?.n).toBe(3);
+    expect((await mutate("lead-a","configureRegistration",[id,{capacity:1},after.details.revision])).status).toBe(400);
+    expect((await mutate("lead-a","configureRegistration",[id,{contact:"Ask the club"},before.details.revision])).status).toBe(409);
+    const setState = async (action: string) => {
+      const current = await post("lead-a");
+      const response = await mutate("lead-a","setRegistrationState",[id,action,current.details.revision]);
+      expect(response.status).toBe(200);
+      return (await response.json()).result.details;
+    };
+    expect(await setState("pause")).toMatchObject({registrationsClosed:true,registrationsPaused:true});
+    const first = db.connection.prepare("SELECT user_id FROM registrations WHERE event_id=? AND status='registered' LIMIT 1").get(id);
+    const waitlisted = db.connection.prepare("SELECT user_id FROM registrations WHERE event_id=? AND status='waitlisted'").get(id);
+    expect(first?.user_id).toBeTruthy();
+    expect(waitlisted?.user_id).toBeTruthy();
+    expect((await mutate(String(first!.user_id),"cancelRegistration",[id])).status).toBe(200);
+    await drainDeliveries(db);
+    expect(db.connection.prepare("SELECT status FROM registrations WHERE event_id=? AND user_id=?").get(id,waitlisted!.user_id)?.status).toBe("waitlisted");
+    expect(await setState("reopen")).toMatchObject({registrationsClosed:false});
+    await drainDeliveries(db);
+    expect(db.connection.prepare("SELECT status FROM registrations WHERE event_id=? AND user_id=?").get(id,waitlisted!.user_id)?.status).toBe("registered");
+    const latest = await post("student-a");
+    expect((await mutate("lead-a","saveDraft",[id,{...draft,...settings,posterId:asset.id,posterAlt:"The club poster",
+      contact:"Find the organisers in Campus Hub."},latest.details.revision])).status).toBe(200);
+    expect((await post("student-a")).details.registrationEnabled).toBe(true);
+    expect(await setState("close")).toMatchObject({registrationsClosed:true});
+    expect((await mutate(String(first!.user_id),"register",[id,true])).status).toBe(409);
+    const leadPage = await (await request("lead-a","/api/session?eventId="+id)).json();
+    expect(leadPage.state.registrations.filter((row: {eventId:string})=>row.eventId===id)).toHaveLength(3);
+    expect(leadPage.state.events[0].sharedCounts.registered).toBe(2);
+    expect(bucket.data.size).toBe(1);
+  });
+  it("scopes administrator registration access to the requested post and supports enabling a draft before publish", async () => {
+    const id="admin-private-draft";
+    db.connection.prepare("INSERT INTO workflow_staff VALUES('alpha','student-c','super-admin','[]','[]','[]')").run();
+    const draft={...blankInput(),postKind:"announcement" as const,announcementAudience:"club-members" as const,
+      title:"Member announcement draft",description:"An unpublished announcement."};
+    expect((await mutate("lead-a","createDraft",["lead-membership-a",id,draft])).status).toBe(200);
+    const settings={
+      eventDate:new Date(Date.now()+7*86400000).toISOString().slice(0,10),startTime:"19:00",
+      registrationOpensAt:new Date(Date.now()-60000).toISOString(),registrationClosesAt:new Date(Date.now()+86400000).toISOString(),
+    };
+    const page=async (user:string,query:string) => (await (await request(user,"/api/session?eventId="+id+query)).json()).state;
+    expect((await page("student-c","")).events).toEqual([]);
+    expect((await page("student-c","&registration=1")).events).toHaveLength(1);
+    expect((await page("student-a","&registration=1")).events).toEqual([]);
+    expect((await mutate("student-c","configureRegistration",[id,settings,1])).status).toBe(200);
+    expect((await page("student-a","&registration=1")).events).toEqual([]);
+    expect((await mutate("lead-a","publish",[id])).status).toBe(200);
+    expect((await mutate("student-a","register",[id,true])).status).toBe(404);
+    db.connection.prepare("INSERT INTO club_memberships VALUES('alpha','admin-private-member','club-a','student-a','member')").run();
+    expect((await mutate("student-a","register",[id,true])).status).toBe(200);
+    expect((await page("student-c","&registration=1")).registrations).toHaveLength(1);
+    expect((await page("lead-b","&registration=1")).registrations).toEqual([]);
+  });
   it("does not leave successful metadata for failed object or database writes", async () => {
     const id = "failing-upload-event";
     await mutate("lead-a", "createDraft", ["lead-membership-a", id]);

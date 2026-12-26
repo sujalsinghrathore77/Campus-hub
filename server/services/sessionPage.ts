@@ -20,6 +20,9 @@ export async function sessionPage(
     limit = Math.max(1, Math.min(50, Number(params.get("limit")) || 20)),
     cursor = params.get("cursor") || "",
     target = params.get("eventId") || "";
+  const registrationTarget = target && params.get("registration") === "1" && !!await db.prepare(
+    "SELECT 1 FROM workflow_staff WHERE college_id=? AND user_id=? AND role='super-admin'",
+  ).bind(col,user).first() ? target : "";
   const dc = params.get("directoryCursor")
       ? decode(params.get("directoryCursor")!)
       : {},
@@ -93,9 +96,9 @@ export async function sessionPage(
   if (!directoryOnly && target && !all.some((e) => e.id === target)) {
     const row = await db
       .prepare(
-        `SELECT e.data FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND e.id=? AND ${visibility}`,
+        `SELECT e.data FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND e.id=? AND json_extract(e.data,'$.details.draftDeletedAt') IS NULL AND ((e.id=?) OR ${visibility})`,
       )
-      .bind(col, target, ...viewers)
+      .bind(col, target, registrationTarget, ...viewers)
       .first<{ data: string }>();
     if (row) all.push(JSON.parse(row.data));
   }
@@ -135,8 +138,8 @@ export async function sessionPage(
     saved: { sql: `event_id IN(${ph}) AND user_id=?`, v: [...ids, user] },
     follows: { sql: "user_id=?", v: [user] },
     registrations: {
-      sql: `event_id IN(${ph}) AND(user_id=? OR ${manage})`,
-      v: [...ids, user, col, user],
+      sql: `event_id IN(${ph}) AND(user_id=? OR event_id=? OR ${manage})`,
+      v: [...ids, user, registrationTarget, col, user],
     },
     questions: {
       sql: `event_id IN(${ph}) AND ((json_extract(data,'$.deletedAt') IS NULL AND (json_extract(data,'$.hiddenReason') IS NULL OR json_extract(data,'$.adminRemovalReason') IS NOT NULL)) OR ${manage})`,

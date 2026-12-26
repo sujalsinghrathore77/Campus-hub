@@ -48,9 +48,10 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
       }
     }
   }
+  const registrationRoute = new URLSearchParams(location.search).has("registration");
   useEffect(() => {
     if (!sharedMode || !reuseLeadSession(location.pathname,location.search,session)) void refresh();
-  }, [location.pathname]);
+  }, [location.pathname, registrationRoute]);
   useEffect(() => {
     const changed = () => {
       if (!sharedMode || session) setState(community.read());

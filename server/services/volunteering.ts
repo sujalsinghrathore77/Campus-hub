@@ -1,3 +1,4 @@
+import { acceptsRegistrations } from "../../src/features/events/eventQueries";
 import type { Account, Database, Statement } from "../types";
 import { assert, HttpError } from "../http/errors";
 import { enqueue } from "../data/targeted/outbox";
@@ -237,7 +238,7 @@ function input(v: RoleInput, event: Row) {
   assert(Number.isSafeInteger(v.deadlineMs) && v.deadlineMs > now && v.deadlineMs <= v.startMs,
     400, "VOLUNTEER_WINDOW", "The application deadline must be in the future and no later than shift start (IST).");
   assert(
-    event.status === "published" && e.postKind !== "announcement" && e.venueState !== "changed",
+    event.status === "published" && acceptsRegistrations(e) && e.venueState !== "changed",
     409,
     "VOLUNTEER_CLOSED",
     "Use a published event with an available venue.",

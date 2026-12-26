@@ -5,7 +5,7 @@ import { InlineError, TextActionForm, type Show } from "../../components/communi
 import { Button } from "../../components/ui";
 import type { EventPost } from "../../data/models";
 import { community } from "../../services/communityService";
-import { eventEnded } from "../events/eventQueries";
+import { acceptsRegistrations, eventEnded } from "../events/eventQueries";
 
 export const leadEventFilters = ["All","Published","Drafts","Closed","Archived"] as const;
 
@@ -25,7 +25,8 @@ export function matchesLeadEvent(event: EventPost, filter: string, now: number) 
 
 export function LeadEventActions({event,now,show}: {event:EventPost;now:number;show:Show}) {
   const bucket=leadEventBucket(event,now);
-  const announcement=event.details.postKind==="announcement";
+  const announcement=!acceptsRegistrations(event.details);
+  const registration=announcement?"Add registration":"Manage registration";
   const post="/club/posts/"+encodeURIComponent(event.id);
   const details="/events/"+encodeURIComponent(event.id);
   const close=()=>show(null);
@@ -49,11 +50,13 @@ export function LeadEventActions({event,now,show}: {event:EventPost;now:number;s
     title:event.title,sheet:true,body:<div className="lead-event-actions">
       {bucket==="Drafts" ? <>
         <Link to={post+"/edit"} onClick={close}>Edit</Link>
+        <Link to={post+"/edit?registration=1"} onClick={close}>{registration}</Link>
         <Link to={details+"?preview=1"} onClick={close}>Preview</Link>
         <button className="danger-text" onClick={()=>confirm("delete-draft")}>Delete draft</button>
       </> : bucket==="Published" ? <>
         <Link to={post} onClick={close}>{announcement?"Manage announcement":"Manage event"}</Link>
         <Link to={post+"/edit"} onClick={close}>Edit post</Link>
+        <Link to={post+"/edit?registration=1"} onClick={close}>{registration}</Link>
         <button className="danger-text" onClick={cancel}>{announcement?"Withdraw announcement":"Cancel event"}</button>
       </> : <>
         <Link to={details+"?view=lead"} onClick={close}>View event</Link>

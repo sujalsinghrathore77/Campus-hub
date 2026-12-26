@@ -1,3 +1,4 @@
+import { acceptsRegistrations } from "../events/eventQueries";
 import { VolunteerSummary } from "./VolunteerSummary";
 import { CompactCall } from "../feed/CompactCards";
 import { readableDate, readableTime } from "../events/EventCard";
@@ -336,7 +337,7 @@ export function VolunteerLead({ show,clubId="", applicantsOnly=false }: { show: 
   },[q,setQuery,applicantsOnly]);
   const eligible = state.events.filter(
     (e) =>
-      e.details.status === "published" && e.details.postKind !== "announcement" && (!clubId || e.details.clubId===clubId) &&
+      e.details.status === "published" && acceptsRegistrations(e.details) && (!clubId || e.details.clubId===clubId) &&
       community.leadMemberships().some((m) => m.clubId === e.details.clubId),
   );
   const firstEligibleId = eligible[0]?.id;

@@ -8,6 +8,7 @@ import {
   volunteerApplicants,
   volunteerHub,
 } from "./services/volunteering";
+import { mutateCommunity } from "./services/community";
 import type { Account } from "./types";
 import { drainDeliveries } from "./data/targeted/outbox";
 import type {
@@ -111,6 +112,25 @@ it("keeps exactly one application under duplicate clicks, stable retries and wit
       .prepare("SELECT count(*) n FROM volunteer_applications")
       .get(),
   ).toMatchObject({ n: 0 });
+});
+it("keeps volunteers and event registrations separate when an announcement gains registration", async () => {
+  db.connection.prepare(`UPDATE events SET data=json_set(data,'$.details.postKind','announcement',
+    '$.details.registrationsClosed',json('true'),'$.club','Pilot club A','$.initials','CA',
+    '$.venue','Test hall','$.date',json_extract(data,'$.details.eventDate'),'$.time','17:00') WHERE id='event-1'`).run();
+  await expect(role()).rejects.toMatchObject({status:409});
+  const registeredOp = (operation: "configureRegistration"|"setRegistrationState", value: unknown, revision: number) =>
+    mutateCommunity(db,lead,operation,["event-1",value,revision],crypto.randomUUID());
+  await registeredOp("configureRegistration", {
+    registrationOpensAt:new Date(Date.now()-60000).toISOString(),
+    registrationClosesAt:new Date(start()-60000).toISOString(),
+  },0);
+  await role();
+  await call(student,{kind:"apply",roleId:"role-1"});
+  await mutateCommunity(db,student,"register",["event-1",true],crypto.randomUUID());
+  await registeredOp("setRegistrationState","pause",1);
+  await registeredOp("setRegistrationState","close",2);
+  expect(db.connection.prepare("SELECT status FROM volunteer_role_applications WHERE role_id='role-1'").get()).toMatchObject({status:"applied"});
+  expect(db.connection.prepare("SELECT status FROM registrations WHERE event_id='event-1'").get()).toMatchObject({status:"registered"});
 });
 it("accepts exactly five of 500 concurrent decisions and preserves atomic receipts", async () => {
   await role();

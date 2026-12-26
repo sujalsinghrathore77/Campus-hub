@@ -11,6 +11,7 @@ import {
 } from "../../components/communityUI";
 import { Badge, Button, Card } from "../../components/ui";
 import {
+  acceptsRegistrations,
   canManage,
   community,
   eventCounts,
@@ -36,7 +37,7 @@ export function ManageEvent({ show }: { show: Show }) {
   },[requestedParticipants,event?.id]);
   if (!event || !canManage(event, community.currentUser().id))
     return <AccessDenied />;
-  const announcement = sharedMode && event.details.postKind==="announcement";
+  const announcement = sharedMode && !acceptsRegistrations(event.details);
   const counts = eventCounts(event, state);
   const bucket=leadEventBucket(event,serverNow());
   let registrations;
@@ -97,7 +98,7 @@ export function ManageEvent({ show }: { show: Show }) {
           >
             {!announcement && event.details.registrationsClosed &&
             event.details.status === "published"
-              ? "Registration closed"
+              ? (event.details.registrationsPaused ? "Registration paused" : "Registration closed")
               : event.details.status}
           </Badge>
           <h2>{event.title}</h2>
@@ -121,6 +122,10 @@ export function ManageEvent({ show }: { show: Show }) {
                 Edit post
               </Link>
             )}
+            {sharedMode && ["Drafts","Published"].includes(bucket ?? "") && <Link className="button link-button"
+              to={`/club/posts/${event.id}/edit?registration=1`}>
+              {announcement ? "Add registration" : "Manage registration"}
+            </Link>}
             <Link className="text-button" to={`/events/${event.id}?preview=1`}>
               Preview as student
             </Link>
@@ -189,7 +194,7 @@ export function ManageEvent({ show }: { show: Show }) {
               />
             </Card>
             <div className="lifecycle-actions">
-              {!announcement && <Button
+              {!sharedMode && !announcement && <Button
                 className="secondary full"
                 disabled={event.details.registrationsClosed}
                 onClick={() =>

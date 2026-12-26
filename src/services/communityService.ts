@@ -24,6 +24,7 @@ import type {
 import { createCompanyOperations } from "../features/company/companyService";
 import { createDiscussionOperations } from "../features/discussions/discussionService";
 import {
+  acceptsRegistrations,
   canManage,
   eligible,
   eventCounts,
@@ -32,7 +33,8 @@ import {
   publicEvents,
   registrationAvailability,
 } from "../features/events/eventQueries";
-import { sharedPostIssues, validatePostInput } from "../features/publishing/postValidation";
+import { registrationFields, registrationIssues, sharedPostIssues, validatePostInput, type RegistrationSettings } from "../features/publishing/postValidation";
+import { validPostInput } from "./persistence/validation";
 import { appError } from "../lib/errors";
 import type { CommunityPort } from "./communityPort";
 import {
@@ -92,6 +94,7 @@ export class CommunityService {
       memberships: Membership[];
     },
     private bookingContext?:()=>BookingContext,
+    private registrationAdmin = false,
   ) {}
   currentUser() {
     const list = this.directory?.users ?? demoUsers;
@@ -283,7 +286,8 @@ export class CommunityService {
           (event.details.postKind === "announcement" && input.postKind !== "announcement") ||
           (event.details.linkedBookingId && input.postKind === "announcement"))
         throw appError("VALIDATION","This post type cannot be changed.","community","saveDraft");
-      if (input.postKind === "announcement") input = {...input, caption:"",
+      if (event.details.registrationEnabled) input.registrationEnabled = true;
+      if (!acceptsRegistrations(input)) input = {...input, caption:"",
         registrationOpensAt:"",registrationClosesAt:"",capacity:null,waitlistEnabled:false,pricing:"free",fee:"",
         eligibility:"",entryRules:"",contact:"",volunteerRole:"",volunteerPlaces:null,volunteerHours:null,volunteerCertificate:false};
       if(!event.details.linkedBookingId&&input.venueMode==="booking"&&event.details.status==="published")throw appError("VALIDATION","Campus booking approval is pending. Open the generated booking draft instead.","community","saveDraft");
@@ -317,53 +321,124 @@ export class CommunityService {
       const previous = clone(event);
       const { title, ...details } = input;
       Object.assign(event.details, details);
-      if (input.postKind === "announcement") event.details.registrationsClosed = true;
+      if (!acceptsRegistrations(input)) event.details.registrationsClosed = true;
       event.title = title.trim() || "Untitled event";
       event.venue =
         input.venueMode === "tbc"
-          ? (input.postKind === "announcement" ? "" : "Venue to be confirmed")
+          ? (acceptsRegistrations(input) ? "Venue to be confirmed" : "")
           : input.venueMode === "booking"
             ? event.details.linkedBookingId?input.venueName:"Venue approval pending"
             : input.venueName.trim();
       event.date = input.eventDate;
       event.time = input.startTime;
       this.touch(event);
-      if (event.details.status === "published" && input.postKind !== "announcement") {
-        const timeChanged = ["eventDate", "startTime", "endTime"].some(
-          (k) =>
-            previous.details[k as keyof typeof previous.details] !==
-            event.details[k as keyof typeof event.details],
-        );
-        const venueChanged = ["venueMode", "venueName", "bookingId"].some(
-          (k) =>
-            previous.details[k as keyof typeof previous.details] !==
-            event.details[k as keyof typeof event.details],
-        );
-        if (timeChanged)
-          this.addUpdate(
-            state,
-            event,
-            "time",
-            `Event time changed to ${input.eventDate}, ${input.startTime}${input.endTime ? `–${input.endTime}` : ""} (IST).`,
-          );
-        if (venueChanged)
-          this.addUpdate(
-            state,
-            event,
-            "venue",
-            `Venue update: ${event.venue}.`,
-          );
-        if (
-          previous.details.registrationClosesAt !== details.registrationClosesAt
-        )
-          this.addUpdate(
-            state,
-            event,
-            "deadline",
-            `Registration deadline updated to ${new Date(details.registrationClosesAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST.`,
-          );
+      if (event.details.status === "published" && acceptsRegistrations(input)) {
+        this.registrationScheduleUpdates(state, event, previous);
         this.promote(state, event);
       }
+      return event;
+    });
+  }
+  private registrationScheduleUpdates(state: CommunityState, event: EventPost, previous: EventPost) {
+    const timeChanged = ["eventDate", "startTime", "endTime"].some(
+      (k) =>
+        previous.details[k as keyof typeof previous.details] !==
+        event.details[k as keyof typeof event.details],
+    );
+    const venueChanged = ["venueMode", "venueName", "bookingId"].some(
+      (k) =>
+        previous.details[k as keyof typeof previous.details] !==
+        event.details[k as keyof typeof event.details],
+    );
+    if (timeChanged)
+      this.addUpdate(
+        state,
+        event,
+        "time",
+        `Event time changed to ${event.date}, ${event.time}${event.details.endTime ? `–${event.details.endTime}` : ""} (IST).`,
+      );
+    if (venueChanged)
+      this.addUpdate(
+        state,
+        event,
+        "venue",
+        `Venue update: ${event.venue}.`,
+      );
+    if (
+      previous.details.registrationClosesAt !== event.details.registrationClosesAt
+    )
+      this.addUpdate(
+        state,
+        event,
+        "deadline",
+        `Registration deadline updated to ${new Date(event.details.registrationClosesAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST.`,
+      );
+  }
+  private registrationEvent(state: CommunityState, eventId: string) {
+    return this.registrationAdmin ? this.find(state, eventId) : this.managed(state, eventId);
+  }
+  configureRegistration(eventId: string, settings: RegistrationSettings, expectedRevision: number) {
+    return this.mutate((state) => {
+      const event = this.registrationEvent(state, eventId);
+      const previous = clone(event);
+      const d = event.details;
+      const operation = "configureRegistration";
+      if (!this.directory || !["draft", "published"].includes(d.status) || d.leadArchivedAt ||
+          (acceptsRegistrations(d) && d.status === "published" && eventEnded(event, this.now())))
+        throw appError("CONFLICT", "Registration cannot be changed for this post.", "community", operation);
+      if (d.revision !== expectedRevision)
+        throw appError("CONFLICT", "This post changed. Reload the latest version before saving your registration settings.", "community", operation);
+
+      const fields = Object.fromEntries(registrationFields.filter(field => Object.hasOwn(settings,field))
+        .map(field => [field,settings[field]]));
+      const input = { ...inputFromEvent(event), ...fields };
+      if (!validPostInput(input))
+        throw appError("VALIDATION", "Check the registration fields and try again.", "community", operation);
+      const context = this.bookingContext?.() ?? {bookings:[],venues:[]};
+      const issues = registrationIssues(input, this.now(), !!d.linkedBookingId).map(issue => issue.message);
+      if (d.linkedBookingId) issues.push(...linkedInputErrors(event, input, context, d.status === "published"));
+      const booking = d.linkedBookingId ? context.bookings.find(row => row.id === d.linkedBookingId) : undefined;
+      const capacity = input.capacity ?? booking?.attendees ?? null;
+      if (capacity !== null && capacity < eventCounts(event, state).registered)
+        issues.push("Capacity cannot be lower than existing registrations.");
+      if (issues.length) throw appError("VALIDATION", issues.join(" "), "community", operation);
+
+      const enabling = !acceptsRegistrations(d);
+      Object.assign(d, fields, {capacity});
+      if (enabling) {
+        d.registrationEnabled = true;
+        d.registrationsClosed = false;
+      }
+      event.date = input.eventDate;
+      event.time = input.startTime;
+      event.venue = input.venueMode === "tbc" ? "Venue to be confirmed" : input.venueName.trim();
+      if (d.status === "published" && !enabling) {
+        this.registrationScheduleUpdates(state, event, previous);
+        this.promote(state, event);
+      }
+      this.touch(event);
+      return event;
+    });
+  }
+  setRegistrationState(eventId: string, action: "pause" | "reopen" | "close", expectedRevision: number) {
+    return this.mutate((state) => {
+      const event = this.registrationEvent(state, eventId);
+      const d = event.details;
+      const operation = "setRegistrationState";
+      if (!this.directory || d.status !== "published" || !acceptsRegistrations(d) || eventEnded(event, this.now()))
+        throw appError("CONFLICT", "Registration can only be managed for an active published event.", "community", operation);
+      if (d.revision !== expectedRevision)
+        throw appError("CONFLICT", "This post changed. Reload it before changing registration status.", "community", operation);
+      if (action === "reopen") {
+        const issues = registrationIssues(inputFromEvent(event), this.now(), !!d.linkedBookingId);
+        if (issues.length)
+          throw appError("VALIDATION", "Update the registration dates or settings before reopening.", "community", operation);
+      }
+      d.registrationsClosed = action !== "reopen";
+      if (action === "pause") d.registrationsPaused = true;
+      else delete d.registrationsPaused;
+      this.promote(state, event);
+      this.touch(event);
       return event;
     });
   }
@@ -404,7 +479,7 @@ export class CommunityService {
         e.details.draftDeletedAt = this.stamp();
       }
       if (action === "close") {
-        if (e.details.status !== "published" || e.details.postKind === "announcement")
+        if (e.details.status !== "published" || !acceptsRegistrations(e.details))
           throw appError(
             "CONFLICT",
             "Only a published event has open registrations.",
@@ -412,6 +487,7 @@ export class CommunityService {
             "lifecycle",
           );
         e.details.registrationsClosed = true;
+        delete e.details.registrationsPaused;
       }
       if (action === "cancel") {
         if (e.details.status === "cancelled") return;
@@ -599,7 +675,9 @@ export class CommunityService {
   private promote(state: CommunityState, e: EventPost) {
     if (
       e.details.status !== "published" ||
+      !acceptsRegistrations(e.details) ||
       e.details.registrationsClosed ||
+      e.details.venueState === "changed" ||
       eventEnded(e, this.now()) ||
       this.now() >= Date.parse(e.details.registrationClosesAt)
     )
@@ -635,7 +713,7 @@ export class CommunityService {
   }
   registrants(eventId: string, query = "") {
     const s = this.read();
-    this.managed(s, eventId);
+    this.registrationEvent(s, eventId);
     return s.registrations
       .filter((r) => r.eventId === eventId)
       .map((r) => ({
@@ -722,7 +800,7 @@ export class CommunityService {
           "community",
           "postUpdate",
         );
-      if ((kind !== "general" && kind !== "deadline") || (kind === "deadline" && e.details.postKind === "announcement"))
+      if ((kind !== "general" && kind !== "deadline") || (kind === "deadline" && !acceptsRegistrations(e.details)))
         throw appError(
           "VALIDATION",
           "Use Edit post for time, venue or deadline changes, or Cancel event for a cancellation.",
@@ -772,5 +850,5 @@ export const community = communityFacade(localCommunity, (session) => {
     users: session.users,
     clubs: session.clubs,
     memberships: session.memberships,
-  },()=>({bookings:session.state.events.flatMap(e=>e.venueBooking?[{...e.venueBooking,start:Number(e.venueBooking.startTime.slice(0,2))+Number(e.venueBooking.startTime.slice(3))/60,end:Number(e.venueBooking.endTime.slice(0,2))+Number(e.venueBooking.endTime.slice(3))/60,attendees:e.details.capacity??1}]:[]),venues:session.venues}));
+  },()=>({bookings:session.state.events.flatMap(e=>e.venueBooking?[{...e.venueBooking,start:Number(e.venueBooking.startTime.slice(0,2))+Number(e.venueBooking.startTime.slice(3))/60,end:Number(e.venueBooking.endTime.slice(0,2))+Number(e.venueBooking.endTime.slice(3))/60,attendees:e.details.capacity??1}]:[]),venues:session.venues}),session.bookingRole === "super-admin");
 });

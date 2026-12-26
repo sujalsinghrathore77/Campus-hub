@@ -482,7 +482,7 @@ async function apiInner(request: Request, env: Env): Promise<Response> {
       "Check the request fields.",
     );
     if (url.pathname === "/api/mutations" && account.externalLeadOnly)
-      assert(["createDraft","saveDraft","publish","lifecycle","reply","pin","hide","postUpdate","readNotification"].includes(String(body.operation)),
+      assert(["createDraft","saveDraft","configureRegistration","setRegistrationState","publish","lifecycle","reply","pin","hide","postUpdate","readNotification"].includes(String(body.operation)),
         403,"PERMISSION","This account has club leadership access only.");
     if (url.pathname === "/api/mutations")
       await limitPosting(env.DB, account, String(body.operation));

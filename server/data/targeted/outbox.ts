@@ -111,6 +111,10 @@ export async function drainDeliveries(
         writes.push(notice(delivery));
         done = true;
       } else if (job.kind.startsWith("promotion:")) {
+        const revision = await db
+          .prepare("SELECT revision FROM colleges WHERE id=? LIMIT 1")
+          .bind(job.college_id)
+          .first<{ revision: number }>();
         const event = await db
           .prepare(
             "SELECT data FROM events WHERE college_id=? AND id=? LIMIT 1",
@@ -130,10 +134,6 @@ export async function drainDeliveries(
         )
           done = true;
         else {
-          const revision = await db
-            .prepare("SELECT revision FROM colleges WHERE id=? LIMIT 1")
-            .bind(job.college_id)
-            .first<{ revision: number }>();
           const count = await db
             .prepare(
               "SELECT count(*) n FROM registrations WHERE college_id=? AND event_id=? AND status='registered'",

@@ -1,6 +1,6 @@
 import type { CommunityState, PostInput } from "../../data/models";
 import { validPostInput } from "../../services/persistence/validation";
-import { eventInstant } from "../events/eventQueries";
+import { acceptsRegistrations, eventInstant } from "../events/eventQueries";
 export function validatePostInput(
   input: PostInput,
   state: CommunityState,
@@ -141,31 +141,55 @@ export function sharedPostIssues(input: PostInput, now: number, linkedBooking: b
   if (!input.description.trim()) add("description","Enter a description.");
   if (!announcement && !input.caption.trim()) add("caption","Enter a short caption.");
   if (!input.category.trim()) add("category","Choose a category.");
-  const start = input.startTime ? eventInstant(input.eventDate,input.startTime) : NaN;
-  if ((!announcement || input.eventDate || input.startTime || input.endTime) &&
-    !Number.isFinite(eventInstant(input.eventDate,"00:00"))) add("eventDate","Choose a valid date.");
-  if ((!announcement || input.startTime || input.endTime) && (!Number.isFinite(start) || (!announcement && start <= now)))
-    add("startTime",announcement ? "Choose a valid start time." : "Choose a future date and start time.");
-  const end = eventInstant(input.eventDate,input.endTime);
-  if (input.endTime && (!Number.isFinite(start) || !Number.isFinite(end) || end <= start))
-    add("endTime","End time must be after the start time on the same day.");
-  if (!announcement) {
-    if (!input.eligibility.trim()) add("eligibility","Describe who can register or use the selected eligibility rule.");
-    if (!input.entryRules.trim()) add("entryRules","Enter entry rules or choose No additional entry rules.");
-    if (!input.contact.trim()) add("contact","Tell students how to get help from the organiser.");
-    if (input.pricing === "paid" && (!input.fee.trim() || input.fee.length > 80))
-      add("fee","Enter a fee label of up to 80 characters.");
-    const opens = Date.parse(input.registrationOpensAt), closes = Date.parse(input.registrationClosesAt);
-    if (!Number.isFinite(opens)) add("registrationOpensAt","Choose when registration opens.");
-    if (!Number.isFinite(closes) || closes <= opens || closes > start || closes <= now)
-      add("registrationClosesAt","Choose a future closing time after registration opens and no later than the event start.");
+  if (acceptsRegistrations(input)) issues.push(...registrationIssues(input,now,linkedBooking,!announcement));
+  else {
+    const start=input.startTime ? eventInstant(input.eventDate,input.startTime) : NaN;
+    if ((input.eventDate || input.startTime || input.endTime) && !Number.isFinite(eventInstant(input.eventDate,"00:00")))
+      add("eventDate","Choose a valid date.");
+    if ((input.startTime || input.endTime) && !Number.isFinite(start)) add("startTime","Choose a valid start time.");
+    if (input.endTime && !(eventInstant(input.eventDate,input.endTime)>start)) add("endTime","End time must be after the start time on the same day.");
+    issues.push(...registrationVenueIssues(input,false));
   }
-  if (input.venueMode === "external" && (!input.venueName.trim() ||
-      /auditorium|seminar|library|campus|block\s|lab|sports ground|indoor court/i.test(input.venueName)))
-    add("venueName","Enter an off-campus or online venue. Campus spaces require an approved booking.");
-  if (input.venueMode === "booking" && (!linkedBooking || announcement))
-    add("venueMode","Open the editor from an approved booking or choose another venue option.");
   if (input.posterId && !input.posterAlt.trim()) add("posterAlt","Describe the poster for students who cannot see it.");
   if (input.posterSample) add("posterAlt","Remove the historical sample poster before publishing.");
   return issues;
+}
+
+export const registrationFields = ["eventDate","startTime","endTime","venueMode","venueName","eligibilityRule",
+  "eligibility","entryRules","contact","pricing","fee","registrationOpensAt","registrationClosesAt","capacity","waitlistEnabled"] as const;
+export type RegistrationSettings = Pick<PostInput,(typeof registrationFields)[number]>;
+export function registrationSettings(input: PostInput): RegistrationSettings {
+  return Object.fromEntries(registrationFields.map(field=>[field,input[field]])) as RegistrationSettings;
+}
+function registrationVenueIssues(input: RegistrationSettings, linkedBooking: boolean): PostIssue[] {
+  if (input.venueMode === "external" && (!input.venueName.trim() ||
+      /auditorium|seminar|library|campus|block\s|lab|sports ground|indoor court/i.test(input.venueName)))
+    return [{field:"venueName",message:"Enter an off-campus or online venue. Campus spaces require an approved booking."}];
+  if (!["tbc","external","booking"].includes(input.venueMode) || (input.venueMode==="booking" && !linkedBooking))
+    return [{field:"venueMode",message:"Open the editor from an approved booking or choose another venue option."}];
+  return [];
+}
+export function registrationIssues(input: RegistrationSettings,now:number,linkedBooking:boolean,requireCopy=false): PostIssue[] {
+  const issues:PostIssue[]=[];
+  const add=(field: keyof RegistrationSettings,message:string)=>issues.push({field,message});
+  const start=input.startTime ? eventInstant(input.eventDate,input.startTime) : NaN;
+  if (!Number.isFinite(eventInstant(input.eventDate,"00:00"))) add("eventDate","Choose a valid date.");
+  if (!(start>now)) add("startTime","Choose a future date and start time.");
+  if (input.endTime && !(eventInstant(input.eventDate,input.endTime)>start))
+    add("endTime","End time must be after the start time on the same day.");
+  if (!["all-students","year-1","club-members"].includes(input.eligibilityRule)) add("eligibilityRule","Choose who can register.");
+  if (requireCopy && !input.eligibility.trim()) add("eligibility","Describe who can register or use the selected eligibility rule.");
+  if (requireCopy && !input.entryRules.trim()) add("entryRules","Enter entry rules or choose No additional entry rules.");
+  if (requireCopy && !input.contact.trim()) add("contact","Tell students how to get help from the organiser.");
+  if (!["free","paid"].includes(input.pricing)) add("pricing","Choose free or paid entry.");
+  if (input.pricing==="paid" && (!input.fee.trim() || input.fee.length>80)) add("fee","Enter a fee label of up to 80 characters.");
+  const opens=Date.parse(input.registrationOpensAt),closes=Date.parse(input.registrationClosesAt);
+  if (!Number.isFinite(opens)) add("registrationOpensAt","Choose when registration opens.");
+  if (!(closes>now && closes>opens && closes<=start))
+    add("registrationClosesAt","Choose a future closing time after registration opens and no later than the event start.");
+  if (input.capacity!==null && (!Number.isInteger(input.capacity) || input.capacity<1 || input.capacity>100000))
+    add("capacity","Capacity must be a whole number from 1 to 100,000.");
+  for (const [field,max] of [["eligibility",500],["entryRules",500],["contact",300],["venueName",160]] as const)
+    if (input[field].length>max) add(field,"Use "+max+" characters or fewer.");
+  return [...issues,...registrationVenueIssues(input,linkedBooking)];
 }
