@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import type { AdminPage, AdminCommand } from "../services/account/contracts";
 export default function Settings({ token }: { token: string }) {
@@ -189,7 +190,7 @@ export default function Settings({ token }: { token: string }) {
         </form>
       )}
       <p>
-        <a href="/admin/mentors">Manage mentor assignments</a>
+        <Link to="/admin/mentors">Manage mentor assignments</Link>
       </p>
     </section>
   );

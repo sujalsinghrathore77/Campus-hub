@@ -10,6 +10,7 @@ import type {
   AccountProfile,
   NoticeItem,
 } from "../../services/account/contracts";
+import { studentName } from "../student/presentation";
 import "../../styles/account.css";
 export function NotificationsCentre() {
   const {state}=useCommunity();
@@ -175,7 +176,7 @@ export function DeletionConfirmation({
     </form>
   );
 }
-export function Profile() {
+export function Profile({studentPolish = false}: {studentPolish?: boolean} = {}) {
   const [profile, setProfile] = useState<AccountProfile | null>(null),
     [error, setError] = useState(""),
     [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -203,7 +204,7 @@ export function Profile() {
       {profile && (
         <>
           <Card>
-            <h2>{profile.name}</h2>
+            <h2>{studentPolish ? studentName(profile.name) : profile.name}</h2>
             <p>{profile.email}</p>
             <dl>
               <dt>College</dt>
@@ -224,17 +225,23 @@ export function Profile() {
             <p>
               <strong>0 hours</strong> · 0 points
             </p>
-            <p>Hours are added after verified attendance</p>
+            <p>Hours are added after verified attendance{studentPolish ? "." : ""}</p>
             <p>No certificates yet</p>
             <Link to="/volunteer">View volunteering</Link>
           </Card>
           <Card>
-            <h2>Your account</h2>
+            <h2>{studentPolish ? "Account settings" : "Your account"}</h2>
             <div className="m5-link-list">
               <Link to="/notifications">Notifications</Link>
               <Link to="/privacy">Privacy policy</Link>
               <Link to="/terms">Terms</Link>
-              <a href="/signout-with-chatgpt?return_to=/sign-in">Sign out</a>
+              {studentPolish ? <Button className="secondary" onClick={() => setOverlay({
+                title: "Sign out?",
+                sheet: true,
+                body: <p>You’ll need to sign in again to access Campus Hub.</p>,
+                actionLabel: "Sign out",
+                action: () => window.location.assign("/signout-with-chatgpt?return_to=/sign-in"),
+              })}>Sign out</Button> : <a href="/signout-with-chatgpt?return_to=/sign-in">Sign out</a>}
               <Button
                 className="secondary danger-text"
                 onClick={() =>

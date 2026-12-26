@@ -195,6 +195,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+.shared-lead-create { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .lead-create button.card {
   align-content: center;
   gap: 6px;
@@ -367,4 +368,179 @@
 }
 .attendance-off-site .offsite-info {
   background: var(--pale-indigo);
+}
+
+.lead-booking-skeleton {
+  min-height: 112px;
+  border-radius: var(--radius);
+  background: var(--line);
+}
+
+.live-lead { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+.live-lead .lead-header-actions, .lead-empty-attention { display: flex; align-items: center; gap: 8px; }
+.live-lead .lead-header-actions { flex-shrink: 0; }
+.live-lead .lead-identity { min-width: 0; flex-wrap: wrap; }
+.live-lead .lead-chips { scrollbar-width: none; }
+.live-lead .lead-chips::-webkit-scrollbar { display: none; }
+.live-lead a:not(.button):not(.chip):not(.icon-button):not(.card) { color: var(--primary); text-decoration: none; }
+.live-lead .lead-empty-attention { margin: 0; }
+
+.lead-venue-booking { display: grid; gap: 12px; min-width: 0; }
+.lead-venue-booking :is(.lead-venue-list,.lead-slot) { min-width: 0; padding-inline: 0; }
+.lead-venue-booking .lead-venue-list .section-header { padding-top: 0; }
+.lead-venue-booking .lead-slot { padding-top: 4px; }
+.lead-venue-booking .slot-header { grid-template-columns: auto minmax(0,1fr) auto; }
+.lead-venue-booking .slot-header .badge { text-align: center; white-space: normal; }
+.lead-schedule-legend { display: flex; gap: 6px 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.lead-schedule-legend span::before { display: inline-block; content: ""; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; background: var(--line); }
+.lead-schedule-legend [data-state="free"]::before { background: #929c83; }
+.lead-schedule-legend [data-state="held"]::before { background: #e5a100; }
+.lead-schedule-legend [data-state="confirmed"]::before { background: #208653; }
+.lead-schedule-legend [data-state="blocked"]::before { background: #be4141; }
+.lead-schedule-legend [data-state="selected"]::before { background: var(--primary); }
+.lead-slot .schedule-block.booked { background: #d8f0e1; color: #174f32; }
+.lead-slot .schedule-block.selection { background: var(--primary); color: white; }
+.lead-request-form, .lead-request-list, .lead-request-card { display: grid; gap: 12px; min-width: 0; }
+.lead-request-form label { display: grid; gap: 4px; min-width: 0; }
+.lead-request-form :is(input,textarea,select) { width: 100%; min-width: 0; }
+.lead-request-form :is(ol,p) { margin-block: 0; }
+.lead-request-card .lead-row, .lead-request-list > .lead-row { flex-wrap: wrap; }
+.lead-request-card :is(.badge,.muted) { white-space: normal; }
+.lead-request-card .button { justify-content: center; }
+.lead-request-card .lead-row h1 { font-size: 23px; }
+.lead-approval-tracker { list-style: none; padding: 0; margin: 0; }
+.lead-approval-tracker li { display: grid; gap: 4px; padding: 0 0 15px 16px; border-left: 2px solid var(--line); position: relative; }
+.lead-approval-tracker li:last-child { padding-bottom: 0; }
+.lead-approval-tracker li::before { content: ""; position: absolute; width: 9px; height: 9px; top: 10px; left: -5.5px; border-radius: 50%; background: var(--muted); }
+.lead-approval-tracker li[data-state="Approved"]::before { background: #208653; }
+.lead-approval-tracker li[data-state="Awaiting approval"]::before { background: #bc8000; }
+.lead-approval-tracker h3 { margin: 0; font-size: 15px; }
+body:has(.preview-bar):has(.lead-venue-booking) {
+  height: 100dvh;
+  grid-template-rows: auto minmax(0,1fr);
+}
+body:has(.preview-bar):has(.lead-venue-booking) #root {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-height: 0;
+}
+body:has(.preview-bar):has(.lead-venue-booking) .app-surface { max-height: 100%; }
+
+.live-lead .lead-venue-booking .chips { padding-inline: 0; }
+.live-lead .lead-venue-list .section-header { padding-inline: 0; }
+.live-lead .lead-venue-list :is(.venue-feature,.venue-grid,.section-label,.coming-chips) { margin-inline: 0; }
+.live-lead .lead-venue-list .section-label { margin-block: 16px 8px; }
+.live-lead .lead-venue-list .venue-card { display: flex; align-items: flex-start; justify-content: flex-start; gap: 5px; }
+.live-lead .lead-venue-list .venue-card .badge { margin-top: 4px; }
+.live-lead .lead-venue-list .feature-content h2 { margin-block: 12px 4px; color: white; }
+.lead-venue-booking :is(.lead-request-form,.lead-time-summary) :is(input,textarea,select) {
+  background: var(--card,white);
+  color: var(--ink);
+  font: inherit;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+.live-lead:has(.lead-slot-picker) { padding-bottom: 10px; }
+.lead-venue-booking .lead-slot-picker { gap: 10px; }
+.lead-slot-picker .slot-header h1 { font-size: 21px; }
+.lead-slot-picker .slot-header > div { min-width: 0; }
+.lead-venue-booking .lead-slot-picker .slot-header .badge { white-space: nowrap; padding-inline: 9px; }
+.lead-calendar-heading, .lead-route-retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lead-calendar-heading .lead-calendar-picker { position: relative; display: grid; place-items: center; width: 44px; height: 44px; }
+.lead-calendar-picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  height: 100%;
+  cursor: pointer;
+}
+.lead-calendar-picker input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; }
+.lead-calendar-picker:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.lead-slot-picker .lead-time-summary {
+  grid-template-columns: repeat(2,minmax(0,1fr)) minmax(62px,auto);
+  align-items: end;
+  padding: 9px 10px;
+}
+.lead-slot-picker .lead-time-summary label { display: grid; gap: 3px; min-width: 0; font-size: 12px; }
+.lead-slot-picker .lead-time-summary select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 5px;
+  font-size: 14px;
+}
+.lead-slot-picker .lead-time-summary > div { min-width: 0; padding-bottom: 8px; }
+.lead-slot-picker .lead-time-summary strong { white-space: normal; }
+.lead-slot-picker .lead-slot-timeline {
+  grid-template-columns: 42px minmax(0,1fr);
+  padding: 8px 10px;
+}
+.lead-slot-timeline .time-labels span { height: 22px; line-height: 22px; }
+.lead-slot-picker .lead-slot-timeline button.lead-free-slot {
+  position: absolute;
+  inset-inline: 0;
+  min-height: 0;
+  background: #f2f5ed;
+  border: 0;
+  border-bottom: 1px solid #dce3d5;
+  cursor: pointer;
+}
+.lead-slot-timeline .lead-free-slot:hover { background: #e3ebd8; }
+.lead-slot-picker .lead-slot-timeline button.schedule-block,
+.lead-slot-timeline .selection {
+  min-height: 0;
+  border: 0;
+  padding: 3px 8px;
+  text-align: left;
+}
+.lead-slot-timeline .schedule-block :is(b,span) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lead-slot-timeline .selection { pointer-events: none; }
+.lead-slot-timeline button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  z-index: 1;
+}
+.lead-slot-timeline .lead-free-slot[aria-pressed="true"]:focus-visible { outline-color: white; background: var(--primary); }
+#lead-slot-actions { flex: none; }
+.lead-slot-action {
+  display: grid;
+  gap: 7px;
+  padding: 8px var(--page);
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.lead-slot-action p { margin: 3px 0 0; }
+.lead-slot-action .button { min-height: 44px; }
+.lead-slot-action .button:disabled { opacity: 1; color: #525968; background: #e4e4df; cursor: not-allowed; }
+.lead-slot-available { color: #174f32; font-size: 12px; }
+.lead-inspected-slot { overflow-wrap: anywhere; }
+
+.live-lead .lead-event-card-actions { display: flex; align-items: center; gap: 8px; }
+.live-lead .lead-event-more { width: 44px; height: 44px; }
+.real-mode .lead-event-actions { display: grid; gap: 8px; min-width: 0; }
+.real-mode .lead-event-actions > :is(a,button:not(.button)) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card,white);
+  font-weight: 650;
+  text-align: left;
+  text-decoration: none;
 }

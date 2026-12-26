@@ -1,3 +1,4 @@
+import {canReadPost,restrictAnnouncementNotices} from "../../services/postAudience";
 import {runBookingReminders} from "../../jobs/bookingReminders";
 import {HttpError} from '../../http/errors';
 import {deliveryInsert,drainDeliveries} from '../targeted/outbox';
@@ -125,15 +126,16 @@ export class PostgresRepository {
       a.collegeId,
       "feed",
       await this.epoch(a.collegeId),
-      JSON.stringify([cursor, limit]),
+      JSON.stringify([a.id,cursor,limit]),
       async () => {
         const rows = await this.db.pool.query(
-          `SELECT e.data,e.created_at FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=$1 AND e.status='published' AND ($2::text IS NULL OR e.created_at<$2 OR(e.created_at=$2 AND e.id>$3)) ORDER BY e.created_at DESC,e.id LIMIT $4`,
+          `SELECT e.data,e.created_at FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=$1 AND e.status='published' AND ${postgresSQL(canReadPost("e","$5"))} AND ($2::text IS NULL OR e.created_at<$2 OR(e.created_at=$2 AND e.id>$3)) ORDER BY e.created_at DESC,e.id LIMIT $4`,
           [
             a.collegeId,
             cursor?.createdAt ?? null,
             cursor?.id ?? "",
             limitOf(limit) + 1,
+            a.id,
           ],
         );
         const more = rows.rows.length > limitOf(limit),
@@ -263,7 +265,7 @@ export class PostgresRepository {
     limit = 20,
   ) {
     const r = await this.db.pool.query(
-      "SELECT data FROM notifications WHERE college_id=$1 AND user_id=$2 AND($3::text IS NULL OR created_at<$3 OR(created_at=$3 AND id>$4)) ORDER BY created_at DESC,id LIMIT $5",
+      `SELECT data FROM notifications WHERE college_id=$1 AND user_id=$2 AND ${postgresSQL(restrictAnnouncementNotices("notifications"))} AND($3::text IS NULL OR created_at<$3 OR(created_at=$3 AND id>$4)) ORDER BY created_at DESC,id LIMIT $5`,
       [
         a.collegeId,
         a.id,

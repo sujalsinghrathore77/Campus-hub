@@ -1,7 +1,7 @@
 import { SharedPaging } from "../../components/SharedPaging";
-import { sharedMode } from "../../services/shared/runtime";
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { serverNow, sharedMode } from "../../services/shared/runtime";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import {
   InlineError,
@@ -17,8 +17,11 @@ import {
 } from "../../services/communityService";
 import { QuestionsSheet } from "../discussions/QuestionsSheet";
 import { AccessDenied } from "./AccessDenied";
+import { leadEventBucket } from "./LeadEventActions";
 export function ManageEvent({ show }: { show: Show }) {
   const { eventId } = useParams();
+  const [query]=useSearchParams();
+  const participants=useRef<HTMLHeadingElement>(null);
   const { state } = useCommunity();
   const event = state.events.find((e) => e.id === eventId);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -27,9 +30,15 @@ export function ManageEvent({ show }: { show: Show }) {
   const [updateKind, setUpdateKind] = useState<"general" | "deadline">(
     "general",
   );
+  const requestedParticipants=sharedMode && query.get("view")==="participants";
+  useEffect(()=>{
+    if(requestedParticipants && event) participants.current?.focus();
+  },[requestedParticipants,event?.id]);
   if (!event || !canManage(event, community.currentUser().id))
     return <AccessDenied />;
+  const announcement = sharedMode && event.details.postKind==="announcement";
   const counts = eventCounts(event, state);
+  const bucket=leadEventBucket(event,serverNow());
   let registrations;
   try {
     registrations = community
@@ -48,28 +57,27 @@ export function ManageEvent({ show }: { show: Show }) {
   };
   function cancel() {
     show({
-      title: "Cancel event",
+      title: announcement ? "Withdraw announcement" : "Cancel event",
       sheet: true,
       body: (
         <>
-          <p>
+          {!announcement && <p>
             {sharedMode
               ? "Registered and waitlisted students retain their records and receive an in-app cancellation notice."
               : "Registered and waitlisted students retain their records and receive a local cancellation notice."}
-          </p>
+          </p>}
           <TextActionForm
             label="Cancellation reason"
             min={5}
             max={500}
-            submitLabel="Confirm event cancellation"
+            submitLabel={announcement ? "Confirm withdrawal" : "Confirm event cancellation"}
             onSubmit={async (reason) => {
               await community.lifecycle(event!.id, "cancel", reason);
               show({
-                title: "Event cancelled",
+                title: announcement ? "Announcement withdrawn" : "Event cancelled",
                 body: (
                   <p>
-                    The cancellation and reason are saved. Registrations have
-                    not been deleted.
+                    {announcement ? "The post was removed from the college feed." : "The cancellation and reason are saved. Registrations have not been deleted."}
                   </p>
                 ),
               });
@@ -81,29 +89,29 @@ export function ManageEvent({ show }: { show: Show }) {
   }
   return (
     <div className="community-page manage-event">
-      <PageHeader title="Manage event" eyebrow={event.club} back="/club" />
+      <PageHeader title={announcement ? "Manage announcement" : "Manage event"} eyebrow={event.club} back="/club" />
       <div className="manage-content">
         <Card className="management-card">
           <Badge
             tone={event.details.status === "published" ? "green" : "amber"}
           >
-            {event.details.registrationsClosed &&
+            {!announcement && event.details.registrationsClosed &&
             event.details.status === "published"
               ? "Registration closed"
               : event.details.status}
           </Badge>
           <h2>{event.title}</h2>
           <div className="management-counts">
-            <span>{counts.interested} interested</span>
+            {!announcement && <><span>{counts.interested} interested</span>
             <span>{counts.registered} registered</span>
-            <span>{counts.waitlisted} waitlisted</span>
+            <span>{counts.waitlisted} waitlisted</span></>}
             <span>{counts.unanswered} questions awaiting reply</span>
           </div>
-          <p className="demo-note">
+          {!announcement && <p className="demo-note">
             {sharedMode
               ? "Counts reflect shared records. Registration is not attendance."
               : "Counts include clearly seeded demo totals where present. Registration is not attendance."}
-          </p>
+          </p>}
           <div className="compact-actions">
             {["draft", "published"].includes(event.details.status) && (
               <Link
@@ -132,7 +140,7 @@ export function ManageEvent({ show }: { show: Show }) {
         >
           Questions · {counts.unanswered} awaiting reply
         </Button>
-        {event.details.status === "published" && (
+        {event.details.status === "published" && (!sharedMode || bucket==="Published") && (
           <>
             <Card className="management-card">
               <h2>Organiser updates</h2>
@@ -162,9 +170,9 @@ export function ManageEvent({ show }: { show: Show }) {
                   }
                 >
                   <option value="general">General announcement</option>
-                  <option value="deadline">
+                  {!announcement && <option value="deadline">
                     Registration deadline reminder
-                  </option>
+                  </option>}
                 </select>
               </label>
               <TextActionForm
@@ -181,7 +189,7 @@ export function ManageEvent({ show }: { show: Show }) {
               />
             </Card>
             <div className="lifecycle-actions">
-              <Button
+              {!announcement && <Button
                 className="secondary full"
                 disabled={event.details.registrationsClosed}
                 onClick={() =>
@@ -191,9 +199,9 @@ export function ManageEvent({ show }: { show: Show }) {
                 {event.details.registrationsClosed
                   ? "Registrations closed"
                   : "Close registrations"}
-              </Button>
+              </Button>}
               <button className="text-button danger-text" onClick={cancel}>
-                Cancel event with a reason
+                {announcement ? "Withdraw announcement" : "Cancel event with a reason"}
               </button>
             </div>
           </>
@@ -203,8 +211,8 @@ export function ManageEvent({ show }: { show: Show }) {
             {event.details.cancellationReason}
           </p>
         )}
-        <Card className="management-card registrants-card">
-          <h2>Registration list</h2>
+        {!announcement && <Card className="management-card registrants-card">
+          <h2 ref={participants} tabIndex={sharedMode ? -1 : undefined}>Registration list</h2>
           <p className="muted">
             Private to assigned club leads. Only names and registration status
             are shown.
@@ -252,8 +260,8 @@ export function ManageEvent({ show }: { show: Show }) {
               ))}
             </ul>
           )}
-        </Card>
-        {event.details.status !== "archived" && (
+        </Card>}
+        {(sharedMode ? bucket==="Closed" : event.details.status !== "archived") && (
           <button
             className="text-button archive-action"
             onClick={() =>
@@ -261,8 +269,7 @@ export function ManageEvent({ show }: { show: Show }) {
                 title: "Archive this post?",
                 body: (
                   <p>
-                    The post will leave the general feed. Registrations and
-                    questions remain in local history.
+                    {sharedMode ? "The event moves to Archived for club leads. Student history and participation records stay intact." : "The post will leave the general feed. Registrations and questions remain in local history."}
                   </p>
                 ),
                 actionLabel: "Archive post",

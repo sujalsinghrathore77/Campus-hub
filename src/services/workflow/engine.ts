@@ -6,9 +6,11 @@ export interface WorkflowVenue { id:string; name:string; department:string; capa
 export interface WorkflowBooking {
   bookFor?:"club"|"department";
   assignedReviewer?:string;
+  reviewAssignments?:Record<string,{id:string;name:string}>;
   requestedStepId?:string;
   requestedByStaff?:boolean;
   eventId?:string;
+  eventDraftDeleted?:boolean;
   reminderMinutes?:number[];
   id:string; venueId:string; eventName:string; purpose:string; attendees:number; clubId:string; clubName:string; department:string; ownerId:string;
   date:string; start:number; end:number; recruit:boolean; status:BookingStatus; createdAt:string; expiresAt:string;
@@ -20,10 +22,11 @@ export interface Notice { userId?:string; id:string; requestId:string; clubId:st
 export interface WorkflowState {
   schemaVersion:1; collegeId:string; revision:number; ttlMinutes:number; reminderMinutes:number[];
   venues:WorkflowVenue[]; reviewers:Actor[]; requests:WorkflowBooking[]; blocks:Period[]; audit:WorkflowAudit[]; notices:Notice[];
+  clubCoordinators?: Record<string,string>;
   receipts:Record<string,{fingerprint:string;resultId:string}>;
 }
 export type WorkflowCommand =
- | {kind:"submit"; bookFor?:"club"|"department"; key:string; clubId:string; venueId:string; eventName:string; purpose:string; attendees:number; date:string; start:number; end:number; recruit:boolean}
+ | {kind:"submit"; bookFor?:"club"|"department"; facultyId?:string; key:string; clubId:string; venueId:string; eventName:string; purpose:string; attendees:number; date:string; start:number; end:number; recruit:boolean}
  | ({kind:"decide"; key:string} & Omit<DecisionRequest,"bookingId"|"idempotencyKey"> & {id:string})
  | {kind:"cancel"; key:string; id:string; expectedRevision:number; reason:string}
  | {kind:"block"; key:string; venueId:string; date:string; start:number; end:number; label:string; reason:string; override:boolean; affected:string[]}
@@ -35,11 +38,15 @@ export class WorkflowError extends Error {
 export function requireWorkflow(ok:unknown,code:WorkflowErrorCode,message:string,status=409):asserts ok{if(!ok)throw new WorkflowError(code,message,status);}
 export const live = (b:WorkflowBooking,now:number) => b.status==="confirmed" || (b.status==="pending"&&Date.parse(b.expiresAt)>now);
 export const overlaps = (a:{start:number;end:number},b:{start:number;end:number})=>a.start<b.end&&a.end>b.start;
-export function scope(a:Actor,b:Pick<WorkflowBooking,"clubId"|"department"|"venueId"> & Partial<Pick<WorkflowBooking,"chain">>){
+export function scope(a:Actor,b:Pick<WorkflowBooking,"clubId"|"department"|"venueId"> & Partial<Pick<WorkflowBooking,"chain"|"reviewAssignments">>){
   if(a.role==="super-admin"||a.role==="system")return true;
   if(a.role==="lead")return a.clubIds.includes(b.clubId);
   if(a.role==="hod"&&b.chain&&!b.chain.some(s=>s.role==="hod"))return false;
   if(a.role==="resource-admin")return a.venueIds.includes(b.venueId);
+  const facultyStep=b.clubId && b.chain?.find(step=>step.role==="faculty");
+  const recordedFaculty=facultyStep ? b.reviewAssignments?.[facultyStep.id] : undefined;
+  if(a.role==="faculty" && recordedFaculty)
+    return recordedFaculty.id===a.id && (!a.venueIds.length || a.venueIds.includes(b.venueId));
   return ["faculty","hod"].includes(a.role)&&(a.departments.includes(b.department)||(a.role==="faculty"&&a.clubIds.includes(b.clubId)))&&(!a.venueIds.length||a.venueIds.includes(b.venueId));
 }
 function audit(s:WorkflowState,a:Actor,id:string,action:string,previousState:string,newState:string,reason:string,now:number) {
@@ -63,10 +70,31 @@ export function maintain(s:WorkflowState,now:number) {
     if(Date.parse(b.expiresAt)<=now){b.status="expired";b.revision++;audit(s,system,b.id,"expire","pending","expired","Hold deadline passed",now);notify(s,b,"Hold expired · "+b.eventName,now);}
   }
 }
+export function bookingReviewers(reviewers: Actor[], venue: WorkflowVenue, clubId: string, role: ApprovalStep["role"], ownerId = "") {
+  return reviewers.filter(a=>a.role===role && a.id!==ownerId &&
+    scope(a,{venueId:venue.id,department:venue.department,clubId}))
+    .sort((a,b)=>Number(b.clubIds.includes(clubId))-Number(a.clubIds.includes(clubId)) ||
+      (a.id<b.id?-1:a.id>b.id?1:0));
+}
+export function bookingStepReviewers(reviewers: Actor[], venue: WorkflowVenue, clubId: string, step: ApprovalStep, ownerId="", coordinatorId?:string) {
+  const assigned=step.role==="faculty" && coordinatorId ? coordinatorId : step.reviewerId;
+  return bookingReviewers(reviewers,venue,clubId,step.role,ownerId).filter(person=>!assigned || person.id===assigned);
+}
+export function missingBookingReviewers(reviewers: Actor[], venue: WorkflowVenue, clubId: string, ownerId="", coordinatorId?:string) {
+  return venue.steps.length ? venue.steps.filter(step=>!bookingStepReviewers(reviewers,venue,clubId,step,ownerId,coordinatorId).length &&
+    !(step.role==="faculty" && !step.reviewerId && !clubId && reviewers.some(person=>person.role==="faculty" && person.clubIds.some(id=>
+      scope(person,{venueId:venue.id,department:venue.department,clubId:id}))))).map(step=>step.label)
+    : ["approval chain"];
+}
+export const bookingRouteWarning = (missing: string[]) =>
+  "This venue’s approval route is not fully set up yet. Missing: " + missing.join(", ") + ".";
 export function validateChain(s:WorkflowState,v:WorkflowVenue,steps:ApprovalStep[],clubId=""){
   requireWorkflow(steps.length>=2&&steps.length<=3&&steps[0]?.role==="faculty"&&(steps.at(-1)?.role==="resource-admin"||(steps.length===2&&steps[1].role==="hod"))&&new Set(steps.map(x=>x.role)).size===steps.length&&steps.every(x=>["faculty","hod","resource-admin"].includes(x.role)),"VALIDATION","Use Faculty, then HOD or Resource admin. Resource admin can follow HOD.",400);
   requireWorkflow(new Set(steps.map(x=>x.id)).size===steps.length&&steps.every(x=>/^[\w-]{1,80}$/.test(x.id)&&x.label.trim().length>0&&x.label.length<=80),"VALIDATION","Every step needs a unique ID and a label.",400);
-  for(const step of steps)requireWorkflow(s.reviewers.some(a=>a.role===step.role&&scope(a,{venueId:v.id,department:v.department,clubId:clubId||a.clubIds[0]||""})),"CONFIGURATION",`Assign a ${step.label} reviewer for ${v.name} before saving this chain.`,503);
+  requireWorkflow(steps.every(step=>step.reviewerId===undefined || (typeof step.reviewerId==="string" && step.reviewerId.trim().length>0 && step.reviewerId.length<=160)),
+    "VALIDATION","Choose an eligible reviewer for each assigned step.",400);
+  const missing = missingBookingReviewers(s.reviewers,{...v,steps},clubId,"",s.clubCoordinators?.[clubId]);
+  requireWorkflow(!missing.length,"CONFIGURATION",bookingRouteWarning(missing),503);
 }
 function validPeriod(_s:WorkflowState,v:WorkflowVenue,input:{date:string;start:number;end:number},now:number){
   const h=v.hours??hoursFor(v.id),issue=dateError(input.date,now);
@@ -92,6 +120,7 @@ export function applyWorkflow(s:WorkflowState,a:Actor,c:WorkflowCommand,now:numb
     requireWorkflow(c.bookFor===undefined||c.bookFor==="club"||c.bookFor==="department","VALIDATION","Choose a booking type.",400);
     if(c.bookFor==="department")requireWorkflow(["faculty","hod"].includes(a.role)&&a.departments.includes(v.department)&&c.clubId==="","PERMISSION","Choose your assigned department.",403);
     else requireWorkflow(Boolean(c.clubId),"VALIDATION","Choose a verified club.",400);
+    requireWorkflow(v.steps.length>0,"CONFIGURATION",bookingRouteWarning(["approval chain"]),503);
     validateChain(s,v,v.steps,c.clubId);validPeriod(s,v,c,now);
     requireWorkflow(typeof c.eventName==="string"&&c.eventName.trim().length>=3&&c.eventName.length<=100&&typeof c.purpose==="string"&&c.purpose.trim().length>=10&&c.purpose.length<=600&&Number.isInteger(c.attendees)&&c.attendees>0&&c.attendees<=v.capacity,"VALIDATION","Enter an event name, a purpose (10–600 characters) and attendees within venue capacity.",400);
     const occupied = [
@@ -112,6 +141,22 @@ export function applyWorkflow(s:WorkflowState,a:Actor,c:WorkflowCommand,now:numb
       throw new WorkflowError("SLOT_CONFLICT","This time is held, confirmed or blocked. "+suggestion);
     }
     const id=crypto.randomUUID(),b:WorkflowBooking={...c,id,ownerId:a.id,clubName:c.bookFor==="department"?v.department+" department":c.clubId,department:v.department,eventName:c.eventName.trim(),purpose:c.purpose.trim(),status:"pending",createdAt:new Date(now).toISOString(),expiresAt:new Date(now+s.ttlMinutes*60000).toISOString(),revision:1,chainVersion:v.version,chain:structuredClone(v.steps),step:0};
+    if (c.facultyId!==undefined)
+      requireWorkflow(a.role==="lead" && typeof c.facultyId==="string" && c.facultyId.length>0 &&
+        c.facultyId.length<=160,"VALIDATION","Choose an authorized faculty coordinator.",400);
+    if (a.role==="lead" && (c.facultyId!==undefined || s.clubCoordinators?.[c.clubId] || b.chain.some(step=>step.reviewerId))) {
+      const assignments:NonNullable<WorkflowBooking["reviewAssignments"]>={};
+      for (const step of b.chain) {
+        const eligible=bookingStepReviewers(s.reviewers,v,c.clubId,step,a.id,s.clubCoordinators?.[c.clubId]);
+        const selected=step.role==="faculty" && c.facultyId ? eligible.find(person=>person.id===c.facultyId) : eligible[0];
+        requireWorkflow(selected,step.role==="faculty"?"PERMISSION":"CONFIGURATION",
+          step.role==="faculty"?"Choose an active faculty coordinator assigned to this club or venue department.":bookingRouteWarning([step.label]),
+          step.role==="faculty"?403:503);
+        assignments[step.id]={id:selected.id,name:selected.name};
+      }
+      b.reviewAssignments=assignments;
+      b.assignedReviewer=assignments[b.chain[0].id].id;
+    }
     if(a.role==="faculty"||a.role==="hod"){requireWorkflow(scope(a,{venueId:v.id,department:v.department,clubId:c.clubId}),"PERMISSION","Venue outside your assignment.",403);b.requestedByStaff=true;b.requestedStepId=b.chain.find(step=>step.role===a.role)?.id;if(b.requestedStepId){audit(s,a,b.id,"requested by","unreviewed",b.requestedStepId,"Requester holds this step",now);if(b.chain[0].id===b.requestedStepId)b.step++;}}
     s.requests.push(b);audit(s,a,id,"submit","none","pending","Venue request submitted",now);resultId=id;
   } else if(c.kind==="chain"){
@@ -151,7 +196,13 @@ export function applyWorkflow(s:WorkflowState,a:Actor,c:WorkflowCommand,now:numb
       requireWorkflow(c.decision!=="decline"||c.reason.trim().length>=5,"VALIDATION","Enter a decline reason of at least 5 characters.",400);
       const previous="pending:"+step.label;
       if(c.decision==="decline"){b.status="declined";notify(s,b,`Declined · ${b.eventName}: ${c.reason}`,now);}
-      else {delete b.assignedReviewer;b.step++;if(b.requestedStepId && b.chain[b.step]?.id===b.requestedStepId)b.step++;if(b.step===b.chain.length){b.status="confirmed";notify(s,b,"Confirmed · "+b.eventName,now);}}
+      else {
+        delete b.assignedReviewer;
+        b.step++;
+        if(b.requestedStepId && b.chain[b.step]?.id===b.requestedStepId)b.step++;
+        if(b.step===b.chain.length){b.status="confirmed";notify(s,b,"Confirmed · "+b.eventName,now);}
+        else if(b.reviewAssignments) b.assignedReviewer=b.reviewAssignments[b.chain[b.step].id]?.id;
+      }
       b.revision++;audit(s,a,b.id,c.decision,previous,b.status==="pending"?"pending:"+b.chain[b.step].label:b.status,c.reason||"Approved after review",now);
     }
     resultId=b.id;
@@ -165,4 +216,7 @@ export function projectWorkflow(s:WorkflowState,a:Actor,now:number){
   const venueIds=new Set(s.venues.filter(v=>a.role==="lead"||requests.some(b=>b.venueId===v.id)||scope(a,{clubId:"",department:v.department,venueId:v.id})).map(v=>v.id));
   return {...s,receipts:{},requests,venues:s.venues.filter(v=>venueIds.has(v.id)),blocks:s.blocks.filter(b=>venueIds.has(b.venueId)),reviewers:s.reviewers.filter(r=>r.role!=="student"),audit:s.audit.filter(e=>ids.has(e.requestId)||blockIds.has(e.requestId)||(a.role==="super-admin"&&venueIds.has(e.requestId))),notices:s.notices.filter(n=>!n.userId&&a.role==="lead"&&a.clubIds.includes(n.clubId)),actor:a,serverTime:new Date(now).toISOString(),window:bookingWindow(now)};
 }
-export type WorkflowView=ReturnType<typeof projectWorkflow>&{page?:{nextCursor:string|null}};
+export type WorkflowView=ReturnType<typeof projectWorkflow>&{
+  page?:{nextCursor:string|null};
+  coordinatedClubs?:{id:string;name:string}[];
+};

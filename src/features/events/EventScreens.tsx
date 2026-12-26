@@ -29,14 +29,14 @@ export function HistoricalSample({ show }: { show: Show }) {
   );
 }
 
-export function EventDetail({ show }: { show: Show }) {
+export function EventDetail({ show, studentPolish = false }: { show: Show; studentPolish?: boolean }) {
   const { eventId } = useParams();
   const [query] = useSearchParams();
   const { state } = useCommunity();
   const user = community.currentUser();
   let event;
   try {
-    event = community.getEvent(eventId ?? "", query.get("preview") === "1");
+    event = community.getEvent(eventId ?? "", query.get("preview") === "1" || sharedMode && query.get("view") === "lead");
   } catch (e) {
     return (
       <div className="community-page">
@@ -53,12 +53,13 @@ export function EventDetail({ show }: { show: Show }) {
       </div>
     );
   }
+  const leadView = sharedMode && query.get("view")==="lead" && canManage(event,user.id);
   const preview = query.get("preview") === "1" && canManage(event, user.id);
   return (
     <div className="event-detail">
       <PageHeader
         title={preview ? "Student preview" : "Event details"}
-        back={preview ? `/club/posts/${event.id}/edit` : sharedMode ? "/home" : "/"}
+        back={leadView ? "/club/events" : preview ? `/club/posts/${event.id}/edit` : sharedMode ? "/home" : "/"}
         eyebrow={preview ? "Same card as the student feed" : undefined}
       />
       {preview && (
@@ -70,10 +71,11 @@ export function EventDetail({ show }: { show: Show }) {
         <EventCard
           event={state.events.find((e) => e.id === event!.id)!}
           show={show}
-          preview={preview}
+          preview={preview || leadView}
           detail={!preview}
+          studentPolish={studentPolish && !preview}
         />
-        {sharedMode&&!preview&&<RealVolunteerRoles eventId={event.id} show={show}/>}
+        {sharedMode&&!preview&&!leadView&&<RealVolunteerRoles eventId={event.id} show={show}/>}
       </div>
     </div>
   );

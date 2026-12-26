@@ -1,6 +1,6 @@
 import { CompactEvent } from "../feed/CompactCards";
 import {assetUrl} from "../../config/staticDemo";
-import { sharedMode, modeBase } from "../../services/shared/runtime";
+import { serverNow, sharedMode, modeBase } from "../../services/shared/runtime";
 import {
   ArrowRight,
   Bookmark,
@@ -23,6 +23,7 @@ import {
 } from "../../services/communityService";
 import { CompanySheet } from "../company/CompanySheet";
 import { QuestionsSheet } from "../discussions/QuestionsSheet";
+import { postAge, studentName } from "../student/presentation";
 import { PosterImage } from "../publishing/PosterImage";
 export function readableDate(date: string) {
   if (!date) return "Date to be confirmed";
@@ -58,16 +59,19 @@ export function EventCard({
   compact = false,
   preview = false,
   detail = false,
+  studentPolish = false,
 }: {
   event: EventPost;
   show: Show;
   compact?: boolean;
   preview?: boolean;
   detail?: boolean;
+  studentPolish?: boolean;
 }) {
   const { state } = useCommunity();
   const user = community.currentUser();
   const d = event.details;
+  const announcement = sharedMode && d.postKind === "announcement";
   const club = clubs.find((c) => c.id === d.clubId)!;
   const [expanded, setExpanded] = useState(detail);
   const counts = eventCounts(event, state);
@@ -80,7 +84,13 @@ export function EventCard({
   const followed = state.follows.some(
     (f) => f.clubId === d.clubId && f.userId === user.id,
   );
-  const availability = registrationAvailability(event, state, user.id);
+  const now = studentPolish ? serverNow() : undefined;
+  const validPreview = sharedMode && preview && d.status==="draft" &&
+    Number.isFinite(Date.parse(d.registrationOpensAt)) && Number.isFinite(Date.parse(d.registrationClosesAt));
+  const availability = registrationAvailability(validPreview ? {...event,details:{...d,status:"published"}} : event, state, user.id, now);
+  const ended = studentPolish && availability.label === "Event ended";
+  const posted = studentPolish ? postAge(d.publishedAt, now) : postTime(d.publishedAt);
+  const endedPill = ended ? <span className="badge neutral student-ended" role="status" aria-disabled="true">Event ended</span> : null;
   const registration = state.registrations.find(
     (r) => r.userId === user.id && r.eventId === event.id,
   );
@@ -158,7 +168,7 @@ export function EventCard({
                       ? "waitlist entry"
                       : "registration"}{" "}
                     {sharedMode
-                      ? `is saved to ${user.name}’s shared account.`
+                      ? `is saved to ${studentPolish ? studentName(user.name) : user.name}’s shared account.`
                       : `is saved for ${user.name} on this device. No real venue or event place is reserved.`}
                   </p>
                 ),
@@ -169,10 +179,10 @@ export function EventCard({
       ),
     });
   }
-  if (compact) return <CompactEvent id={event.id} title={event.title} when={readableDate(d.eventDate) + " · " + readableTime(d.startTime)}
-    venue={event.venue || "Venue to be confirmed"} going={event.sharedCounts?.registered} poster={d.posterId} alt={d.posterAlt}
-    header={{shared:true, club:club.name, initials:club.initials, byline:(club.verified ? "Verified club · " : "") + postTime(d.publishedAt), status:d.status === "cancelled" ? "Cancelled" : "Event"}}
-    action={<Button disabled={!availability.allowed} onClick={register}>{availability.label}</Button>} />;
+  if (!announcement && compact && !d.posterId) return <CompactEvent id={event.id} title={event.title} when={readableDate(d.eventDate) + " · " + readableTime(d.startTime)}
+    venue={event.venue || "Venue to be confirmed"} going={event.sharedCounts?.registered} studentPolish={studentPolish} poster={d.posterId} alt={d.posterAlt}
+    header={{shared:true, club:club.name, initials:club.initials, byline:(club.verified ? "Verified club · " : "") + posted, status:d.status === "cancelled" ? "Cancelled" : "Event"}}
+    action={endedPill ?? <Button disabled={!availability.allowed} onClick={register}>{availability.label}</Button>} />;
   const questions = () =>
     show({
       title: "Ask club",
@@ -181,9 +191,9 @@ export function EventCard({
     });
   const share = () =>
     show({
-      title: "Share event",
+      title: announcement ? "Share announcement" : "Share event",
       sheet: true,
-      body: <ShareEvent eventId={event.id} title={event.title} />,
+      body: <ShareEvent eventId={event.id} title={event.title} studentPolish={studentPolish} />,
     });
   return (
     <Card
@@ -199,9 +209,7 @@ export function EventCard({
                 ? "Verified club · "
                 : "Verified club (demo) · "
               : ""}
-            {d.historicalDemo
-              ? "Historical demo · October 2026"
-              : postTime(d.publishedAt)}
+            {d.historicalDemo && !studentPolish ? "Historical demo · October 2026" : posted}
           </p>
         </div>
         <button
@@ -297,15 +305,15 @@ export function EventCard({
             <Link to={`/events/${event.id}`}>{event.title}</Link>
           )}
         </h2>
-        <p className="event-meta">
+        {(!announcement || d.eventDate || event.venue) && <p className="event-meta">
           <strong>
-            {readableDate(d.eventDate)} · {readableTime(d.startTime)}
+            {!announcement || d.eventDate ? readableDate(d.eventDate) : ""}{!announcement || d.startTime ? " · "+readableTime(d.startTime) : ""}
             {d.endTime ? ` – ${readableTime(d.endTime)}` : ""}
           </strong>
           <br />
           {event.venue}
-        </p>
-        <div className="entry-badges">
+        </p>}
+        {!announcement && <div className="entry-badges">
           {d.linkedBookingId&&d.venueState!=="changed"&&event.venueBooking?.status==="confirmed"&&<Badge tone="green">Venue confirmed</Badge>}
           <Badge tone={d.pricing === "paid" ? "amber" : "green"}>
             {d.historicalDemo
@@ -315,7 +323,7 @@ export function EventCard({
                 : "Free"}
           </Badge>
           <span>{d.eligibility}</span>
-        </div>
+        </div>}
         <p className={`user-copy event-caption${d.linkedBookingId && d.venueState === "changed" ? " has-venue-change" : ""}`}>
           {d.linkedBookingId && d.venueState === "changed" && (
             <span className="event-venue-notice" role="status">
@@ -323,9 +331,9 @@ export function EventCard({
               {d.venueChangedReason} New registrations are paused.
             </span>
           )}
-          {d.caption}
+          {announcement ? d.description : d.caption}
         </p>
-        {expanded && (
+        {!announcement && expanded && (
           <div className="expanded-details">
             <p className="user-copy">{d.description}</p>
             <p>
@@ -346,7 +354,7 @@ export function EventCard({
             )}
           </div>
         )}
-        <button
+        {!announcement && <button
           className="text-button read-more"
           aria-expanded={detail ? expanded : undefined}
           aria-haspopup={detail ? undefined : "dialog"}
@@ -390,16 +398,16 @@ export function EventCard({
           }
         >
           {detail ? (expanded ? "Show less" : "Read more") : "Details"}
-        </button>
-        <p className="social-counts">
+        </button>}
+        {!announcement && <p className="social-counts">
           <strong>{counts.interested} interested</strong>
           <span>
             {counts.registered} registered
             {counts.waitlisted > 0 ? ` · ${counts.waitlisted} waitlisted` : ""}
           </span>
-        </p>
+        </p>}
         <div className="social-actions">
-          <button
+          {!announcement && <button
             disabled={preview || d.status !== "published"}
             aria-pressed={interested}
             className={interested ? "is-active" : ""}
@@ -411,7 +419,7 @@ export function EventCard({
           >
             <Heart size={17} fill={interested ? "currentColor" : "none"} />
             Interested
-          </button>
+          </button>}
           <button disabled={preview} onClick={questions}>
             <MessageCircle size={17} />
             Ask club
@@ -432,14 +440,14 @@ export function EventCard({
             Share
           </button>
         </div>
-        <Button
+        {!announcement && (endedPill ?? <Button
           className="full main-registration"
           disabled={preview || !availability.allowed}
           onClick={register}
         >
           {availability.label}
-        </Button>
-        <p className="interest-note">Interest does not reserve a place.</p>
+        </Button>)}
+        {!announcement && <p className="interest-note">Interest does not reserve a place.</p>}
         {!preview &&
           registration &&
           ["registered", "waitlisted"].includes(registration.status) && (
@@ -618,7 +626,7 @@ export function displayTimestamp(value: string) {
       })
     : "Not set";
 }
-function ShareEvent({ eventId, title }: { eventId: string; title: string }) {
+function ShareEvent({ eventId, title, studentPolish }: { eventId: string; title: string; studentPolish: boolean }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const url = `${window.location.origin}${modeBase}/events/${encodeURIComponent(eventId)}`;
@@ -637,7 +645,9 @@ function ShareEvent({ eventId, title }: { eventId: string; title: string }) {
     <div className="share-event">
       <p>{title}</p>
       <p className="muted">
-        {sharedMode
+        {studentPolish
+          ? "Anyone you share this with needs to sign in with a college account."
+          : sharedMode
           ? "This link opens the shared event. The recipient must sign in and have access to this college pilot."
           : "This link opens the event route. Device-local posts are available only in the browser where they were published; it will not transmit a draft or poster to another device."}
       </p>

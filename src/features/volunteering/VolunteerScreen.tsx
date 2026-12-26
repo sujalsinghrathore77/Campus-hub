@@ -1,3 +1,4 @@
+import { VolunteerSummary } from "./VolunteerSummary";
 import {localVolunteer} from "../../services/volunteering/local";
 import {RealVolunteerHub} from './RealVolunteering';
 import { sharedMode } from "../../services/shared/runtime";
@@ -8,7 +9,7 @@ import "../../styles/base.css";
 import "../../styles/community.css";
 
 type Show = (overlay: Overlay | null) => void;
-export function Volunteer({ show }: { show: Show }) {
+export function Volunteer({ show, studentPolish = false }: { show: Show; studentPolish?: boolean }) {
   function certificate(c: Certificate) {
     show({
       title: c.title,
@@ -27,61 +28,13 @@ export function Volunteer({ show }: { show: Show }) {
       ),
     });
   }
-  if (sharedMode || localVolunteer.hub().next) return <RealVolunteerHub show={show}/>;
+  if (sharedMode || localVolunteer.hub().next) return <RealVolunteerHub show={show} studentPolish={studentPolish}/>;
   return (
     <div className="volunteer-screen">
       <header>
         <h1>Volunteering</h1>
       </header>
-      <section
-        className="volunteer-summary"
-        aria-label="Seeded demo volunteering summary"
-      >
-        <svg
-          viewBox="0 0 120 120"
-          role="img"
-          aria-label="34 of 40 hours verified, seeded demo"
-        >
-          <circle
-            cx="60"
-            cy="60"
-            r="52"
-            fill="none"
-            stroke="#2B2F3A"
-            strokeWidth="12"
-          />
-          <circle
-            cx="60"
-            cy="60"
-            r="52"
-            fill="none"
-            stroke="#C8F169"
-            strokeWidth="12"
-            strokeLinecap="round"
-            strokeDasharray="278 327"
-            transform="rotate(-90 60 60)"
-          />
-          <text
-            x="60"
-            y="66"
-            textAnchor="middle"
-            fill="#fff"
-            fontSize="26"
-            fontWeight="700"
-          >
-            {volunteerSummary.hours}h
-          </text>
-        </svg>
-        <div>
-          <p>Verified this semester</p>
-          <h2>
-            {volunteerSummary.goal - volunteerSummary.hours} hours to goal
-          </h2>
-          <Badge tone="dark-lime">
-            {volunteerSummary.points} activity points
-          </Badge>
-        </div>
-      </section>
+      <VolunteerSummary {...volunteerSummary} />
       <h2 className="section-label">Next shift</h2>
       <Card className="shift-card">
         <div className="shift-heading">

@@ -278,3 +278,149 @@ it.each(["expire","override"] as const)("sends %s only to earlier approvers and 
   expect((await inbox("wrong-resource")).filter(n=>terminal.test(n.text))).toHaveLength(0);
   expect((await inbox("lead-a")).filter(n=>terminal.test(n.text))).toHaveLength(1);
 });
+
+it("uses admin-created venues for leads and checks active reviewers before holding a slot",async()=>{
+  const origin="https://campus.test";
+  const call=(who:string,path:string,data?:object,token="")=>api(new Request(origin+path,{
+    method:data?"POST":"GET",
+    headers:{origin,"X-CampusEvent-CSRF":"same-origin","X-Campus-Admin-Session":token,
+      "Idempotency-Key":crypto.randomUUID(),"Content-Type":"application/json",
+      "oai-authenticated-user-id":who,"oai-authenticated-user-email":who+"@pilot.test"},
+    body:data?JSON.stringify(data):undefined,
+  }),env);
+  const session=await call("super-admin","/api/admin/session",{});
+  expect(session.status).toBe(200);
+  const {token}=await session.json();
+  const ids:string[]=[];
+  for (let i=0;i<3;i++) {
+    const response=await call("super-admin","/api/admin/console/resources",{
+      action:"add-resource",name:"Configured Hall "+i,type:"Halls",capacity:90,department:"CS",
+      opens:540,closes:1200,minimumMinutes:30,maximumMinutes:240,advanceMinutes:0,
+      reason:"Test venue configuration",confirm:true,
+    },token);
+    expect(response.status,await response.clone().text()).toBe(200);
+    ids.push((await response.json()).id);
+  }
+  const projected=await (await call("lead-a","/api/workflow")).json();
+  expect(projected.venues.filter((v:{id:string})=>ids.includes(v.id))).toHaveLength(3);
+  const venueId=ids[0];
+  db.connection.prepare("UPDATE workflow_staff SET venues=? WHERE user_id='resource-admin'").run(JSON.stringify([venueId]));
+  db.connection.prepare("UPDATE workflow_staff SET venues='[]' WHERE user_id IN ('faculty','hod')").run();
+  const steps=[{id:"faculty",role:"faculty",label:"Faculty"},{id:"hod",role:"hod",label:"HOD"},{id:"resource-admin",role:"resource-admin",label:"Resource admin"}];
+  const config=await call("super-admin","/api/workflow",{kind:"chain",key:crypto.randomUUID(),venueId,expectedVersion:0,steps},token);
+  expect(config.status,await config.clone().text()).toBe(200);
+  db.connection.prepare("UPDATE college_memberships SET active=0 WHERE user_id='hod'").run();
+  await expect(submit(venueId)).rejects.toThrow(/Missing: HOD/);
+  db.connection.prepare("UPDATE college_memberships SET active=1 WHERE user_id='hod'").run();
+  const id=await submit(venueId);
+  await expect(submit(venueId)).rejects.toMatchObject({code:"SLOT_CONFLICT"});
+  for(const role of roles.slice(0,3))await decision(id,role);
+  const {drainDeliveries}=await import("./data/targeted/outbox");
+  const {noticePage}=await import("./services/accounts");
+  await drainDeliveries(db);
+  await drainDeliveries(db);
+  const notices=async (who:string)=>(await noticePage(db,account(who),new URLSearchParams())).items.filter(n=>n.href==="/workflow/requests/"+id);
+  for (const who of roles.slice(0,3)) {
+    expect((await notices(who)).filter(n=>n.text.startsWith("Awaiting your approval"))).toHaveLength(1);
+  }
+  expect((await notices("lead-a")).filter(n=>n.text.startsWith("Faculty approved"))).toHaveLength(1);
+  expect((await notices("lead-a")).filter(n=>n.text.startsWith("HOD approved"))).toHaveLength(1);
+  expect((await notices("lead-a")).filter(n=>n.text.startsWith("Confirmed"))).toHaveLength(1);
+  const confirmed=await booking(id);
+  expect(confirmed.status).toBe("confirmed");
+  expect(confirmed.eventId).toBeTruthy();
+  expect((await availability(db,account("student-a"),venueId,confirmed.date)).blocks).toMatchObject([{kind:"booked",start:16,end:18}]);
+});
+
+it.each(["main","ana","mech"])("pins the selected faculty and configured handoffs for %s",async venueId=>{
+  const {drainDeliveries}=await import("./data/targeted/outbox");
+  const {noticePage}=await import("./services/accounts");
+  const {studentVenues}=await import("./services/studentVenues");
+  db.connection.prepare("INSERT INTO workflow_staff VALUES('alpha','student-b','faculty','[\"CS\"]','[]','[]')").run();
+  if(venueId==="mech")db.connection.prepare("UPDATE workflow_chains SET steps=? WHERE venue_id='mech' AND college_id='alpha'").run(JSON.stringify([
+    {id:"faculty",role:"faculty",label:"Faculty",position:0},{id:"hod",role:"hod",label:"HOD",position:1},
+  ]));
+  const date=addDays(todayIST(),5);
+  const command:WorkflowCommand={kind:"submit",key:crypto.randomUUID(),clubId:"club-a",venueId,date,start:11,end:13,
+    eventName:"Private team rehearsal",purpose:"Prepare for a student program.",attendees:20,recruit:false,facultyId:"student-b"};
+  await expect(workflowCommand(db,account("lead-a"),env,{...command,facultyId:"resource-admin"})).rejects.toMatchObject({status:403});
+  await expect(workflowCommand(db,account("student-a"),env,command)).rejects.toMatchObject({status:403});
+  await expect(workflowCommand(db,account("lead-b"),env,command)).rejects.toMatchObject({status:403});
+  const result=await workflowCommand(db,account("lead-a"),env,command);
+  const id=result.id;
+  expect((await workflowCommand(db,account("lead-a"),env,command)).id).toBe(id);
+  const original=await booking(id);
+  expect(original.assignedReviewer).toBe("student-b");
+  expect(original.reviewAssignments?.faculty.id).toBe("student-b");
+  const publicRead=(leadClub?:string,who="student-a")=>studentVenues(db,account(who),new URLSearchParams({venueId,date,...leadClub?{leadClub}:{}}));
+  expect(JSON.stringify(await publicRead())).not.toMatch(/Private team rehearsal|student-b|Prepare for/);
+  expect(JSON.stringify(await publicRead("club-a","lead-a"))).toContain("Private team rehearsal");
+  expect(JSON.stringify(await publicRead("club-b","lead-b"))).not.toContain("Private team rehearsal");
+  await expect(publicRead("club-a")).rejects.toMatchObject({status:403});
+  await expect(publicRead("club-a","lead-b")).rejects.toMatchObject({status:403});
+  await drainDeliveries(db);
+  const notes=async(who:string)=>(await noticePage(db,account(who),new URLSearchParams())).items.filter(n=>n.href==="/workflow/requests/"+id);
+  expect(await notes("student-b")).toHaveLength(1);
+  expect(await notes("faculty")).toHaveLength(0);
+  expect(await notes("resource-admin")).toHaveLength(0);
+  await expect(decision(id,"faculty")).rejects.toMatchObject({status:403});
+  await decision(id,"student-b");
+  if(venueId!=="ana"){
+    expect((await booking(id)).assignedReviewer).toBe("hod");
+    await drainDeliveries(db);
+    expect(await notes("hod")).toHaveLength(1);
+    await expect(decision(id,"resource-admin")).rejects.toMatchObject({status:403});
+    await decision(id,"hod");
+  } else {
+    expect((await notes("hod")).length).toBe(0);
+  }
+  if(venueId==="mech"){
+    await drainDeliveries(db);
+    expect(await notes("resource-admin")).toHaveLength(0);
+  }else{
+    expect((await booking(id)).assignedReviewer).toBe("resource-admin");
+    await drainDeliveries(db);
+    expect(await notes("resource-admin")).toHaveLength(1);
+    await decision(id,"resource-admin");
+  }
+  expect((await booking(id)).status).toBe("confirmed");
+  const draft=(await booking(id)).eventId;
+  expect(draft).toBeTruthy();
+  expect((await publicRead()).schedule?.blocks).toMatchObject([{kind:"booked",start:11,end:13}]);
+  expect((await publicRead()).events).toEqual([]);
+  await expect(workflowCommand(db,account("lead-a"),env,{...command,key:crypto.randomUUID()})).rejects.toMatchObject({code:"SLOT_CONFLICT"});
+  const record=await db.prepare("SELECT count(*) n FROM events WHERE college_id='alpha' AND json_extract(data,'$.details.linkedBookingId')=?").bind(id).first();
+  expect(record?.n).toBe(1);
+});
+
+it("saves eligible venue reviewers and routes Sahitya-style club requests through the assigned faculty and selected HOD",async()=>{
+  db.connection.exec(`
+    INSERT INTO workflow_staff VALUES('alpha','student-b','hod','["CS"]','[]','[]');
+    INSERT INTO workflow_staff VALUES('alpha','lead-b','faculty','[]','[]','["club-a"]');
+    INSERT INTO admin_club_state VALUES('alpha','club-a','verified','lead-b')
+    ON CONFLICT(college_id,club_id) DO UPDATE SET coordinator=excluded.coordinator;
+    DELETE FROM workflow_chains WHERE college_id='alpha' AND venue_id='main';`);
+  const request:WorkflowCommand={kind:"submit",key:crypto.randomUUID(),clubId:"club-a",venueId:"main",
+    date:addDays(todayIST(),9),start:10,end:12,attendees:20,eventName:"Student workshop",purpose:"A workshop for our college students",recruit:false,facultyId:"lead-b"};
+  await expect(workflowCommand(db,account("lead-a"),env,request)).rejects.toMatchObject({code:"CONFIGURATION"});
+  const steps=[
+    {id:"faculty",position:0,role:"faculty",label:"Faculty"},
+    {id:"hod",position:1,role:"hod",label:"HOD",reviewerId:"student-b"},
+  ] as const;
+  const config:WorkflowCommand={kind:"chain",key:crypto.randomUUID(),venueId:"main",expectedVersion:0,steps:[...steps]};
+  await expect(workflowCommand(db,account("super-admin"),env,{...config,steps:[steps[0],{...steps[1],reviewerId:"student-a"}]})).rejects.toMatchObject({code:"CONFIGURATION"});
+  await expect(workflowCommand(db,account("lead-a"),env,config)).rejects.toMatchObject({code:"PERMISSION"});
+  await workflowCommand(db,account("super-admin"),env,config);
+  expect((await workflowRead(db,account("super-admin"),env)).venues.find(venue=>venue.id==="main")?.steps).toEqual(steps);
+  await expect(workflowCommand(db,account("lead-a"),env,{...request,facultyId:"faculty"})).rejects.toMatchObject({code:"PERMISSION"});
+  const {id}=await workflowCommand(db,account("lead-a"),env,request);
+  expect((await booking(id)).assignedReviewer).toBe("lead-b");
+  await decision(id,"lead-b");
+  expect((await booking(id)).assignedReviewer).toBe("student-b");
+  await expect(decision(id,"hod")).rejects.toMatchObject({code:"WRONG_STEP"});
+  await decision(id,"student-b");
+  expect((await booking(id)).status).toBe("confirmed");
+  expect((await workflowRead(db,account("lead-a"),env,"",id)).audit.filter(entry=>entry.action==="approve").map(entry=>entry.actorId).sort())
+    .toEqual(["lead-b","student-b"]);
+  expect((await availability(db,account("student-a"),"main",request.date)).blocks).toMatchObject([{kind:"booked",start:10,end:12}]);
+});

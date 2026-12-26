@@ -41,7 +41,7 @@ export function reconcileBookingEvents(workflow:WorkflowState,state:CommunitySta
     }
     if(!event)continue;
     if(b.eventId!==event.id){b.eventId=event.id;changed=true;}
-    if(b.status==="confirmed"||event.details.venueState==="changed"||eventInstant(event.details.eventDate,event.details.endTime||"23:59")<=now)continue;
+    if(b.status==="confirmed"||event.details.draftDeletedAt||event.details.venueState==="changed"||eventInstant(event.details.eventDate,event.details.endTime||"23:59")<=now)continue;
     const reason=workflow.audit.slice().reverse().find(a=>a.requestId===b.id&&["cancel","override","expire"].includes(a.action))?.reason||`Booking is ${b.status}.`;
     event.details.venueState="changed";event.details.venueChangedReason=reason;event.details.venueChangedAt=stamp;event.details.updatedAt=stamp;event.details.revision++;changed=true;
     const recipients=new Set([...directory.memberships.filter(m=>m.role==="lead"&&m.clubId===b.clubId).map(m=>m.userId),...state.registrations.filter(r=>r.eventId===event!.id&&["registered","waitlisted"].includes(r.status)).map(r=>r.userId)]);

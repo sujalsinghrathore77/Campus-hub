@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { adminApi } from "./client";
 type Resource = {
@@ -147,18 +148,18 @@ export default function Resources({ token }: { token: string }) {
             </div>
             {!r.archived && (
               <p>
-                <a href={"/admin/chains?venue=" + encodeURIComponent(r.id)}>
+                <Link to={"/admin/chains?venue=" + encodeURIComponent(r.id)}>
                   Edit approval chain
-                </a>{" "}
+                </Link>{" "}
                 ·{" "}
-                <a
-                  href={
+                <Link
+                  to={
                     "/admin/people?tab=invites&venue=" +
                     encodeURIComponent(r.id)
                   }
                 >
                   Invite resource admin
-                </a>
+                </Link>
               </p>
             )}
           </section>

@@ -1,22 +1,33 @@
 import { localVolunteer } from "./local";
-import { request, sharedMode } from "../shared/runtime";
+import { useCallback } from "react";
+import { readScope, request, sharedMode } from "../shared/runtime";
+import { screenReads } from "../shared/screenReads";
+import { useScreenRead } from "../shared/useScreenRead";
 import type {
   VolunteerCommand,
   RolePage,
   ApplicantPage,
   VolunteerHub,
 } from "./contracts";
+const roleRoute="/api/volunteering/roles?";
+export function useLeadVolunteerRoles(clubId:string,enabled=true) {
+  const path=roleRoute+new URLSearchParams({manage:"1",clubId});
+  const read=useCallback((signal:AbortSignal)=>request<RolePage>(path,undefined,false,
+    AbortSignal.any([signal,AbortSignal.timeout(10_000)])),[path]);
+  return useScreenRead(enabled && sharedMode ? readScope() : "",path,read,"campusevent:volunteer-change");
+}
 export const volunteering = {
   roles: (params: Record<string, string> = {}) => {
     if (!sharedMode) return Promise.resolve(localVolunteer.roles(params));
     return request<RolePage>(
-      "/api/volunteering/roles?" + new URLSearchParams(params),
+      roleRoute + new URLSearchParams(params),undefined,false,
+      params.manage==="1" ? AbortSignal.timeout(10_000) : undefined,
     );
   },
   applicants: (roleId: string, cursor = "") => {
     if (!sharedMode) return Promise.resolve(localVolunteer.applicants(roleId));
     return request<ApplicantPage>(
-      "/api/volunteering/applicants?" + new URLSearchParams({ roleId, cursor }),
+      "/api/volunteering/applicants?" + new URLSearchParams({ roleId, cursor }),undefined,false,AbortSignal.timeout(10_000),
     );
   },
   hub: () => {
@@ -30,6 +41,7 @@ export const volunteering = {
           "/api/volunteering",
           command,
         );
+    if(sharedMode)screenReads.invalidate(path=>path.startsWith(roleRoute));
     window.dispatchEvent(new Event("campusevent:volunteer-change"));
     return result;
   },

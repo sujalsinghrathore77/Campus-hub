@@ -1,3 +1,4 @@
+import {withAppShell} from "../http/appSplash";
 import {acceptAdminInvites} from "../services/adminConsole";
 import {accountFor} from "../auth/identity";
 import {previewBar as bar,workspaceHtml} from "./workspace";
@@ -221,8 +222,7 @@ const server = createServer(async (req, res) => {
       })
       .end(
         !ext
-          ? bytes
-              .toString()
+          ? (path.startsWith("/demo") || admin ? bytes.toString() : withAppShell(bytes.toString(),true))
               .replace(
                 "<body>",
                 "<body>" + uuid + (path.startsWith("/demo") || admin ? "" : bar),

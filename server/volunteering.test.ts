@@ -400,6 +400,19 @@ it("hides draft/unpublished roles from students and bounds role/applicant pages"
       .items,
   ).toHaveLength(1);
 });
+it("explains a missing event end time and refuses invalid shift dates", async () => {
+  const command = {kind:"create" as const, eventId:"event-1", id:"date-check", input:input()};
+  const original = db.connection.prepare("SELECT data FROM events WHERE id='event-1'").get()?.data;
+  if (typeof original !== "string") throw new Error("Missing event fixture");
+  db.connection.prepare("UPDATE events SET data=json_set(data,'$.details.endTime','') WHERE id='event-1'").run();
+  await expect(call(lead, command)).rejects.toThrow("Set an end time");
+  db.connection.prepare("UPDATE events SET data=? WHERE id='event-1'").run(original);
+  await expect(call(lead, {...command,input:{...input(),startMs:start()-3600000}}))
+    .rejects.toThrow("Shift start");
+  await expect(call(lead, {...command,input:{...input(),deadlineMs:input().endMs+60000}}))
+    .rejects.toThrow("application deadline");
+  await role();
+});
 it("database constraints reject out-of-window roles and over-capacity direct writes", async () => {
   await expect(
     call(lead, {

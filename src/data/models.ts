@@ -85,10 +85,14 @@ export type UpdateKind =
   | "deadline"
   | "cancellation";
 export interface EventDetails {
+  draftDeletedAt?: string;
+  leadArchivedAt?: string;
   linkedBookingId?: string;
   venueState?: "changed";
   venueChangedReason?: string;
   venueChangedAt?: string;
+  postKind?: "announcement";
+  announcementAudience?: "college" | "club-members";
   clubId: string;
   authorId: string;
   status: EventLifecycle;
@@ -142,6 +146,8 @@ export type EventPost = CampusEvent & {
 export type PostInput = Pick<CampusEvent, "title"> &
   Pick<
     EventDetails,
+    | "postKind"
+    | "announcementAudience"
     | "category"
     | "caption"
     | "description"

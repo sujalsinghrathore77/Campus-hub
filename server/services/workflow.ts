@@ -247,8 +247,15 @@ export async function workflowRead(
   id = "",
 ) {
   await maintainWorkflow(db, account, env);
-  const { s, actor, page } = await read(db, account, env, { cursor, id });
-  return { ...projectWorkflow(s, actor, Date.now()), audit: s.audit, page };
+  const { s, actor, page, snapshot, facultyClubIds } = await read(db, account, env, { cursor, id });
+  const deleted=new Set(snapshot.state.events.filter(event=>event.details.draftDeletedAt).map(event=>event.id));
+  s.requests=s.requests.map(booking=>booking.eventId && deleted.has(booking.eventId) ? {...booking,eventDraftDeleted:true} : booking);
+  const coordinatedClubs = facultyClubIds.length ? (await db.prepare(
+    `SELECT c.id,c.name FROM clubs c WHERE c.college_id=? AND c.id IN(SELECT value FROM json_each(?))
+      AND NOT EXISTS(SELECT 1 FROM admin_club_state a WHERE a.college_id=c.college_id AND a.club_id=c.id
+        AND a.state IN ('suspended','archived')) ORDER BY c.name,c.id`
+  ).bind(account.collegeId,JSON.stringify(facultyClubIds)).all<{id:string;name:string}>()).results : [];
+  return { ...projectWorkflow(s, actor, Date.now()), audit: s.audit, page, coordinatedClubs };
 }
 export async function workflowCommand(
   db: Database,
@@ -261,6 +268,7 @@ export async function workflowCommand(
     submit: [
       "bookFor",
       "clubId",
+      "facultyId",
       "venueId",
       "eventName",
       "purpose",
@@ -312,6 +320,9 @@ export async function workflowCommand(
       venueId: "venueId" in input ? input.venueId : undefined,
       date: "date" in input ? input.date : undefined,
       clubId: input.kind === "submit" ? input.clubId : undefined,
+      facultyId: input.kind === "submit" && typeof input.facultyId==="string" ? input.facultyId : undefined,
+      reviewerIds: input.kind==="chain" && Array.isArray(input.steps) ? input.steps.slice(0,3).flatMap(step=>
+        typeof step?.reviewerId==="string" && step.reviewerId.length<=160 ? [step.reviewerId] : []) : undefined,
     });
     // Recheck access before a receipt replay; a revoked identity cannot retrieve old results.
     projectWorkflow(s, actor, Date.now());

@@ -6,6 +6,8 @@ export interface WorkflowCommitted {
   venueId?: string;
   eventId?: string;
   step?: number;
+  approvalLabels?: string[];
+  expiresAt?: string;
 }
 export function workflowCommitted(
   state: WorkflowState,
@@ -20,6 +22,8 @@ export function workflowCommitted(
       venueId: booking.venueId,
       ...(booking.eventId ? { eventId: booking.eventId } : {}),
       step: booking.step,
+      approvalLabels: (booking.chain??[]).map(step=>step.label),
+      expiresAt: booking.expiresAt,
     };
   const venue = state.venues.find((x) => x.id === id);
   return {

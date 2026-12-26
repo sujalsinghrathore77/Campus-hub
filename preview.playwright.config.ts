@@ -3,7 +3,7 @@ const port = 5197;
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "preview-flow.pw.ts",
-  projects: [{ name: "shared" }, { name: "device-local" }],
+  projects: [{ name: "shared" }, { name: "device-local" }, { name:"audit-webkit", use:{browserName:"webkit"} }],
   workers: 1,
   retries: 0,
   use: {

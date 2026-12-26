@@ -2,7 +2,7 @@ import {demoPrefix} from "../../config/staticDemo";
 import {demoWorkspace} from "../../services/demo/workspaceSession";
 import { readEditorRecovery, keepEditorRecovery } from "../../services/persistence/editorRecovery";
 import { samplePosterFile } from "../../services/samplePoster";
-import { sharedMode } from "../../services/shared/runtime";
+import { sharedMode, session, serverNow, installSession } from "../../services/shared/runtime";
 import { Check, ImagePlus, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
@@ -18,7 +18,7 @@ import {
   type Show,
 } from "../../components/communityUI";
 import { Badge, Button, Card } from "../../components/ui";
-import { blankInput, clubs } from "../../data/communityFixtures";
+import { blankDetails, blankInput, clubs } from "../../data/communityFixtures";
 import type { EventPost, PostInput } from "../../data/models";
 import {
   canManage,
@@ -27,6 +27,7 @@ import {
 } from "../../services/communityService";
 import {
   POSTER_LIMIT_LABEL,
+  SHARED_POSTER_LIMIT_LABEL,
   posters,
 } from "../../services/persistence/posters";
 import { AccessDenied } from "../clubs/AccessDenied";
@@ -35,13 +36,23 @@ import { Field } from "./EditorField";
 import { PostDetailsStep } from "./PostDetailsStep";
 import { PosterImage } from "./PosterImage";
 import { useUnsavedChanges } from "./useUnsavedChanges";
+import { sharedPostIssues, type PostIssue } from "./postValidation";
 const steps = ["details", "poster", "confirm"] as const;
 export function PostEditor({ show }: { show: Show }) {
+  const posterUploads = !sharedMode || session?.posterUploads === true;
   const { eventId } = useParams();
   const { state } = useCommunity();
   const [query, setQuery] = useSearchParams();
   const navigate = useNavigate();
-  const event = state.events.find((e) => e.id === eventId);
+  const record = state.events.find((e) => e.id === eventId);
+  const membership = sharedMode && !record && eventId && !eventId.startsWith("booking-event-")
+    ? community.leadMemberships().find(member=>member.id===query.get("newDraft")) : undefined;
+  const draftClub = membership && clubs.find(club=>club.id===membership.clubId);
+  const kind = membership && query.get("kind")==="announcement" ? "announcement" as const : undefined;
+  const event: EventPost | undefined = record ?? (membership && draftClub && eventId ? {
+    id:eventId,type:"event",title:"",club:draftClub.name,initials:draftClub.initials,venue:"Venue to be confirmed",date:"",time:"",
+    details:{...blankDetails(draftClub.id,membership.userId,new Date().toISOString()),...(kind ? {postKind:kind} : {})},
+  } : undefined);
   const recoveryKey = demoPrefix+`campusevent.shared-draft:${community.currentUser().id}:${eventId}`;
   const recovered = () => readEditorRecovery(recoveryKey, true);
   const [values, setValues] = useState<PostInput>(
@@ -54,11 +65,16 @@ export function PostEditor({ show }: { show: Show }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const announcement = sharedMode && values.postKind === "announcement";
+  const blankNewDraft = Boolean(membership && JSON.stringify(values) === JSON.stringify(event ? inputFromEvent(event) : blankInput()));
+  const [checked, setChecked] = useState(false);
   const unsavedDialog = useUnsavedChanges(
     JSON.stringify(values) !== savedValues || busy,
   );
   const lock = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [uploadProgress,setUploadProgress] = useState<number | null>(null);
+  const [failedFile,setFailedFile] = useState<File>();
   const rawStep = query.get("step");
   const step = steps.includes(rawStep as (typeof steps)[number])
     ? (rawStep as (typeof steps)[number])
@@ -78,10 +94,10 @@ export function PostEditor({ show }: { show: Show }) {
   }, [values, savedValues, recoveryKey]);
   useEffect(() => {
     const focus = query.get("focus");
-    if (focus && step === "details")
+    if (focus && /^[a-zA-Z]+$/.test(focus))
       document
         .querySelector<HTMLElement>(
-          `[data-field="${["time", "venue", "deadline"].includes(focus) ? focus : "time"}"]`,
+          `[data-field="${focus}"]`,
         )
         ?.focus();
   }, [query, step]);
@@ -103,7 +119,7 @@ export function PostEditor({ show }: { show: Show }) {
     setValues((v) => {
       const next = { ...v, [key]: value };
       const start = (input:PostInput) => Date.parse(input.eventDate+"T"+input.startTime+":00+05:30");
-      if ((key === "eventDate" || key === "startTime") && Number.isFinite(start(next))) {
+      if (!announcement && (key === "eventDate" || key === "startTime") && Number.isFinite(start(next))) {
         if (!v.registrationClosesAt || Date.parse(v.registrationClosesAt) === start(v)) next.registrationClosesAt = new Date(start(next)).toISOString();
         if (!v.registrationOpensAt) next.registrationOpensAt = event.details.createdAt;
       }
@@ -112,8 +128,29 @@ export function PostEditor({ show }: { show: Show }) {
     setNotice("");
     setError("");
   };
+  const issues = sharedMode ? sharedPostIssues(values,serverNow(),!!event.details.linkedBookingId && event.venueBooking?.status==="confirmed") : [];
+  function goTo(next: (typeof steps)[number], field?: string) {
+    const params = new URLSearchParams({step:next});
+    if (membership) {
+      params.set("newDraft",membership.id);
+      if (kind) params.set("kind",kind);
+    }
+    if (field) params.set("focus",field);
+    setQuery(params,{replace:sharedMode});
+    if (!field) document.querySelector(".screen-scroll")?.scrollTo(0,0);
+  }
+  function goIssue(issue: PostIssue) {
+    setChecked(true);
+    goTo(issue.field==="posterAlt" ? "poster" : "details",issue.field);
+    if (step==="details" && issue.field!=="posterAlt")
+      document.querySelector<HTMLElement>(`[data-field="${issue.field}"]`)?.focus();
+  }
   async function save(input = values) {
-    const result = await community.saveDraft(event!.id, input, revision);
+    if (sharedMode && record && record.details.revision===revision && JSON.stringify(input)===savedValues)
+      return record;
+    const result = membership
+      ? await community.createDraft(membership.id,event!.id,input)
+      : await community.saveDraft(event!.id, input, revision);
     setRevision(result.details.revision);
     setSavedValues(JSON.stringify(input));
     setNotice(
@@ -130,13 +167,21 @@ export function PostEditor({ show }: { show: Show }) {
   }
   async function saveAction(next?: (typeof steps)[number]) {
     if (lock.current) return;
+    if (sharedMode && next === "confirm" && issues.length) {
+      goIssue(issues[0]);
+      return;
+    }
     lock.current = true;
     setBusy(true);
     try {
-      await save();
+      if (!blankNewDraft) await save();
+      else if (!next) setNotice("Add event details before saving a draft.");
       if (next) {
-        setQuery({ step: next });
-        document.querySelector(".screen-scroll")?.scrollTo(0, 0);
+        if (sharedMode) goTo(next);
+        else {
+          setQuery({step:next});
+          document.querySelector(".screen-scroll")?.scrollTo(0, 0);
+        }
       }
     } catch (e) {
       setError((e as Error).message);
@@ -149,7 +194,10 @@ export function PostEditor({ show }: { show: Show }) {
   async function upload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || lock.current) return;
+    if (file) await uploadFile(file);
+  }
+  async function uploadFile(file: File) {
+    if (!file || lock.current || blankNewDraft) return;
     if (event!.details.status === "published" && !values.posterAlt.trim()) {
       setError("Add poster alt text before uploading to a published post.");
       return;
@@ -157,13 +205,27 @@ export function PostEditor({ show }: { show: Show }) {
     lock.current = true;
     setBusy(true);
     setError("");
+    setFailedFile(undefined);
+    if (sharedMode) setUploadProgress(0);
     let newId: string | null = null;
     const old = values.posterId;
     try {
-      const asset = await posters.upload(file, event!.id);
+      const draftRevision=membership ? (await save()).details.revision : revision;
+      const asset = await posters.upload(file,event!.id,setUploadProgress,
+        sharedMode ? {revision:draftRevision,alt:values.posterAlt.trim()} : undefined);
       newId = asset.id;
-      const next = { ...values, posterId: asset.id, posterSample: false };
-      await save(next);
+      const next = { ...values, posterId: asset.id, posterSample: false,
+        posterAlt:sharedMode ? values.posterAlt.trim() : values.posterAlt };
+      if (sharedMode) {
+        const attached=asset.event;
+        if (!attached || !session) throw Error("Reload the post to check whether the poster was attached.");
+        setRevision(attached.details.revision);
+        setSavedValues(JSON.stringify(inputFromEvent(attached)));
+        installSession({...session,state:{...session.state,events:session.state.events.map(
+          row=>row.id===attached.id ? {...row,...attached} : row,
+        )}});
+        setNotice("Poster attached.");
+      } else await save(next);
       setValues(next);
       if (old) {
         try {
@@ -176,7 +238,8 @@ export function PostEditor({ show }: { show: Show }) {
       }
     } catch (err) {
       setError((err as Error).message);
-      if (newId) {
+      if (sharedMode) setFailedFile(file);
+      if (newId && !sharedMode) {
         try {
           await posters.removeIfUnreferenced(newId, refs);
         } catch {
@@ -184,6 +247,7 @@ export function PostEditor({ show }: { show: Show }) {
         }
       }
     } finally {
+      setUploadProgress(null);
       setBusy(false);
       lock.current = false;
     }
@@ -233,7 +297,7 @@ export function PostEditor({ show }: { show: Show }) {
           <>
             <p>
               {sharedMode
-                ? "Your event is now visible to students with access to this college pilot."
+                ? "Your post is now visible to students in your college."
                 : "Your event is now visible in the student panel in this browser."}
             </p>
             <Button onClick={() => {show(null);
@@ -244,7 +308,9 @@ export function PostEditor({ show }: { show: Show }) {
                 document.body.append(form);form.submit();return;
               }
               navigate("/events/"+event!.id)}}>View as student</Button>
-            <Button onClick={() => {show(null);navigate("/club/volunteering?eventId="+encodeURIComponent(event!.id))}}>Add volunteer call</Button>
+            {!announcement && <Button onClick={() => {show(null);navigate(sharedMode
+              ? "/club/volunteers?"+new URLSearchParams({club:event!.details.clubId,tab:"roles",eventId:event!.id,create:"1"})
+              : "/club/volunteering?eventId="+encodeURIComponent(event!.id))}}>Add volunteer call</Button>}
             <p className="muted">
               {sharedMode
                 ? "The feed refreshes every 30 seconds and when the app regains focus. Students can also refresh manually."
@@ -252,7 +318,7 @@ export function PostEditor({ show }: { show: Show }) {
             </p>
           </>
         ),
-        actionLabel: "Manage event",
+        actionLabel: announcement ? "Manage announcement" : "Manage event",
         dismissLabel: "Stay here",
         action: () => navigate(`/club/posts/${event!.id}`),
       });
@@ -268,7 +334,7 @@ export function PostEditor({ show }: { show: Show }) {
     title: values.title || "Untitled event",
     venue:
       values.venueMode === "tbc"
-        ? "Venue to be confirmed"
+        ? announcement ? "" : "Venue to be confirmed"
         : values.venueMode === "booking"
           ? event.details.linkedBookingId?values.venueName:"Venue approval pending"
           : values.venueName,
@@ -282,8 +348,8 @@ export function PostEditor({ show }: { show: Show }) {
         <PageHeader
           title={
             event.details.status === "published"
-              ? "Edit published post"
-              : "Create post"
+              ? (sharedMode && announcement ? "Edit announcement" : sharedMode ? "Edit event with registration" : "Edit published post")
+              : announcement ? "Create announcement" : sharedMode ? "Create event with registration" : "Create post"
           }
           eyebrow={club.name}
           back="/club"
@@ -329,12 +395,19 @@ export function PostEditor({ show }: { show: Show }) {
               {notice}
             </p>
           )}
-          {busy && (
+          {busy && uploadProgress===null && (
             <p className="muted" role="status">
               Saving…
             </p>
           )}
           {step === "details" && (
+            <>
+            {checked && issues.some(issue=>issue.field!=="posterAlt") && <div className="validation-summary" role="alert">
+              <strong>Complete these fields before continuing</strong>
+              <ul>{issues.filter(issue=>issue.field!=="posterAlt").map(issue=><li key={issue.field}>
+                <button type="button" className="text-button" onClick={()=>goIssue(issue)}>{issue.message}</button>
+              </li>)}</ul>
+            </div>}
             <PostDetailsStep
               values={values}
               set={set}
@@ -342,17 +415,24 @@ export function PostEditor({ show }: { show: Show }) {
               clubName={club.name}
               linkedVenue={event.venueBooking}
               linkedBookingId={event.details.linkedBookingId}
-              onNext={() => saveAction("poster")}
+              issues={checked ? issues : []}
+              onNext={() => {
+                const missing = issues.find(issue=>issue.field!=="posterAlt");
+                if (missing) goIssue(missing);
+                else void saveAction("poster");
+              }}
             />
+            </>
           )}
           {step === "poster" && (
             <div className="poster-step">
               <Card className="editor-section">
                 <h2>Let the artwork speak</h2>
                 <p className="muted">
-                  {POSTER_LIMIT_LABEL}. Original aspect ratio, no cropping or
+                  {sharedMode ? SHARED_POSTER_LIMIT_LABEL : POSTER_LIMIT_LABEL}. Original aspect ratio, no cropping or
                   stretched text.
                 </p>
+                {sharedMode && <p className="muted">Larger photos up to 24 MB are resized before upload.</p>}
                 <input
                   className="visually-hidden"
                   ref={fileRef}
@@ -361,11 +441,13 @@ export function PostEditor({ show }: { show: Show }) {
                   aria-label="Upload event poster"
                   tabIndex={sharedMode ? -1 : undefined}
                   onChange={upload}
-                  disabled={busy}
+                  disabled={busy || blankNewDraft}
                 />
                 <Field
                   label="Poster alt text"
                   hint="Describe the artwork. Required when publishing, and before uploading a poster to an already published post."
+                  field={sharedMode ? "posterAlt" : undefined}
+                  issue={checked ? issues.find(issue=>issue.field==="posterAlt")?.message : undefined}
                 >
                   <textarea
                     disabled={busy}
@@ -386,7 +468,7 @@ export function PostEditor({ show }: { show: Show }) {
                     <div className="compact-actions">
                       <Button
                         className="secondary"
-                        disabled={busy}
+                        disabled={busy || posterUploads !== true}
                         onClick={() => fileRef.current?.click()}
                       >
                         <Upload size={16} />
@@ -405,14 +487,23 @@ export function PostEditor({ show }: { show: Show }) {
                 ) : (
                   <button
                     className="poster-upload"
-                    disabled={busy}
+                    disabled={busy || blankNewDraft || posterUploads !== true}
                     onClick={() => fileRef.current?.click()}
                   >
                     <ImagePlus size={28} />
                     <strong>Upload a poster</strong>
-                    <span>{POSTER_LIMIT_LABEL}</span>
+                    <span>{sharedMode ? SHARED_POSTER_LIMIT_LABEL : POSTER_LIMIT_LABEL}</span>
                   </button>
                 )}
+                {posterUploads === false && (
+                  <p role="status">Poster uploads are unavailable. You can publish without a poster.</p>
+                )}
+                {sharedMode && uploadProgress!==null && <p role="status">
+                  {uploadProgress<100 ? `Uploading poster… ${uploadProgress}%` : "Checking and saving poster…"}
+                </p>}
+                {sharedMode && posterUploads && failedFile && <Button type="button" className="secondary"
+                  disabled={busy} onClick={()=>void uploadFile(failedFile)}>Retry poster upload</Button>}
+                {!sharedMode && <>
                 <button
                   className="text-button"
                   disabled={busy}
@@ -455,6 +546,8 @@ export function PostEditor({ show }: { show: Show }) {
                   printed date does not set event details or imply venue
                   approval. Use it only as labelled demo artwork.
                 </p>
+                </>}
+                {blankNewDraft && posterUploads && <p className="muted">Add event details before uploading a poster.</p>}
               </Card>
               <div className="preview-label">
                 <h2>Student preview</h2>
@@ -486,9 +579,9 @@ export function PostEditor({ show }: { show: Show }) {
                   <div className="validation-summary">
                     <strong>Before publishing</strong>
                     <ul>
-                      {validation.map((issue) => (
-                        <li key={issue}>{issue}</li>
-                      ))}
+                      {sharedMode && issues.length ? issues.map(issue=><li key={issue.field}>
+                        <button type="button" className="text-button" onClick={()=>goIssue(issue)}>{issue.message}</button>
+                      </li>) : validation.map(issue=><li key={issue}>{issue}</li>)}
                     </ul>
                   </div>
                 ) : (
@@ -506,13 +599,13 @@ export function PostEditor({ show }: { show: Show }) {
                     ? "Publishing makes this post visible in your college feed. Pending venue requests still need staff approval. No payments or outbound messages are sent."
                     : "Publishing makes this post visible to demo students in this browser. It does not publish to a shared backend, reserve a venue, send messages or collect payments."}
                 </p>
-                <p className="muted">
+                {(!announcement || values.venueMode!=="tbc") && <p className="muted">
                   {values.venueMode === "tbc"
                     ? "Venue will clearly say “Venue to be confirmed”."
                     : values.venueMode === "booking"
                       ? event.details.venueState==="changed"?"Venue changed. Request a new booking before publishing.":event.details.linkedBookingId&&event.venueBooking?.status==="confirmed"?"Venue confirmed. Your booking must remain confirmed when you publish.":"Publication is blocked while venue approval is pending."
                       : `Off-campus / online venue: ${values.venueName}`}
-                </p>
+                </p>}
                 <Button
                   className="full"
                   disabled={busy || validation.length > 0}
@@ -543,7 +636,9 @@ export function PostEditor({ show }: { show: Show }) {
             >
               Save {event.details.status === "published" ? "changes" : "draft"}
             </button>
-            <Link
+            {sharedMode ? <button className="text-button" disabled={busy} onClick={()=>void saveAction("poster")}>
+              Preview as student
+            </button> : <Link
               className="text-button"
               to={`/events/${event.id}?preview=1`}
               onClick={async (e) => {
@@ -556,7 +651,7 @@ export function PostEditor({ show }: { show: Show }) {
               }}
             >
               Preview as student
-            </Link>
+            </Link>}
           </div>
         </div>
       </div>

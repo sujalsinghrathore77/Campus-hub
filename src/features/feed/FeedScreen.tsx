@@ -1,45 +1,86 @@
 import {RealVolunteerRoles} from '../volunteering/RealVolunteering';
 import { DemoFeedCard } from "./DemoFeedCard";
 import { clubs } from "../../data/communityFixtures";
-import { sharedMode, usesPreviewBookingRefresh } from "../../services/shared/runtime";
+import { serverNow, session, sharedMode, usesPreviewBookingRefresh } from "../../services/shared/runtime";
 import { SharedPaging } from "../../components/SharedPaging";
 import { Bell, Bookmark, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useCommunity } from "../../app/providers/CommunityProvider";
 import { PageHeader, type Show } from "../../components/communityUI";
 import { Card, Chips } from "../../components/ui";
-import { community, selectFeedEvents } from "../../services/communityService";
+import { community, eventEnded, selectFeedEvents } from "../../services/communityService";
 import { EventCard } from "../events/EventCard";
+import { pastHomeEvent } from "../student/presentation";
 import { NotificationsSheet } from "../notifications/NotificationsSheet";
+const feedFilters = ["All", "Club events", "Volunteer calls", "Following"] as const;
+const studentFilters = [...feedFilters, "Past"] as const;
+const filterKey = (value: string) => value.toLowerCase().replaceAll(" ", "-");
+
 export function StudentFeed({
   show,
   savedOnly = false,
   compact = false,
+  studentPolish = false,
 }: {
   show: Show;
   savedOnly?: boolean;
   compact?: boolean;
+  studentPolish?: boolean;
 }) {
   const navigate=useNavigate();
   const { state, refresh } = useCommunity();
   const user = community.currentUser();
-  const [filter, setFilter] = useState("All");
+  const [params, setParams] = useSearchParams();
+  const [legacyFilter, setLegacyFilter] = useState("All");
+  const filter = studentPolish
+    ? studentFilters.find(value => filterKey(value) === params.get("filter")) ?? "All"
+    : legacyFilter;
+  function setFilter(value: string) {
+    if (!studentPolish) {
+      setLegacyFilter(value);
+      return;
+    }
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (value === "All") next.delete("filter");
+      else next.set("filter", filterKey(value));
+      return next;
+    }, {replace:true});
+  }
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [clubError, setClubError] = useState("");
   const [followingClub, setFollowingClub] = useState("");
   useEffect(() => {
-    setFilter("All");
+    setLegacyFilter("All");
     setQuery("");
     setSearchOpen(false);
   }, [savedOnly]);
-  const events = selectFeedEvents(state, user.id, filter, query, savedOnly);
-  const unread = state.notifications.filter(
+  const selected = selectFeedEvents(state, user.id, filter, query, savedOnly);
+  const now = studentPolish ? serverNow() : 0;
+  const events = studentPolish && !savedOnly ? selected.filter(event =>
+    filter === "Past" ? eventEnded(event, now) : !pastHomeEvent(event.details, now),
+  ) : selected;
+  const noUpcoming = studentPolish && !savedOnly && filter === "All" && !query &&
+    !events.some(event => !eventEnded(event, now) && event.details.status === "published");
+  const showNoMatches = !noUpcoming && events.length === 0 && !(compact && filter === "Volunteer calls");
+  const unread = (sharedMode ? session?.unreadNotifications : undefined) ?? state.notifications.filter(
     (n) => n.userId === user.id && !n.read,
   ).length;
   return (
-    <div className={`home-screen community-feed ${compact ? "compact-student-home" : ""}`}>
+    <div
+      className={`home-screen community-feed ${compact ? "compact-student-home" : ""}`}
+      onFocus={studentPolish && compact && !savedOnly ? ({ target }) => {
+        const strip = target.parentElement;
+        if (!strip?.matches(".chips") || !target.matches("button:focus-visible")) return;
+        const chip = target.getBoundingClientRect();
+        const row = strip.getBoundingClientRect();
+        const inset = parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
+        if (chip.left < row.left + inset) strip.scrollLeft += chip.left - row.left - inset;
+        else if (chip.right > row.right - inset) strip.scrollLeft += chip.right - row.right + inset;
+      } : undefined}
+    >
       {savedOnly ? (
         <PageHeader
           title="Saved events"
@@ -56,7 +97,7 @@ export function StudentFeed({
             <h1>What's on</h1>
           </div>
           <div className="header-actions">
-            {!compact && <Link className="icon-button" to="/saved" aria-label="Saved events">
+            {(!compact || studentPolish) && <Link className="icon-button" to="/saved" aria-label="Saved events">
               <Bookmark size={18} />
             </Link>}
             <button
@@ -124,29 +165,30 @@ export function StudentFeed({
       )}
       {!savedOnly && (
         <Chips
-          values={["All", "Club events", "Volunteer calls", "Following"]}
+          values={studentPolish ? studentFilters : feedFilters}
           selected={filter}
           onSelect={setFilter}
           label="Feed filters"
         />
       )}
-      {sharedMode && !compact && (
+      {sharedMode && !compact && !studentPolish && (
         <button className="text-button" onClick={refresh}>
           Refresh feed
         </button>
       )}
       {!compact&&!savedOnly&&["All","Volunteer calls"].includes(filter)&&<RealVolunteerRoles show={show}/>}
       <div className="feed">
-        {compact && events[0] && <EventCard event={events[0]} show={show} compact />}
+        {noUpcoming && <Card className="empty-state home-empty-upcoming"><p>No upcoming events yet. Check back soon.</p></Card>}
+        {compact && events[0] && <EventCard event={events[0]} show={show} compact studentPolish={studentPolish} />}
         {compact && ["All","Volunteer calls"].includes(filter) && <RealVolunteerRoles show={show} compact query={query} emptyMessage={filter === "Volunteer calls" && !events.length ? "No matching volunteer calls." : undefined} />}
         {(compact ? events.slice(1) : events).map((e) =>
           !sharedMode && ["techfest", "robo", "alumni"].includes(e.id) ? (
             <DemoFeedCard key={e.id} event={e} show={show} />
           ) : (
-            <EventCard key={e.id} event={e} show={show} compact={compact} />
+            <EventCard key={e.id} event={e} show={show} compact={compact} studentPolish={studentPolish} />
           ),
         )}
-        {events.length === 0 && !(compact && filter === "Volunteer calls") && (
+        {showNoMatches && (
           <Card className="empty-state">
             <Bookmark size={25} />
             <h2>
@@ -154,14 +196,16 @@ export function StudentFeed({
                 ? "No saved events yet"
                 : filter === "Following"
                   ? "Your clubs, in one place"
-                  : "No events found"}
+                  : studentPolish && filter === "Past" && !query ? "No past events yet" : "No events found"}
             </h2>
             <p className="muted">
               {savedOnly
                 ? "Tap Save on an event to keep it here."
                 : filter === "Following"
                   ? "Follow a club from a post to see its events here."
-                  : sharedMode && !query
+                  : studentPolish && filter === "Past" && !query
+                    ? "Events appear here once they end."
+                    : sharedMode && !query
                     ? "Events will appear here when your club organisers publish."
                     : "Try another title, club or venue."}
             </p>
@@ -172,7 +216,7 @@ export function StudentFeed({
             )}
           </Card>
         )}
-        {sharedMode && !savedOnly && events.length === 0 && !(compact && filter === "Volunteer calls") && !query && (
+        {sharedMode && !savedOnly && events.length === 0 && !(compact && filter === "Volunteer calls") && !(studentPolish && filter === "Past") && !query && (
           <Card className="campus-clubs">
             <h2>Meet your campus clubs</h2>
             <p className="muted">
@@ -215,11 +259,11 @@ export function StudentFeed({
           </Card>
         )}
         <SharedPaging />
-        <p className="demo-note">
+        {!studentPolish && <p className="demo-note">
           {sharedMode
             ? (usesPreviewBookingRefresh() ? "Shared college feed · checks for updates while open." : "Shared college feed · refreshes every 30 seconds and when you return to the app.")
             : `Local demo · ${user.name}’s actions stay on this device. Seeded posts and totals are labelled demo content.`}
-        </p>
+        </p>}
       </div>
     </div>
   );

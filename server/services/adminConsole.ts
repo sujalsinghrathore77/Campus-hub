@@ -1,9 +1,15 @@
+import {gmailStaffRoles,isPersonalGmail} from "../auth/identity";
+import {inviteScopes,resolveDepartmentScope} from "./inviteScopes";
 import {openReports,waitingBefore} from "./adminOversight";
-import type { Account, Database, Statement } from "../types";
+import type { Account, Database, Identity, Statement } from "../types";
 import { assert, HttpError } from "../http/errors";
 import { superAdmin } from "./accounts";
 import { enqueueAdministrationNotice } from "../jobs/administrationNotices";
 
+export const leadInviteDays = 7;
+const leadInviteCutoff = () => new Date(Date.now() - leadInviteDays * 86400000).toISOString();
+const gmailInviteRoles=["lead",...gmailStaffRoles];
+const liveInvite = "(updated_at>? OR (role<>'lead' AND email NOT LIKE '%@gmail.com'))";
 const stamp = () => new Date().toISOString();
 const roles = [
   "faculty",
@@ -11,6 +17,7 @@ const roles = [
   "resource-admin",
   "department-reviewer",
   "lead",
+  "student",
 ];
 type Input = Record<string, unknown>;
 const required = (s: unknown, label: string, max = 160) => {
@@ -74,6 +81,13 @@ const clubs =
   "FROM clubs c LEFT JOIN admin_club_state l ON l.college_id=c.college_id AND l.club_id=c.id LEFT JOIN club_reviews r ON r.college_id=c.college_id AND r.club_id=c.id";
 const people =
   "FROM college_memberships m JOIN users u ON u.id=m.user_id LEFT JOIN workflow_staff s ON s.college_id=m.college_id AND s.user_id=m.user_id";
+const eligibleFaculty = `${people}
+  WHERE m.college_id=? AND m.active=1 AND s.role='faculty'
+  AND NOT EXISTS(SELECT 1 FROM account_deletions d WHERE d.user_id=m.user_id)
+  AND (lower(u.email) NOT LIKE '%@gmail.com' OR EXISTS(
+    SELECT 1 FROM admin_invites i WHERE i.college_id=m.college_id AND i.email=lower(u.email)
+    AND i.role='faculty' AND i.state='accepted'
+    AND i.scope IN(SELECT value FROM json_each(s.departments))))`;
 const week = () =>
   new Date(Date.now() + 19800000 - 6 * 86400000).toISOString().slice(0, 10);
 const overdue = () => new Date(Date.now() - 48 * 3600000).toISOString();
@@ -85,6 +99,7 @@ export async function adminRead(
 ) {
   const { rows, one } = queries(db),
     col = a.collegeId;
+  if (section==="invite-scopes") return inviteScopes(db,col);
   if (section === "dashboard") {
     const count = async (sql: string, ...args: unknown[]) =>
       Number((await one("SELECT COUNT(*) n " + sql, col, ...args))?.n ?? 0);
@@ -154,7 +169,8 @@ export async function adminRead(
   }
   const cursor = q.get("cursor") ?? "",
     search = "%" + (q.get("q") ?? "").slice(0, 100).toLowerCase() + "%",
-    filter = q.get("filter") ?? "all";
+    filter = q.get("filter") ?? "all",
+    clubId = q.get("id") ?? "";
   assert(cursor.length <= 160, 400, "CURSOR", "Invalid cursor.");
   let list;
   if (section === "clubs")
@@ -165,11 +181,13 @@ export async function adminRead(
         clubs +
         " LEFT JOIN users u ON u.id=COALESCE(l.coordinator,r.coordinator_id," +
         coordinatorFallback +
-        ") WHERE c.college_id=? AND c.id>? AND LOWER(c.name) LIKE ? AND (?='all' OR " +
+        ") WHERE c.college_id=? AND c.id>? AND (?='' OR c.id=?) AND LOWER(c.name) LIKE ? AND (?='all' OR " +
         clubStatus +
         "=?) ORDER BY c.id LIMIT 21",
       col,
       cursor,
+      clubId,
+      clubId,
       search,
       filter,
       filter,
@@ -181,10 +199,26 @@ export async function adminRead(
       q.get("club") ?? "",
       cursor,
     );
-  else if (section === "staff" || section === "students")
+  else if (section === "club-invites")
     list = await rows(
-      "SELECT u.id,u.name,u.email,m.active,s.role,s.departments,s.clubs,s.venues " +
-        people +
+      `SELECT i.id,i.email,CASE WHEN i.state='pending' AND i.updated_at<=? THEN 'expired'
+        WHEN i.state='accepted' AND NOT EXISTS(SELECT 1 FROM club_memberships m JOIN users u ON u.id=m.user_id
+          WHERE m.college_id=i.college_id AND m.club_id=i.scope AND m.role='lead' AND lower(u.email)=i.email) THEN 'removed'
+        ELSE i.state END AS state FROM admin_invites i WHERE i.college_id=? AND i.scope=? AND i.role='lead' AND i.id>? ORDER BY i.id LIMIT 21`,
+      leadInviteCutoff(), col, q.get("club") ?? "", cursor,
+    );
+  else if (section === "eligible-faculty") {
+    const term = (q.get("q") ?? "").trim().toLowerCase().slice(0, 100);
+    list = await rows(
+      `SELECT m.user_id id,u.name,u.email,m.active,s.departments ${eligibleFaculty}
+        AND m.user_id>? AND (instr(lower(u.name),?)>0 OR instr(lower(u.email),?)>0)
+        ORDER BY m.user_id LIMIT 21`,
+      col, cursor, term, term,
+    );
+  } else if (section === "staff" || section === "students")
+    list = await rows(
+      "SELECT u.id,u.name,u.email,m.active,m.year,p.department,s.role,s.departments,s.clubs,s.venues " +
+        people + " LEFT JOIN member_profiles p ON p.college_id=m.college_id AND p.user_id=m.user_id" +
         " WHERE m.college_id=? AND u.id>? AND s.role IS " +
         (section === "staff" ? "NOT NULL" : "NULL") +
         " AND (LOWER(u.name) LIKE ? OR LOWER(u.email) LIKE ?) AND NOT EXISTS(SELECT 1 FROM account_deletions d WHERE d.user_id=u.id) ORDER BY u.id LIMIT 21",
@@ -195,7 +229,8 @@ export async function adminRead(
     );
   else if (section === "invites")
     list = await rows(
-      "SELECT id,email,role,scope,state FROM admin_invites WHERE college_id=? AND id>? AND state='pending' ORDER BY id LIMIT 21",
+      `SELECT id,email,role,scope,CASE WHEN ${liveInvite} THEN state ELSE 'expired' END state FROM admin_invites WHERE college_id=? AND id>? AND state='pending' ORDER BY id LIMIT 21`,
+      leadInviteCutoff(),
       col,
       cursor,
     );
@@ -227,12 +262,20 @@ export async function adminRead(
 }
 const coordinatorFallback =
   "(SELECT fs.user_id FROM workflow_staff fs WHERE fs.college_id=c.college_id AND fs.role='faculty' AND c.id IN (SELECT j.value FROM json_each(fs.clubs) AS j) ORDER BY fs.user_id LIMIT 1)";
-async function guard(db: Database, col: string) {
+async function guard(db: Database, col: string, invitation?: {id:string;updated:string;a:Account;bootstrap:boolean}) {
   const { one, stmt } = queries(db),
     id = crypto.randomUUID();
   const rev = await one("SELECT revision FROM colleges WHERE id=?", col);
   return {
-    begin: stmt(
+    begin: invitation ? stmt(`INSERT INTO transaction_guards VALUES(?,?,CASE WHEN
+      EXISTS(SELECT 1 FROM admin_invites WHERE college_id=? AND id=? AND email=? AND state='pending' AND updated_at=? AND ${liveInvite})
+      AND NOT EXISTS(SELECT 1 FROM account_deletions WHERE user_id=?)
+      AND NOT EXISTS(SELECT 1 FROM college_memberships WHERE user_id=? AND ((college_id=? AND active=0) OR (?=1 AND college_id<>?)))
+      AND NOT EXISTS(SELECT 1 FROM users WHERE (id=? AND lower(email)<>?) OR (lower(email)=? AND id<>?))
+      THEN ? ELSE -1 END)`,
+      id,col,col,invitation.id,invitation.a.email,invitation.updated,leadInviteCutoff(),invitation.a.id,
+      invitation.a.id,col,Number(invitation.bootstrap),col,
+      invitation.a.id,invitation.a.email,invitation.a.email,invitation.a.id,rev!.revision) : stmt(
       "INSERT INTO transaction_guards VALUES(?,?,?)",
       id,
       col,
@@ -248,6 +291,7 @@ function audit(
   subject: string,
   action: string,
   reason: string,
+  club = "",
 ) {
   return db
     .prepare("INSERT INTO administration_audit VALUES(?,?,?,?,?,?,?,?)")
@@ -259,7 +303,7 @@ function audit(
       action,
       reason,
       stamp(),
-      "{}",
+      JSON.stringify(club ? {clubId:club} : {}),
     );
 }
 export async function adminWrite(
@@ -303,6 +347,7 @@ export async function adminWrite(
         "confirm",
         "name",
         "email",
+        "facultyMemberId",
         "scope",
         "role",
         "replace",
@@ -368,13 +413,11 @@ export async function adminWrite(
       } as Record<string, string>
     )[action];
     if (action === "coordinator") {
-      const email = required(x.email, "faculty email").toLowerCase();
+      const memberId = required(x.facultyMemberId, "faculty coordinator");
       const faculty = await one(
-        "SELECT u.id,s.clubs " +
-          people +
-          " WHERE m.college_id=? AND m.active=1 AND LOWER(u.email)=? AND s.role='faculty'",
+        `SELECT m.user_id id,s.clubs ${eligibleFaculty} AND m.user_id=?`,
         col,
-        email,
+        memberId,
       );
       assert(
         faculty,
@@ -383,6 +426,20 @@ export async function adminWrite(
         "Choose an active faculty coordinator from this college.",
       );
       if (row.prior && row.prior !== faculty.id) {
+        const unsnapshotted = await one(`SELECT 1 FROM booking_requests b
+          LEFT JOIN workflow_chains wc ON wc.college_id=b.college_id AND wc.venue_id=b.venue_id
+          WHERE b.college_id=? AND b.status='pending' AND b.expires_at>?
+          AND json_extract(b.data,'$.clubId')=? AND (
+            COALESCE(json_array_length(COALESCE(json_extract(b.data,'$.chain'),wc.steps)),0)=0 OR EXISTS(
+              SELECT 1 FROM json_each(COALESCE(json_extract(b.data,'$.chain'),wc.steps)) step
+              WHERE step.key>=COALESCE(json_extract(b.data,'$.step'),0)
+              AND json_extract(step.value,'$.role')='faculty'
+              AND COALESCE(json_extract(b.data,'$.requestedStepId'),'')<>json_extract(step.value,'$.id')
+              AND NOT EXISTS(SELECT 1 FROM json_each(b.data,'$.reviewAssignments') reviewer
+                WHERE reviewer.key=json_extract(step.value,'$.id') AND json_extract(reviewer.value,'$.id') IS NOT NULL)
+            )) LIMIT 1`, col, stamp(), club);
+        assert(!unsnapshotted, 409, "COORDINATOR_PENDING",
+          "This club has an open booking without a saved faculty reviewer. Resolve that request before changing the coordinator.");
         const old = await one(
           "SELECT clubs FROM workflow_staff WHERE college_id=? AND user_id=? AND role='faculty'",
           col,
@@ -391,7 +448,7 @@ export async function adminWrite(
         if (old)
           writes.push(
             stmt(
-              "UPDATE workflow_staff SET clubs=? WHERE college_id=? AND user_id=?",
+              "UPDATE workflow_staff SET clubs=? WHERE college_id=? AND user_id=? AND role='faculty'",
               JSON.stringify(
                 (JSON.parse(String(old.clubs)) as string[]).filter(
                   (id) => id !== club,
@@ -404,7 +461,7 @@ export async function adminWrite(
       }
       writes.push(
         stmt(
-          "UPDATE workflow_staff SET clubs=? WHERE college_id=? AND user_id=?",
+          "UPDATE workflow_staff SET clubs=? WHERE college_id=? AND user_id=? AND role='faculty'",
           JSON.stringify([
             ...new Set([...JSON.parse(String(faculty.clubs)), club]),
           ]),
@@ -438,20 +495,21 @@ export async function adminWrite(
       );
     }
   } else if (action === "invite") {
-    const email = required(x.email, "college email", 254).toLowerCase(),
-      role = required(x.role, "role"),
-      scope = required(x.scope, "scope");
+    const email = required(x.email, "email address", 254).toLowerCase(),
+      role = required(x.role, "role");
+    let scope = role === "student" ? col : required(x.scope, "scope");
+    const allowGmail=gmailInviteRoles.includes(role);
+    const gmail=isPersonalGmail(email);
     assert(
       roles.includes(role) &&
         /^[^\s@]+@[^\s@]+$/.test(email) &&
-        (await one(
-          "SELECT 1 FROM college_domains WHERE college_id=? AND domain=?",
-          col,
-          email.split("@")[1],
-        )),
+        (gmail ? allowGmail :
+          await one("SELECT 1 FROM college_domains WHERE college_id=? AND domain=?", col, email.split("@")[1])),
       400,
       "VALIDATION",
-      "Choose an allowed college email and role.",
+      allowGmail ? "Enter an allowed college email or a Gmail address for this invitation."
+        : role==="student" ? "Student invitations require an allowed college email."
+        : "This role requires an allowed college email.",
     );
     if (role === "lead") {
       club = scope;
@@ -473,14 +531,20 @@ export async function adminWrite(
     if (role === "resource-admin")
       assert(
         await one(
-          "SELECT id FROM venue_resources WHERE college_id=? AND id=?",
+          `SELECT v.id FROM venue_resources v LEFT JOIN admin_resources r ON r.college_id=v.college_id AND r.venue_id=v.id
+          WHERE v.college_id=? AND v.id=? AND COALESCE(r.archived,0)=0`,
           col,
           scope,
         ),
         400,
         "VALIDATION",
-        "Enter a venue ID in your college.",
+        "Choose an active venue in your college.",
       );
+    if(role==="faculty" || role==="hod") {
+      const configured=await resolveDepartmentScope(db,col,scope);
+      assert(configured,400,"SCOPE","Choose a configured department from this college.");
+      scope=configured;
+    }
     const member = await one(
       "SELECT u.id,s.role,m.active " +
         people +
@@ -495,11 +559,14 @@ export async function adminWrite(
       "The invited account must be active.",
     );
     assert(
-      role === "lead" || !member?.role || member.role === role,
+      role === "student" || role === "lead" || !member?.role || member.role === role,
       409,
       "CONFLICT",
       "Remove the existing staff role before inviting this account to another.",
     );
+    if(gmail && allowGmail && role!=="lead")
+      assert(!await one(`SELECT 1 FROM admin_invites WHERE college_id=? AND email=? AND role IN ('faculty','hod','resource-admin') AND role<>? AND state='pending' AND ${liveInvite}`,
+        col,email,role,leadInviteCutoff()),409,"CONFLICT","Revoke the pending invitation for the other staff role first.");
     const replace = x.replace ? required(x.replace, "current lead") : null;
     assert(
       !replace || replace !== member?.id,
@@ -522,16 +589,21 @@ export async function adminWrite(
       );
     assert(
       !(await one(
-        "SELECT 1 FROM admin_invites WHERE college_id=? AND email=? AND role=? AND scope=? AND state='pending'",
+        `SELECT 1 FROM admin_invites WHERE college_id=? AND email=? AND role=? AND scope=? AND state='pending' AND ${liveInvite}`,
         col,
         email,
         role,
         scope,
+        leadInviteCutoff(),
       )),
       409,
       "CONFLICT",
       "A pending invite already exists.",
     );
+    if (role==="lead" || gmail) writes.push(stmt(
+      "UPDATE admin_invites SET state='revoked' WHERE college_id=? AND email=? AND role=? AND scope=? AND state='pending' AND updated_at<=?",
+      col,email,role,scope,leadInviteCutoff(),
+    ));
     subject = crypto.randomUUID();
     writes.push(
       stmt(
@@ -562,6 +634,14 @@ export async function adminWrite(
         subject,
       ),
     );
+  } else if (action === "remove-lead") {
+    club = required(x.scope,"club");
+    assert(await one("SELECT 1 FROM club_memberships WHERE college_id=? AND club_id=? AND user_id=? AND role='lead'",
+      col,club,subject),404,"NOT_FOUND","Club leadership unavailable.");
+    writes.push(stmt("UPDATE club_memberships SET role='member' WHERE college_id=? AND club_id=? AND user_id=? AND role='lead'",
+      col,club,subject));
+    writes.push(stmt("UPDATE admin_invites SET state='revoked',updated_at=? WHERE college_id=? AND role='lead' AND scope=? AND state='pending' AND email=(SELECT lower(email) FROM users WHERE id=?)",
+      stamp(),col,club,subject));
   } else if (["remove-role", "suspend-student", "unsuspend"].includes(action)) {
     const target = await one(
       "SELECT m.active,s.role " +
@@ -592,6 +672,8 @@ export async function adminWrite(
           col,
           subject,
         ),
+        stmt(`UPDATE admin_invites SET state='revoked',updated_at=? WHERE college_id=? AND role=? AND state='pending'
+          AND email=(SELECT lower(email) FROM users WHERE id=?)`,stamp(),col,target.role,subject),
       );
     } else {
       assert(!target.role, 403, "PERMISSION", "Choose a student account.");
@@ -630,7 +712,7 @@ export async function adminWrite(
         JSON.stringify({
           id: nid,
           title: "College role invitation",
-          text: "Sign in with your invited college account to activate the assigned role.",
+          text: "Sign in with your invited Google account to activate the assigned role.",
           createdAt: stamp(),
           read: false,
         }),
@@ -654,7 +736,7 @@ export async function adminWrite(
   await db.batch([
     g.begin,
     ...writes,
-    audit(db, col, a.id, subject, action, reason),
+    audit(db, col, a.id, subject, action, reason, club),
     stmt(
       "INSERT INTO mutations VALUES(?,?,?,?,?,?)",
       col,
@@ -668,25 +750,58 @@ export async function adminWrite(
   ]);
   return { id: subject };
 }
-export async function acceptAdminInvites(db: Database, a: Account) {
+// Invoked only after production Firebase verification. Each invitation and its
+// membership and audit entry commit together under the existing revision guard.
+export async function activateGmailInvite(db: Database, identity: Identity) {
+  if (!isPersonalGmail(identity.email)) return null;
+  const { one,rows } = queries(db);
+  const existing = await one("SELECT id FROM users WHERE lower(email)=?",identity.email);
+  assert(!existing || existing.id===identity.id,403,"INVITE_IDENTITY","Use the exact invited Google account.");
+  for (let attempt=0; attempt<3; attempt++) {
+    const targets = await rows(`SELECT DISTINCT k.id,k.name,k.pilot FROM colleges k
+      JOIN admin_invites i ON i.college_id=k.id
+      WHERE i.email=? AND i.role IN ('lead','faculty','hod','resource-admin') AND i.state='pending' AND i.updated_at>?
+      AND (i.role<>'lead' OR EXISTS(SELECT c.id ${clubs}
+        WHERE c.college_id=i.college_id AND c.id=i.scope AND ${clubStatus} NOT IN ('archived','suspended')))
+      AND NOT EXISTS(SELECT 1 FROM account_deletions d WHERE d.user_id=?)
+      AND NOT EXISTS(SELECT 1 FROM college_memberships m WHERE m.user_id=? AND (m.active=0 OR m.college_id<>k.id))
+      ORDER BY k.id LIMIT 2`, identity.email,leadInviteCutoff(),identity.id,identity.id);
+    assert(targets.length<2,403,"INVITE_UNAVAILABLE","Contact your college organiser to confirm your invitation.");
+    const [target]=targets;
+    if (!target) break;
+    try {
+      await acceptAdminInvites(db,{...identity,collegeId:String(target.id),collegeName:String(target.name),year:0,pilot:!!target.pilot},true);
+      return "INVITE_UNAVAILABLE";
+    } catch (error) {
+      if (!(error instanceof Error && /REVISION_CONFLICT/.test(error.message)) || attempt===2) throw error;
+    }
+  }
+  const invite = await one(`SELECT CASE
+    WHEN state='pending' AND updated_at<=? THEN 'INVITE_EXPIRED'
+    WHEN state='revoked' THEN 'INVITE_REVOKED'
+    ELSE 'INVITE_UNAVAILABLE' END AS code
+    FROM admin_invites WHERE email=? AND role IN ('lead','faculty','hod','resource-admin') ORDER BY updated_at DESC LIMIT 1`,
+    leadInviteCutoff(),identity.email);
+  return String(invite?.code ?? "INVITE_MISSING");
+}
+
+export async function acceptAdminInvites(db: Database, a: Account, bootstrapGmail = false) {
   const col = a.collegeId,
     { rows, stmt, one } = queries(db);
+  if(a.externalStaffOnly && !bootstrapGmail) return;
+  const allowed=bootstrapGmail ? "AND role IN ('lead','faculty','hod','resource-admin')" : a.externalLeadOnly ? "AND role='lead'" : "";
   const invites = await rows(
-    "SELECT id FROM admin_invites WHERE college_id=? AND email=? AND state='pending' ORDER BY id LIMIT 20",
-    col,
-    a.email.toLowerCase(),
-  );
-  for (const { id } of invites) {
-    const g = await guard(db, col);
-    const invite = await one(
-      "SELECT * FROM admin_invites WHERE college_id=? AND email=? AND id=? AND state='pending'",
-      col,
-      a.email.toLowerCase(),
-      id,
+    `SELECT * FROM admin_invites WHERE college_id=? AND email=? AND state='pending' AND ${liveInvite} ${allowed} ORDER BY id LIMIT 20`,
+    col,a.email,leadInviteCutoff());
+  for (const invite of invites) {
+    const {id,role,replace_user}=invite;
+    const scope=String(invite.scope);
+    const g=await guard(db,col,{id:String(id),updated:String(invite.updated_at),a,bootstrap:bootstrapGmail});
+    const writes: Statement[] = [];
+    if (bootstrapGmail) writes.push(
+      stmt("INSERT INTO users(id,email,name,created_at) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING",a.id,a.email,a.name,stamp()),
+      stmt("INSERT INTO college_memberships(college_id,user_id,year,active) VALUES(?,?,0,1) ON CONFLICT DO NOTHING",col,a.id),
     );
-    if (!invite) continue;
-    const { role, scope, replace_user } = invite,
-      writes: Statement[] = [];
     if (role === "lead") {
       if (
         !(await one(
@@ -727,7 +842,11 @@ export async function acceptAdminInvites(db: Database, a: Account) {
           message: a.name + " accepted the invitation.",
         }),
       );
-    } else {
+    } else if (role !== "student") {
+      if (bootstrapGmail && role==="resource-admin" && !await one(`SELECT v.id FROM venue_resources v
+        LEFT JOIN admin_resources r ON r.college_id=v.college_id AND r.venue_id=v.id
+        WHERE v.college_id=? AND v.id=? AND COALESCE(r.archived,0)=0`,col,scope)) continue;
+      if (bootstrapGmail && role!=="resource-admin" && scope!==await resolveDepartmentScope(db,col,scope)) continue;
       const existing = await one(
         "SELECT role,venues,departments FROM workflow_staff WHERE college_id=? AND user_id=?",
         col,
@@ -771,7 +890,8 @@ export async function acceptAdminInvites(db: Database, a: Account) {
         a.id,
         String(id),
         "accept-invite",
-        "Matching college account signed in.",
+        "Matching verified account signed in. Role: "+role+" · Scope: "+scope,
+        role === "lead" ? String(scope) : "",
       ),
       ...g.end,
     ]);

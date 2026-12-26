@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 test("static student, club approval, publication, registration and offline reload", async ({
   page,
   context,
 }) => {
-  const base = "/Campus-hub",
+  const base = JSON.parse(readFileSync("dist-demo/manifest.webmanifest", "utf8")).scope.replace(/\/$/, ""),
     calls: string[] = [];
   context.on("request", (req) => {
     if (/\/api(?:\/|$)/.test(new URL(req.url()).pathname))
@@ -81,7 +82,7 @@ test("static student, club approval, publication, registration and offline reloa
   await expect(page.getByRole("dialog")).toBeVisible();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Reset demo data" }).click();
-  await expect(page).toHaveURL(/\/Campus-hub\/$/);
+  await expect(page).toHaveURL(new URL(base + "/", page.url()).href);
   await expect(
     page.getByText("TechFest Opening Night", { exact: true }).first(),
   ).toBeVisible();

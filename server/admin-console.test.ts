@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { accountFor } from "./auth/identity";
 import { api } from "./http/api";
 import { previewDatabase } from "./preview/fixtures";
 import { drainAdministrationNotices } from "./jobs/administrationNotices";
@@ -57,6 +58,7 @@ describe("College admin console", () => {
       "console/dashboard",
       "console/clubs",
       "console/leads",
+      "console/eligible-faculty",
       "console/staff",
       "console/students",
       "console/bookings",
@@ -126,6 +128,10 @@ describe("College admin console", () => {
       expect((await http("/api/session", "member")).status).toBe(200);
     expect(role("member")).toBe("lead");
     expect(role("isha")).toBe("member");
+    const list = await (await http("/api/admin/console/clubs")).json();
+    const detail = await (await http("/api/admin/console/leads?club=ieee")).json();
+    expect(list.items.find((club: {id:string}) => club.id === "ieee"))
+      .toMatchObject({lead_name: detail.items[0].name, lead_count: 1});
     expect(
       db.connection
         .prepare(
@@ -165,6 +171,16 @@ describe("College admin console", () => {
     expect(staff()).toMatchObject({ role: "faculty", departments: '["ISE"]' });
     expect((await write("remove-role", { id: "member" })).status).toBe(200);
     expect(staff()).toBeUndefined();
+  });
+  it("lets an admin invite a new student without granting a staff role", async () => {
+    const identity = { id: "new-student", email: "new-student@preview.invalid", name: "Student" };
+    await expect(accountFor(db, identity, false, true)).rejects.toMatchObject({status:403});
+    expect((await write("invite", {role:"student", email:identity.email})).status).toBe(200);
+    await expect(accountFor(db, identity, false, true)).resolves.toMatchObject({id:identity.id});
+    expect((await http("/api/session", identity.id)).status).toBe(200);
+    expect((await http("/api/admin/session", identity.id, {})).status).toBe(403);
+    expect(db.connection.prepare("SELECT state FROM admin_invites WHERE email=?")
+      .get(identity.email)).toMatchObject({state:"accepted"});
   });
   it("keeps the last admin and denies student edits; suspension is reversible", async () => {
     expect((await write("remove-role", { id: "super" })).status).toBe(409);
@@ -222,7 +238,7 @@ describe("College admin console", () => {
       ).toMatchObject({ actor_id: "super", reason: "College pilot check" });
     },
   );
-  it("uses bounded keyset pages and resolves a coordinator only from local faculty", async () => {
+  it("uses bounded keyset pages and assigns existing eligible faculty by membership", async () => {
     for (let i = 0; i < 35; i++)
       db.connection
         .prepare("INSERT INTO clubs VALUES('preview',?,?,'CE',0)")
@@ -236,22 +252,27 @@ describe("College admin console", () => {
     expect(first.items).toHaveLength(20);
     expect(next.items.length).toBeGreaterThan(0);
     expect(first.items.at(-1).id < next.items[0].id).toBe(true);
-    expect(
-      (
-        await write("coordinator", {
-          id: "coding",
-          email: "asha@preview.invalid",
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await write("coordinator", {
-          id: "coding",
-          email: "faculty@preview.invalid",
-        })
-      ).status,
-    ).toBe(200);
+    db.connection.exec(`
+      INSERT INTO colleges VALUES('other','Other',0,0);
+      INSERT INTO users VALUES('foreign-faculty','foreign@other.example','Foreign faculty','2026-01-01'),
+        ('revoked-faculty','revoked@gmail.com','Revoked faculty','2026-01-01');
+      INSERT INTO college_memberships VALUES('other','foreign-faculty',0,1),('preview','revoked-faculty',0,1);
+      INSERT INTO workflow_staff VALUES('other','foreign-faculty','faculty','["ISE"]','[]','[]'),
+        ('preview','revoked-faculty','faculty','["ISE"]','[]','[]');
+      INSERT INTO admin_invites VALUES('preview','revoked-faculty-invite','revoked@gmail.com','faculty','ISE',NULL,'revoked','2026-01-01');
+    `);
+    const assign = (facultyMemberId: string) => write("coordinator",{id:"coding",facultyMemberId});
+    for (const id of ["asha","hod","foreign-faculty","revoked-faculty"]) expect((await assign(id)).status).toBe(400);
+    const eligible = await (await http("/api/admin/console/eligible-faculty?q=FACULTY%40preview.invalid")).json();
+    expect(eligible.items).toEqual([expect.objectContaining({id:"faculty",email:"faculty@preview.invalid",active:1})]);
+    expect((await (await http("/api/admin/console/eligible-faculty?q=revoked")).json()).items).toEqual([]);
+    db.connection.exec("UPDATE college_memberships SET active=0 WHERE college_id='preview' AND user_id='faculty'");
+    expect((await assign("faculty")).status).toBe(400);
+    db.connection.exec("UPDATE college_memberships SET active=1 WHERE college_id='preview' AND user_id='faculty'");
+    expect((await assign("faculty")).status).toBe(200);
+    expect((await write("coordinator",{id:"ieee",facultyMemberId:"faculty"})).status).toBe(200);
+    const saved=await(await http("/api/admin/console/clubs?id=coding")).json();
+    expect(saved.items[0].coordinator).toBe(eligible.items[0].name);
     expect(
       JSON.parse(
         String(
@@ -261,6 +282,10 @@ describe("College admin console", () => {
         ),
       ),
     ).toContain("coding");
+    const view=await (await http("/api/workflow","faculty")).json();
+    expect(view.coordinatedClubs).toEqual(expect.arrayContaining([
+      expect.objectContaining({id:"coding"}),expect.objectContaining({id:"ieee"}),
+    ]));
   });
 });
 
@@ -783,4 +808,23 @@ it("uses a student's report, redacts removed questions and restores the original
       .prepare("SELECT count(*) n FROM administration_audit WHERE subject_id=?")
       .get(id)?.n,
   ).toBe(2);
+});
+
+it("blocks Gmail activation when the pending invitation is revoked before the activation transaction",async()=>{
+  const {activateGmailInvite}=await import("./services/adminConsole");
+  const identity={id:"gmail-staff-race",email:"revoke-race@gmail.com",name:"Invite race"};
+  const created=await write("invite",{role:"faculty",email:identity.email,scope:"ISE"});
+  expect(created.status).toBe(200);
+  const {id}=await created.json();
+  const {vi}=await import("vitest");
+  const batch=db.batch.bind(db);
+  const spy=vi.spyOn(db,"batch").mockImplementationOnce(statements=>{
+    db.connection.prepare("UPDATE admin_invites SET state='revoked' WHERE id=?").run(id);
+    return batch(statements);
+  });
+  try {
+    expect(await activateGmailInvite(db,identity)).toBe("INVITE_REVOKED");
+    expect(db.connection.prepare("SELECT 1 FROM users WHERE id=?").get(identity.id)).toBeUndefined();
+    expect(db.connection.prepare("SELECT 1 FROM workflow_staff WHERE user_id=?").get(identity.id)).toBeUndefined();
+  } finally {spy.mockRestore();}
 });

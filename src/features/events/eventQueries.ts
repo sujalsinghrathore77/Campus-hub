@@ -17,7 +17,7 @@ export function eventInstant(date: string, time: string) {
 }
 export function eventEnded(event: EventPost, now = Date.now()) {
   return (
-    eventInstant(event.details.eventDate, event.details.endTime || "23:59") <=
+    event.details.postKind !== "announcement" && eventInstant(event.details.eventDate, event.details.endTime || "23:59") <=
     now
   );
 }
@@ -25,6 +25,8 @@ export function inputFromEvent(event: EventPost): PostInput {
   const d = event.details;
   return {
     title: event.title,
+    ...(d.postKind ? {postKind:d.postKind} : {}),
+    ...(d.announcementAudience ? {announcementAudience:d.announcementAudience} : {}),
     category: d.category,
     caption: d.caption,
     description: d.description,
@@ -110,6 +112,7 @@ export function registrationAvailability(
   assigned = memberships,
 ): { label: string; allowed: boolean; waitlist: boolean } {
   const d = event.details;
+  if (d.postKind === "announcement") return {label:"Announcements do not take registrations",allowed:false,waitlist:false};
   const own = state.registrations.find(
     (r) => r.userId === userId && r.eventId === event.id,
   );

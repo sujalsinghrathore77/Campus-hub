@@ -36,7 +36,7 @@ export const accountClient = {
   delete: () =>
     request<DeletionResult>("/api/account/delete", { confirm: "delete" }),
   signInOptions: () =>
-    request<{ ready: boolean; path: string; synthetic?: boolean }>(
+    request<{ ready: boolean; path: string; synthetic?: boolean; production?: boolean }>(
       "/api/auth/options",
     ),
 };

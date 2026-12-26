@@ -1,11 +1,15 @@
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import Insights from "./Insights";
 import Oversight from "./Oversight";
 import Audit from "./Audit";
 import Resources from "./Resources";
 const ExistingTools = lazy(() => import("./ExistingTools"));
 import Settings from "./Settings";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { coordinatorChangeSignal } from "../services/shared/screenReads";
 type Row = Record<string, string | number>;
 type Page = { items: Row[]; next: string | null };
+type InviteScopes = { departments: {id:string;label:string}[]; venues: {id:string;label:string}[] };
 type Session = {
   sample: boolean;
   token: string;
@@ -28,7 +32,7 @@ type Dashboard = {
   days: { day: string; n: number }[];
 };
 const groups = [
-  ["Overview", "Dashboard"],
+  ["Overview", "Dashboard", "Insights"],
   ["People", "Clubs", "People"],
   ["Resources", "Venues & resources", "Bookings"],
   ["Content", "Moderation", "Certificates", "Announcements"],
@@ -38,20 +42,8 @@ const slug = (label: string) =>
   label.toLowerCase().replace(" & ", "-").replaceAll(" ", "-");
 const href = (page: string) =>
   page === "Dashboard" ? "/admin/" : "/admin/" + slug(page);
-const url = new URL(location.href),
-  section =
-    url.pathname.replace(/^\/admin\/?/, "").replace(/\/$/, "") || "dashboard";
-const title =
-  groups.flatMap((g) => g.slice(1)).find((p) => slug(p) === section) ??
-  (
-    { chains: "Approval chains", mentors: "Mentor assignments" } as Record<
-      string,
-      string
-    >
-  )[section] ??
-  "Coming next";
-const group = groups.find((g) => g.slice(1).includes(title))?.[0];
 const names: Record<string, string> = {
+  student: "Student",
   faculty: "Faculty coordinator",
   hod: "HOD",
   "resource-admin": "Resource admin",
@@ -63,8 +55,9 @@ const names: Record<string, string> = {
   "suspend-club": "Suspend club",
   coordinator: "Change faculty coordinator",
   "add-club": "Add club",
-  "invite-staff": "Invite staff",
+  "invite-staff": "Invite a person",
   "invite-lead": "Invite club lead",
+  "remove-lead": "Remove club leadership",
   "remove-role": "Remove role",
   "suspend-student": "Suspend student",
   unsuspend: "Unsuspend student",
@@ -124,7 +117,7 @@ function Overview({ data: d }: { data: Dashboard }) {
             <div className="row" key={label}>
               <span className="count">{count}</span>
               <strong>{label}</strong>
-              <a href={"/admin/" + to}>Review</a>
+              <Link to={"/admin/" + to}>Review</Link>
             </div>
           ))}
         </section>
@@ -163,20 +156,103 @@ function Overview({ data: d }: { data: Dashboard }) {
     </>
   );
 }
+function FacultySelector({ token, value, select }: {
+  token: string;
+  value: Row | null;
+  select: (person: Row | null) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState<Page>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [attempt, retry] = useState(0);
+  const generation = useRef(0);
+  const read = (q: string, cursor = "") => api<Page>(
+    "console/eligible-faculty?" + new URLSearchParams({q,cursor}), token,
+  );
+  useEffect(() => {
+    let current = true;
+    const timer = window.setTimeout(() => {
+      read(search).then(result => { if (current) setPage(result); })
+        .catch(e => { if (current) setError(e.message); })
+        .finally(() => { if (current) setBusy(false); });
+    }, search ? 250 : 0);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [search, token, attempt]);
+  const choices = page?.items ?? [];
+  const options = value && !choices.some(person=>person.id===value.id) ? [value,...choices] : choices;
+  const department = (person:Row) => (JSON.parse(String(person.departments)) as string[]).join(", ") || "Department unassigned";
+  return <>
+    <label>
+      Search faculty by name or email
+      <input type="search" autoFocus value={search} maxLength={100}
+        onChange={e=>{generation.current++;setSearch(e.target.value);setPage(undefined);setError("");setBusy(true);}} />
+    </label>
+    <label>
+      Faculty coordinator
+      <select name="facultyMemberId" required value={String(value?.id ?? "")} style={{minWidth:0}}
+        onChange={e=>select(options.find(person=>String(person.id)===e.target.value) ?? null)}>
+        <option value="">Choose an active faculty coordinator</option>
+        {options.map(person=><option key={person.id} value={person.id}>
+          {person.name} · {person.email} · {department(person)} · Active
+        </option>)}
+      </select>
+    </label>
+    {value && <p style={{overflowWrap:"anywhere"}}><strong>{value.name}</strong><br/>{value.email}<br/>{department(value)} · Active</p>}
+    {busy && <p role="status">Loading faculty coordinators…</p>}
+    {error && <p role="alert">{error} <button type="button" onClick={()=>{setBusy(true);setError("");retry(n=>n+1);}}>Try again</button></p>}
+    {!busy && !error && !choices.length && <p>No active faculty coordinators match this search.</p>}
+    {page?.next && <button type="button" disabled={busy} onClick={async()=>{
+      const cursor = page.next;
+      if (!cursor) return;
+      const request = generation.current;
+      setBusy(true);
+      setError("");
+      try {
+        const next = await read(search,cursor);
+        if (generation.current === request) setPage({items:[...page.items,...next.items],next:next.next});
+      } catch (e) {
+        if (generation.current === request) setError((e as Error).message);
+      } finally {
+        if (generation.current === request) setBusy(false);
+      }
+    }}>Load more faculty</button>}
+  </>;
+}
 function Form({
   action,
   row,
   save,
   close,
+  clubId,
+  adminToken,
 }: {
+  adminToken:string;
+  clubId?: string;
   action: string;
   row: Row | null;
   save: (x: Record<string, unknown>) => Promise<void>;
   close: () => void;
 }) {
-  const [role, setRole] = useState(url.searchParams.has("venue")?"resource-admin":"faculty"),
+  const [params] = useSearchParams();
+  const [role, setRole] = useState(params.has("venue")?"resource-admin":"faculty"),
     [err, setErr] = useState(""),
     [busy, setBusy] = useState(false);
+  const [scopes,setScopes]=useState<InviteScopes>();
+  const [faculty, setFaculty] = useState<Row | null>(null);
+  const [scopeError,setScopeError]=useState("");
+  const [scopeRetry,setScopeRetry]=useState(0);
+  const gmailStaff=["faculty","hod","resource-admin"].includes(role);
+  useEffect(()=>{
+    if(action!=="invite-staff") return;
+    let active=true;
+    setScopeError("");
+    api<InviteScopes>("console/invite-scopes",adminToken)
+      .then(value=>{if(active)setScopes(value);})
+      .catch(()=>{if(active)setScopeError("Could not load invitation scopes.");});
+    return ()=>{active=false;};
+  },[action,adminToken,scopeRetry]);
+  const scopeChoices=role==="resource-admin" ? scopes?.venues : scopes?.departments;
   return (
     <section className="form">
       <h2>{names[action]}</h2>
@@ -186,6 +262,10 @@ function Form({
           e.preventDefault();
           if (busy) return;
           const f = Object.fromEntries(new FormData(e.currentTarget));
+          if(action==="invite-staff" && !gmailStaff && /@gmail\.com$/i.test(String(f.email).trim())) {
+            setErr(role==="student" ? "Student invitations require an allowed college email." : "This role requires an allowed college email.");
+            return;
+          }
           setBusy(true);
           try {
             await save({
@@ -195,6 +275,7 @@ function Form({
               ...(action === "invite-lead"
                 ? { role: "lead", scope: row?.id }
                 : {}),
+              ...(action === "remove-lead" ? {scope:clubId} : {}),
               confirm: f.confirm === "on",
             });
           } catch (e) {
@@ -210,9 +291,10 @@ function Form({
             <input required name="name" autoFocus maxLength={120} />
           </label>
         )}
-        {["invite-staff", "invite-lead", "coordinator"].includes(action) && (
+        {action === "coordinator" && <FacultySelector token={adminToken} value={faculty} select={setFaculty}/>}
+        {["invite-staff", "invite-lead"].includes(action) && (
           <label>
-            College email
+            {action === "invite-lead" ? "College email or Gmail" : gmailStaff ? "Email address" : "College email"}
             <input required name="email" type="email" autoFocus />
           </label>
         )}
@@ -226,6 +308,7 @@ function Form({
                 onChange={(e) => setRole(e.target.value)}
               >
                 {[
+                  "student",
                   "faculty",
                   "hod",
                   "resource-admin",
@@ -237,18 +320,21 @@ function Form({
                 ))}
               </select>
             </label>
-            <label>
-              {role === "resource-admin" ? "Venue ID" : "Department"}
-              <input name="scope" defaultValue={role==="resource-admin"?url.searchParams.get("venue")??"":""} key={role} required />
-            </label>
+            {role !== "student" && <label>
+              {role === "resource-admin" ? "Venue" : "Department"}
+              {scopeChoices ? <select name="scope" key={role} required
+                defaultValue={role==="resource-admin"?params.get("venue")??"":""}>
+                <option value="">Choose {role==="resource-admin"?"a venue":"a department"}</option>
+                {scopeChoices.map(choice=><option key={choice.id} value={choice.id}>{choice.label}</option>)}
+              </select> : null}
+              {scopeChoices?.length===0 && <span>No eligible scope is configured.</span>}
+            </label>}
+            {role!=="student" && !scopes && (scopeError ? <p role="alert">{scopeError} <button type="button"
+              onClick={()=>setScopeRetry(value=>value+1)}>Try again</button></p> : <p role="status">Loading invitation scopes…</p>)}
+            {gmailStaff && <p>Use a college email or Gmail address. The invited Google account has seven days to accept a Gmail invitation.</p>}
           </>
         )}
-        {action === "invite-lead" && (
-          <label>
-            Replace existing lead (optional user ID)
-            <input name="replace" />
-          </label>
-        )}
+        {action === "invite-lead" && <p>The invited Google account can activate this role within seven days.</p>}
         <label>
           Reason
           <textarea name="reason" required maxLength={500} />
@@ -262,7 +348,7 @@ function Form({
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || (action==="coordinator" && !faculty) || (action==="invite-staff" && role!=="student" && !scopeChoices?.length)}>
             Save change
           </button>
         </div>
@@ -278,30 +364,33 @@ function Detail({
 }: {
   row: Row;
   tab: string;
-  open: (s: string) => void;
+  open: (s: string, target?: Row) => void;
   token: string;
 }) {
-  const [leads, setLeads] = useState<Row[]>([]),
-    [error, setError] = useState(""),
-    [cursor, setCursor] = useState<string | null>(null);
+  const [leads, setLeads] = useState<Page | null>(null);
+  const [invites, setInvites] = useState<Page | null>(null);
+  const [error, setError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [attempt, retry] = useState(0);
+  const path = (section: string, cursor = "") => "console/" + section + "?" +
+    new URLSearchParams({club:String(row.id),cursor});
   useEffect(() => {
-    if (tab !== "clubs") return;
+    if (tab !== "clubs" || row.status === "archived") return;
     let current = true;
-    api<Page>("console/leads?club=" + encodeURIComponent(row.id), token)
-      .then((x) => {
-        if (current) {
-          setLeads(x.items);
-          setCursor(x.next);
-          setError("");
-        }
-      })
-      .catch((e) => {
-        if (current) setError(e.message);
-      });
-    return () => {
-      current = false;
-    };
-  }, [row, tab, token]);
+    Promise.all([api<Page>(path("leads"),token),api<Page>(path("club-invites"),token)])
+      .then(([assigned,pending]) => { if (current) { setLeads(assigned); setInvites(pending); } })
+      .catch(err => { if (current) setError(err.message); });
+    return () => { current = false; };
+  }, [row.id, row.status, tab, token, attempt]);
+  async function more(section: string, page: Page, setPage: (value: Page)=>void) {
+    if (!page.next || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const next = await api<Page>(path(section,page.next),token);
+      setPage({items:[...page.items,...next.items],next:next.next});
+    } catch (err) { setError((err as Error).message); }
+    finally { setLoadingMore(false); }
+  }
   if (tab === "clubs" && row.status === "archived")
     return (
       <section>
@@ -320,34 +409,23 @@ function Detail({
             Faculty coordinator <strong>{row.coordinator}</strong>
           </div>
           <Action name="coordinator" open={open} />
+          <p>{row.members} members</p>
+          {error && <p role="alert">{error} <button onClick={()=>{setError("");retry(attempt+1);}}>Retry</button></p>}
+          {!error && (!leads || !invites) && <p role="status">Loading club leads and invitations…</p>}
           <h3>Club leads</h3>
-          {leads.map((x) => (
-            <p key={x.id}>
-              {x.name} · {x.email} · {x.id}
-            </p>
-          ))}
-          {error && <p role="alert">{error}</p>}
-          {!leads.length && !error && <p>No leads assigned.</p>}
-          {cursor && (
-            <button
-              onClick={() =>
-                api<Page>(
-                  "console/leads?club=" +
-                    encodeURIComponent(row.id) +
-                    "&cursor=" +
-                    encodeURIComponent(cursor),
-                  token,
-                )
-                  .then((x) => {
-                    setLeads([...leads, ...x.items]);
-                    setCursor(x.next);
-                  })
-                  .catch((e) => setError(e.message))
-              }
-            >
-              More leads
-            </button>
-          )}
+          {leads?.items.map(x => <div className="row" key={x.id}>
+            <span>{x.name} · {x.email}</span>
+            <button onClick={()=>open("remove-lead",x)}>Remove club leadership</button>
+          </div>)}
+          {leads?.items.length===0 && <p>No leads assigned.</p>}
+          {leads?.next && <button disabled={loadingMore} onClick={()=>void more("leads",leads,setLeads)}>More leads</button>}
+          <h3>Club lead invitations</h3>
+          {invites?.items.map(x => <div className="row" key={x.id}>
+            <span>{x.email} · <Pill value={String(x.state)} /></span>
+            {x.state==="pending" && <button onClick={()=>open("revoke",x)}>Revoke invite</button>}
+          </div>)}
+          {invites?.items.length===0 && <p>No invitations.</p>}
+          {invites?.next && <button disabled={loadingMore} onClick={()=>void more("club-invites",invites,setInvites)}>More invitations</button>}
           <div className="actions">
             {["invite-lead", "verify", "reject"].map((n) => (
               <Action key={n} name={n} open={open} />
@@ -384,27 +462,21 @@ function Detail({
   );
 }
 export default function Console() {
-  const [session, setSession] = useState<Session | null>(null),
-    [error, setError] = useState(""),
-    [dashboard, setDashboard] = useState<Dashboard | null>(null),
-    [rows, setRows] = useState<Row[]>([]),
-    [cursor, setCursor] = useState<string | null>(null),
-    [selected, setSelected] = useState<Row | null>(null),
-    [action, setAction] = useState(""),
-    [filter, setFilter] = useState(url.searchParams.get("filter") || "all"),
-    [search, setSearch] = useState(url.searchParams.get("q") || ""),
-    [version, refresh] = useState(0),
-    [busy, setBusy] = useState(true),
-    [notice, setNotice] = useState("");
-  const [tab, setTab] = useState(
-    section === "people"
-      ? ["students", "invites", "deletions"].find(
-          (x) => x === url.searchParams.get("tab"),
-        ) || "staff"
-      : section === "audit-log"
-        ? "audit"
-        : section,
-  );
+  const { pathname, search } = useLocation();
+  const [session, setSession] = useState<Session | null>(null);
+  const [error, setError] = useState("");
+const section =
+    pathname.replace(/^\/admin\/?/, "").replace(/\/$/, "") || "dashboard";
+const title =
+  groups.flatMap((g) => g.slice(1)).find((p) => slug(p) === section) ??
+  (
+    { chains: "Approval chains", mentors: "Mentor assignments" } as Record<
+      string,
+      string
+    >
+  )[section] ??
+  "Coming next";
+const group = groups.find((g) => g.slice(1).includes(title))?.[0];
   useEffect(() => {
     const existing = sessionStorage.getItem("campus-admin-session");
     api<Session>("session", existing ?? "", existing ? undefined : {})
@@ -414,7 +486,7 @@ export default function Console() {
       })
       .catch((e) => {
         setError(e.message);
-        setBusy(false);
+
       });
   }, []);
   useEffect(() => {
@@ -422,95 +494,33 @@ export default function Console() {
     const timeout = setTimeout(
       () => {
         setSession(null);
-        setDashboard(null);
-        setRows([]);
-        setSelected(null);
-        setBusy(false);
+
+
         setError("Your console session expired.");
       },
       Math.max(0, Date.parse(session.expires) - Date.now()),
     );
     return () => clearTimeout(timeout);
   }, [session]);
-  const listed = ["clubs", "people"].includes(section);
-  const query = (next = "") =>
-    "console/" +
-    tab +
-    "?" +
-    new URLSearchParams({ filter, q: search, cursor: next });
-  useEffect(() => {
-    if (!session) return;
-    let current = true;
-    setError("");
-    setBusy(true);
-    setRows([]);
-    setCursor(null);
-    setSelected(null);
-    setAction(section==="people"&&url.searchParams.has("venue")&&!version?"invite-staff":"");
-    (async () => {
-      if (section === "dashboard") {
-        const data = await api<Dashboard>("console/dashboard", session.token);
-        if (current) setDashboard(data);
-      } else if (listed) {
-        const data = await api<Page>(query(), session.token);
-        if (current) {
-          setRows(data.items);
-          setCursor(data.next);
-          if (section === "clubs")
-            setSelected(
-              data.items.find((r) => r.status === "pending") ??
-                data.items[0] ??
-                null,
-            );
-        }
-      }
-    })()
-      .catch((e) => {
-        if (current) setError(e.message);
-      })
-      .finally(() => {
-        if (current) setBusy(false);
-      });
-    return () => {
-      current = false;
-    };
-  }, [session, tab, search, filter, version]);
-  async function more() {
-    if (!session || !cursor) return;
-    setBusy(true);
-    try {
-      const p = await api<Page>(query(cursor), session.token);
-      setRows([...rows, ...p.items]);
-      setCursor(p.next);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  const doOpen = (key: string) => {
-    setNotice("");
-    setAction(key);
-  };
   return (
     <div className="shell">
       <aside>
-        <a className="brand" href="/admin/">
+        <Link className="brand" to="/admin/">
           <i />
           CampusEvent
-        </a>
+        </Link>
         <nav aria-label="Admin navigation">
           {groups.map(([group, ...links]) => (
             <div key={group}>
               <h2>{group}</h2>
-              {links.map((p) => (
-                <a
+              {links.filter(p => p !== "Insights" || session?.sample).map((p) => (
+                <Link
                   aria-current={title === p ? "page" : undefined}
                   key={p}
-                  href={href(p)}
+                  to={href(p)}
                 >
                   {p}
-                </a>
+                </Link>
               ))}
             </div>
           ))}
@@ -523,9 +533,127 @@ export default function Console() {
           )}
         </footer>
       </aside>
+      {session ? <ConsolePage key={pathname + search} session={session} section={section} title={title} group={group} /> :
+        <main>{error ? <p role="alert">{error} <a href="/signin" onClick={() => sessionStorage.removeItem("campus-admin-session")}>Sign in</a></p> : <p role="status">Opening admin console…</p>}</main>}
+    </div>
+  );
+}
+
+function ConsolePage({session, section, title, group}: {session: Session; section: string; title: string; group?: string}) {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const panel = useRef<HTMLDivElement>(null);
+  const generation = useRef(0);
+  const clubSelection = useRef(sessionStorage.getItem("campus-admin-club"));
+  const [clubId, setClubId] = useState(clubSelection.current);
+  const [actionTarget,setActionTarget] = useState<Row>();
+  const [error, setError] = useState(""),
+    [dashboard, setDashboard] = useState<Dashboard | null>(null),
+    [rows, setRows] = useState<Row[]>([]),
+    [cursor, setCursor] = useState<string | null>(null),
+    [selected, setSelected] = useState<Row | null>(null),
+    [action, setAction] = useState(""),
+    [filter, setFilter] = useState(params.get("filter") || "all"),
+    [search, setSearch] = useState(params.get("q") || ""),
+    [version, refresh] = useState(0),
+    [busy, setBusy] = useState(true),
+    [notice, setNotice] = useState("");
+  const [tab, setTab] = useState(
+    section === "people"
+      ? ["students", "invites", "deletions"].find(
+          (x) => x === params.get("tab"),
+        ) || "staff"
+      : section === "audit-log"
+        ? "audit"
+        : section,
+  );
+  const listed = ["clubs", "people"].includes(section);
+  const query = (next = "") =>
+    "console/" +
+    tab +
+    "?" +
+    new URLSearchParams({ filter, q: search, cursor: next });
+  useEffect(() => {
+    if (!session) return;
+    let current = true;
+    generation.current++;
+    setError("");
+    setBusy(true);
+    setRows([]);
+    setCursor(null);
+    setSelected(null);
+    setAction(section==="people"&&params.has("venue")&&!version?"invite-staff":"");
+    (async () => {
+      if (section === "dashboard") {
+        const data = await api<Dashboard>("console/dashboard", session.token);
+        if (current) setDashboard(data);
+      } else if (listed) {
+        const data = await api<Page>(query(), session.token);
+        if (!current) return;
+        const wanted = clubSelection.current;
+        if (tab === "clubs" && wanted && !data.items.some(item=>String(item.id)===wanted)) {
+          const match = await api<Page>(query()+"&id="+encodeURIComponent(wanted), session.token);
+          if (!current) return;
+          if (match.items[0]) data.items.unshift(match.items[0]);
+        }
+        setRows(data.items);
+        setCursor(data.next);
+        if (tab === "clubs") setClubId(String((data.items.find(row=>String(row.id)===wanted) ?? data.items[0])?.id ?? ""));
+
+      }
+    })()
+      .catch((e) => {
+        if (current) setError(e.message);
+      })
+      .finally(() => {
+        if (current) setBusy(false);
+      });
+    return () => {
+      current = false;
+      generation.current++;
+    };
+  }, [session, tab, search, filter, version]);
+  async function more() {
+    if (!session || !cursor) return;
+    const requestGeneration = generation.current;
+    setBusy(true);
+    try {
+      const p = await api<Page>(query(cursor), session.token);
+      if (requestGeneration !== generation.current) return;
+      setRows(current=>[...current,...p.items.filter(item=>!current.some(row=>row.id===item.id))]);
+      setCursor(p.next);
+    } catch (e) {
+      if (requestGeneration === generation.current) setError((e as Error).message);
+    } finally {
+      if (requestGeneration === generation.current) setBusy(false);
+    }
+  }
+  const active = tab === "clubs" ? rows.find(row=>String(row.id)===clubId) ?? null : selected;
+  const selectClub = (row: Row) => {
+    const id=String(row.id);
+    clubSelection.current=id;
+    sessionStorage.setItem("campus-admin-club",id);
+    setClubId(id);
+    setAction("");
+    if (matchMedia("(max-width: 900px)").matches) {
+      panel.current?.focus({preventScroll:true});
+      panel.current?.scrollIntoView({block:"start"});
+    }
+  };
+  const doOpen = (key: string, target?: Row) => {
+    setActionTarget(target);
+    setNotice("");
+    setAction(key);
+  };
+  return (
       <main>
+        {section !== "insights" && <>
         <header>
-          <form action="/admin/people">
+          <form action="/admin/people" onSubmit={event => {
+            event.preventDefault();
+            const query = new FormData(event.currentTarget).get("q");
+            navigate("/admin/people?" + new URLSearchParams({tab: "students", q: String(query ?? "")}));
+          }}>
             <input type="hidden" name="tab" value="students" />
             <input
               aria-label="Search students"
@@ -546,10 +674,14 @@ export default function Console() {
                 doOpen(section === "clubs" ? "add-club" : "invite-staff");
               }}
             >
-              {section === "clubs" ? "+ Add club" : "+ Invite staff"}
+              {section === "clubs" ? "+ Add club" : "+ Invite a person"}
             </button>
           )}
         </div>
+        </>}
+        {section === "insights" && (session.sample
+          ? <Insights />
+          : <p>Production insights are unavailable.</p>)}
         {error && (
           <p role="alert">
             {error}{" "}
@@ -610,7 +742,7 @@ export default function Console() {
                       {(tab === "clubs"
                         ? [
                             "Club",
-                            "Coordinator",
+                            "Faculty coordinator",
                             "Club leads",
                             "Members",
                             "Status",
@@ -618,9 +750,9 @@ export default function Console() {
                         : tab === "staff"
                           ? ["Name", "Role", "Scope", "Status"]
                           : tab === "students"
-                            ? ["Name", "Email", "Status"]
+                            ? ["Name", "Email", "Department", "Year", "Status"]
                             : tab === "invites"
-                              ? ["Email", "Role", "Scope"]
+                              ? ["Email", "Role", "Scope", "Status"]
                               : tab === "deletions"
                                 ? ["Account", "Finalization due"]
                                 : tab === "audit"
@@ -633,14 +765,24 @@ export default function Console() {
                   </thead>
                   <tbody>
                     {rows.map((r) => (
-                      <tr key={r.id}>
+                      <tr key={r.id}
+                        className={tab==="clubs" ? (active?.id===r.id ? "club-row is-selected" : "club-row") : undefined}
+                        onClick={tab==="clubs" ? ()=>selectClub(r) : undefined}>
+
                         <td>
                           {["clubs", "staff", "students", "invites"].includes(
                             tab,
                           ) ? (
                             <button
                               className="pick"
-                              onClick={() => {
+                              aria-pressed={tab==="clubs" ? active?.id===r.id : undefined}
+                              aria-controls={tab==="clubs" ? "club-management" : undefined}
+                              onClick={event => {
+                                if (tab==="clubs") {
+                                  event.stopPropagation();
+                                  selectClub(r);
+                                  return;
+                                }
                                 setSelected(r);
                                 setAction("");
                               }}
@@ -653,7 +795,7 @@ export default function Console() {
                         </td>
                         {tab === "clubs" ? (
                           <>
-                            <td>{r.coordinator}</td>
+                            <td>{r.coordinator === "Unassigned" ? "No faculty coordinator" : r.coordinator}</td>
                             <td>
                               {r.lead_name || "Unassigned"}
                               {Number(r.lead_count) > 1
@@ -683,12 +825,15 @@ export default function Console() {
                         ) : tab === "students" ? (
                           <>
                             <td>{r.email}</td>
+                            <td>{r.department || "—"}</td>
+                            <td>{r.year || "—"}</td>
                             <td>{r.active ? "Active" : "Suspended"}</td>
                           </>
                         ) : tab === "invites" ? (
                           <>
                             <td>{names[r.role] || "Club lead"}</td>
                             <td>{r.scope}</td>
+                            <td>{r.state==="expired" ? "Expired" : "Pending"}</td>
                           </>
                         ) : tab === "audit" ? (
                           <>
@@ -707,6 +852,7 @@ export default function Console() {
                     ))}
                   </tbody>
                 </table>
+                {!busy && error && <button onClick={()=>refresh(current=>current+1)}>Retry list</button>}
                 {!busy && !error && !rows.length && <p>No matching records.</p>}
                 {cursor && (
                   <button disabled={busy} onClick={() => void more()}>
@@ -714,23 +860,30 @@ export default function Console() {
                   </button>
                 )}
               </section>
-              <div className="stack">
+              <div className="stack" ref={panel} id={tab==="clubs" ? "club-management" : undefined}
+                tabIndex={tab==="clubs" ? -1 : undefined} aria-label={tab==="clubs" ? "Club management" : undefined}>
                 {action ? (
                   <Form
-                    key={action + selected?.id}
+                    key={action + active?.id + actionTarget?.id}
                     action={action}
-                    row={selected}
+                    adminToken={session.token}
+                    row={actionTarget ?? active}
+                    clubId={tab==="clubs" ? String(active?.id ?? "") : undefined}
                     close={() => setAction("")}
                     save={async (x) => {
                       await api("console/actions", session.token, x);
+                      if (x.action === "coordinator") {
+                        try { localStorage.setItem(coordinatorChangeSignal, crypto.randomUUID()); } catch { /* Focus and polling still refresh workflow. */ }
+                      }
                       setNotice("Change saved.");
                       setAction("");
-                      refresh(version + 1);
+                      refresh(current=>current+1);
                     }}
                   />
-                ) : selected ? (
+                ) : active ? (
                   <Detail
-                    row={selected}
+                    key={tab+":"+active.id+":"+version}
+                    row={active}
                     tab={tab}
                     open={doOpen}
                     token={session.token}
@@ -764,7 +917,7 @@ export default function Console() {
         )}
         {session &&
           !listed &&
-          !["dashboard", "mentors", "chains"].includes(section) &&
+          !["dashboard", "insights", "mentors", "chains"].includes(section) &&
           !["settings","venues-resources","audit-log","bookings","moderation"].includes(section) && (
             <section>
               <h2>Coming next</h2>
@@ -774,14 +927,13 @@ export default function Console() {
                 </p>
               )}
               {section === "venues-resources" && (
-                <a href="/admin/chains">Manage existing approval chains</a>
+                <Link to="/admin/chains">Manage existing approval chains</Link>
               )}
               {section === "settings" && (
-                <a href="/admin/mentors">Manage mentor assignments</a>
+                <Link to="/admin/mentors">Manage mentor assignments</Link>
               )}
             </section>
           )}
       </main>
-    </div>
   );
 }

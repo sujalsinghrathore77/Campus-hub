@@ -1,3 +1,4 @@
+import {restrictAnnouncementNotices} from "./postAudience";
 import {readCollegeProfile,profileWrites} from "./adminProfile";
 import type { Account, Database, Env, Identity, Statement } from "../types";
 import { assert, HttpError } from "../http/errors";
@@ -176,7 +177,7 @@ export async function noticePage(
       id,
     );
   const [events, system, bookings] = await Promise.all([
-    query("notifications", "event", "user_id=? AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.college_id=notifications.college_id AND q.id=json_extract(notifications.data,'$.questionId') AND json_extract(q.data,'$.adminRemovalReason') IS NOT NULL)", [a.id]),
+    query("notifications", "event", `user_id=? AND ${restrictAnnouncementNotices("notifications")} AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.college_id=notifications.college_id AND q.id=json_extract(notifications.data,'$.questionId') AND json_extract(q.data,'$.adminRemovalReason') IS NOT NULL)`, [a.id]),
     query("system_notifications", "system", "user_id=?", [a.id]),
     query(
       "booking_notices",
@@ -689,8 +690,12 @@ export async function administrationCommand(
         a.collegeId,
         ...c.domains.map((d) => "%@" + d),
       );
+      // Production checks verified existing staff directly. Keep the domain
+      // guard on changes to the allowlist, but let those admins edit metadata.
+      const sameDomains = env.productionInviteRequired && priorSettings?.domains.length === c.domains.length &&
+        c.domains.every(domain => priorSettings.domains.includes(domain));
       assert(
-        admins,
+        admins || sameDomains,
         409,
         "LAST_ADMIN_DOMAIN",
         "Keep an allowed domain for at least one active super admin.",
@@ -935,6 +940,9 @@ export async function deleteAccount(
         .prepare("DELETE FROM system_notifications WHERE user_id=?")
         .bind(identity.id),
       db.prepare("DELETE FROM notice_reads WHERE user_id=?").bind(identity.id),
+      ...(env.productionInviteRequired
+        ? [db.prepare("DELETE FROM student_registration WHERE user_id=?").bind(identity.id)]
+        : []),
       db
         .prepare("DELETE FROM member_profiles WHERE user_id=?")
         .bind(identity.id),

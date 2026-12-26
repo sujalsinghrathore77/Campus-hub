@@ -1,9 +1,70 @@
 import {demoPrefix} from "../../config/staticDemo";
-import { sharedMode, request } from "../shared/runtime";
-import type { PosterAsset } from "../../data/models";
+import { ApiError, sharedMode, request } from "../shared/runtime";
+import type { EventPost, PosterAsset } from "../../data/models";
 import { appError } from "../../lib/errors";
 const MAX_BYTES = 8 * 1024 * 1024;
 export const POSTER_LIMIT_LABEL = "JPEG, PNG or WebP · up to 8 MB";
+export const SHARED_POSTER_LIMIT_LABEL = "JPEG, PNG or WebP · stored up to 8 MB and 4 megapixels";
+type Attachment = {revision:number;alt:string};
+type SharedPoster = PosterAsset & {event?:EventPost};
+const uploadKeys = new WeakMap<File, Map<string,string>>();
+const preparedFiles = new WeakMap<File, Promise<File>>();
+async function prepareSharedPoster(file: File) {
+  if (!file.size || file.size>24*1024*1024) throw Error("Choose a JPEG, PNG or WebP file up to 24 MB for resizing.");
+  const header=new Uint8Array(await file.slice(0,12).arrayBuffer());
+  const mime = [137,80,78,71,13,10,26,10].every((value,i)=>header[i]===value) ? "image/png"
+    : header[0]===255 && header[1]===216 && header[2]===255 ? "image/jpeg"
+    : String.fromCharCode(...header.slice(0,4))==="RIFF" && String.fromCharCode(...header.slice(8,12))==="WEBP" ? "image/webp" : "";
+  if (!mime) throw Error("Choose a valid JPEG, PNG or WebP poster. Export HEIC photos as JPEG first.");
+  const bitmap=await createImageBitmap(file).catch(()=>{throw Error("This image could not be opened. Export it again as a JPEG, PNG or WebP.");});
+  try {
+    if (file.size<=MAX_BYTES && bitmap.width*bitmap.height<=4_000_000)
+      return file.type===mime ? file : new File([file],file.name,{type:mime});
+    const canvas=document.createElement("canvas");
+    const context=canvas.getContext("2d");
+    if (!context) throw Error("This browser could not resize the poster.");
+    let scale=Math.min(1,Math.sqrt(3_800_000/(bitmap.width*bitmap.height)));
+    for(let attempt=0;attempt<4;attempt++,scale*=0.7) {
+      canvas.width=Math.max(1,Math.floor(bitmap.width*scale));
+      canvas.height=Math.max(1,Math.floor(bitmap.height*scale));
+      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const image=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,mime,0.86));
+      if (image && image.size<=MAX_BYTES) return new File([image],file.name,{type:image.type});
+    }
+    throw Error("This poster could not fit within 8 MB. Choose a smaller image.");
+  } finally { bitmap.close(); }
+}
+function uploadShared(file: File,eventId: string,onProgress?: (percent: number) => void, attachment?:Attachment) {
+  let keys = uploadKeys.get(file);
+  if (!keys) uploadKeys.set(file,keys=new Map());
+  const intent=JSON.stringify([eventId,attachment]);
+  const key = keys.get(intent) ?? crypto.randomUUID();
+  keys.set(intent,key);
+  const form = new FormData();
+  form.set("eventId",eventId);
+  form.set("file",file);
+  if (attachment) {
+    form.set("revision",String(attachment.revision));
+    form.set("alt",attachment.alt);
+  }
+  return new Promise<Omit<SharedPoster,"blob">>((resolve,reject)=>{
+    const upload = new XMLHttpRequest();
+    upload.open("POST","/api/assets");
+    upload.responseType="json";
+    upload.timeout=45_000;
+    upload.setRequestHeader("X-CampusEvent-CSRF","same-origin");
+    upload.setRequestHeader("Idempotency-Key",key);
+    upload.upload.onprogress = e => { if (e.lengthComputable) onProgress?.(Math.round(e.loaded/e.total*100)); };
+    upload.onload = () => {
+      if (upload.status>=200 && upload.status<300 && upload.response?.id) return resolve(upload.response);
+      const error = upload.response?.error;
+      reject(new ApiError(error?.message ?? "The poster could not be uploaded. Try again.",upload.status,
+        error?.code ?? "UPLOAD",upload.getResponseHeader("X-Request-ID") ?? ""));
+    };
+    upload.ontimeout = upload.onerror = () => reject(Error("The upload was interrupted. Try the same file again."));
+    upload.send(form);
+  });
+}
 export function validatePosterFile(file: Pick<File, "type" | "size">) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
     throw appError(
@@ -143,17 +204,19 @@ export class PosterStore {
   put(asset: PosterAsset) {
     return this.transact<IDBValidKey>("readwrite", (s) => s.put(asset));
   }
-  async upload(file: File, eventId?: string): Promise<PosterAsset> {
+  async upload(file: File, eventId?: string, onProgress?: (percent: number) => void, attachment?:Attachment): Promise<SharedPoster> {
     if (sharedMode) {
-      validatePosterFile(file);
       if (!eventId)
         throw new Error("Save an event before uploading its poster.");
-      const data = new FormData();
-      data.set("eventId", eventId);
-      data.set("file", file);
+      let prepared=preparedFiles.get(file);
+      if (!prepared) {
+        prepared=prepareSharedPoster(file).catch(error=>{preparedFiles.delete(file);throw error;});
+        preparedFiles.set(file,prepared);
+      }
+      const ready=await prepared;
       return {
-        ...(await request<Omit<PosterAsset, "blob">>("/api/assets", data)),
-        blob: file,
+        ...(await uploadShared(ready,eventId,onProgress,attachment)),
+        blob: ready,
       };
     }
     validatePosterFile(file);

@@ -1,3 +1,4 @@
+import {canReadPost,restrictAnnouncementNotices} from "./postAudience";
 import { encode, decode } from "../data/targeted/workflowScope";
 import {
   decorateBooking,
@@ -35,16 +36,21 @@ export async function sessionPage(
     ? decode(params.get("detailCursor")!)
     : {};
   const directoryNext: Record<string, string> = {};
+  const leadEvent = "(json_extract(e.data,'$.details.draftDeletedAt') IS NULL AND EXISTS(SELECT 1 FROM club_memberships m WHERE m.college_id=e.college_id AND m.club_id=e.club_id AND m.user_id=? AND m.role='lead'))";
+  const visibility = a.externalStaffOnly ? "0=1" : a.externalLeadOnly ? leadEvent :
+    `((e.status='published' AND ${canReadPost("e","?")}) OR (e.status IN('cancelled','archived') AND EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) OR ${leadEvent})`;
+  const viewers = a.externalStaffOnly ? [] : a.externalLeadOnly ? [user] : [user,user,user];
+  const clubScope = a.externalLeadOnly ? "AND EXISTS(SELECT 1 FROM club_memberships lm WHERE lm.college_id=c.college_id AND lm.club_id=c.id AND lm.user_id=? AND lm.role='lead')" : "";
   const initial = await db.batch([
     db.prepare("SELECT revision FROM colleges WHERE id=?").bind(col),
     db
       .prepare(
-        "SELECT id,name,initials,verified FROM clubs c WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=c.college_id AND ac.club_id=c.id AND ac.state IN ('archived','suspended')) AND college_id=? AND id>? ORDER BY id LIMIT 101",
+        `SELECT id,name,initials,verified FROM clubs c WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=c.college_id AND ac.club_id=c.id AND ac.state IN ('archived','suspended')) AND college_id=? AND id>? ${clubScope} ORDER BY id LIMIT 101`,
       )
-      .bind(col, dc.clubs ?? ""),
+      .bind(col, dc.clubs ?? "", ...(a.externalLeadOnly?[user]:[])),
     db
       .prepare(
-        "SELECT id,club_id clubId,user_id userId,role FROM club_memberships WHERE college_id=? AND user_id=? AND id>? ORDER BY id LIMIT 101",
+        `SELECT id,club_id clubId,user_id userId,role FROM club_memberships WHERE college_id=? AND user_id=? AND id>? ${a.externalLeadOnly ? "AND role='lead' AND NOT EXISTS(SELECT 1 FROM admin_club_state s WHERE s.college_id=club_memberships.college_id AND s.club_id=club_memberships.club_id AND s.state IN ('archived','suspended'))" : ""} ORDER BY id LIMIT 101`,
       )
       .bind(col, user, dc.memberships ?? ""),
     db
@@ -54,9 +60,9 @@ export async function sessionPage(
       .bind(col, dc.venues ?? ""),
     db
       .prepare(
-        "SELECT e.id,e.created_at FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND e.id=? AND(e.status='published' OR (e.status IN('cancelled','archived') AND EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) OR EXISTS(SELECT 1 FROM club_memberships m WHERE m.college_id=e.college_id AND m.club_id=e.club_id AND m.user_id=? AND m.role='lead'))",
+        `SELECT e.id,e.created_at FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND e.id=? AND ${visibility}`,
       )
-      .bind(col, cursor, user, user),
+      .bind(col, cursor, ...viewers),
   ]);
   const anchor = initial[4].results[0];
   assert(
@@ -65,16 +71,13 @@ export async function sessionPage(
     "CURSOR",
     "This page cursor is no longer available. Refresh the list.",
   );
-  const visibility =
-    "(e.status='published' OR (e.status IN('cancelled','archived') AND EXISTS(SELECT 1 FROM registrations r WHERE r.college_id=e.college_id AND r.event_id=e.id AND r.user_id=? AND r.status!='cancelled')) OR EXISTS(SELECT 1 FROM club_memberships m WHERE m.college_id=e.college_id AND m.club_id=e.club_id AND m.user_id=? AND m.role='lead'))";
   const page = await db
     .prepare(
       `SELECT e.data FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND ${visibility} AND (?='' OR e.created_at<? OR(e.created_at=? AND e.id>?)) ORDER BY e.created_at DESC,e.id LIMIT ?`,
     )
     .bind(
       col,
-      user,
-      user,
+      ...viewers,
       cursor,
       anchor?.created_at ?? "",
       anchor?.created_at ?? "",
@@ -92,7 +95,7 @@ export async function sessionPage(
       .prepare(
         `SELECT e.data FROM events e WHERE NOT EXISTS(SELECT 1 FROM admin_club_state ac WHERE ac.college_id=e.college_id AND ac.club_id=e.club_id AND ac.state IN ('archived','suspended')) AND e.college_id=? AND e.id=? AND ${visibility}`,
       )
-      .bind(col, target, user, user)
+      .bind(col, target, ...viewers)
       .first<{ data: string }>();
     if (row) all.push(JSON.parse(row.data));
   }
@@ -145,7 +148,7 @@ export async function sessionPage(
     },
     updates: { sql: `event_id IN(${ph})`, v: ids },
     notifications: {
-      sql: "user_id=? AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.college_id=notifications.college_id AND q.id=json_extract(notifications.data,'$.questionId') AND json_extract(q.data,'$.adminRemovalReason') IS NOT NULL)",
+      sql: `user_id=? AND ${restrictAnnouncementNotices("notifications")} AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.college_id=notifications.college_id AND q.id=json_extract(notifications.data,'$.questionId') AND json_extract(q.data,'$.adminRemovalReason') IS NOT NULL)`,
       v: [user],
     },
     company: {
@@ -164,8 +167,7 @@ export async function sessionPage(
   };
   const cols = collections.filter((c) => c.key !== "events");
   const detailNext: Record<string, string> = {};
-  const results = await db.batch(
-    cols.map((c) => {
+  const listStatements = cols.map((c) => {
       const cond = conditions[c.key];
       let anchor = ["", ""];
       if (detailToken[c.key] && detailToken[c.key] !== "~") {
@@ -196,8 +198,22 @@ export async function sessionPage(
           anchor[0],
           anchor[1],
         );
-    }),
-  );
+    });
+  const countStatements = ["registrations", "interests", "questions"].map(t=>db.prepare(
+    `SELECT event_id${t === "registrations" ? ",status" : ""},COUNT(*) n FROM ${t} WHERE college_id=? AND event_id IN(${ph}) ${t === "questions" ? "AND json_extract(data,'$.deletedAt') IS NULL AND json_extract(data,'$.hiddenReason') IS NULL AND json_extract(data,'$.reply') IS NULL" : ""} GROUP BY event_id${t === "registrations" ? ",status" : ""}`)
+    .bind(col,...ids));
+  const linked=all.flatMap(event=>event.details.linkedBookingId ? [event.details.linkedBookingId] : []);
+  const records=await db.batch([...listStatements,...countStatements,
+    db.prepare(`SELECT data FROM registrations WHERE college_id=? AND user_id=? AND event_id IN(${ph}) LIMIT 51`)
+      .bind(col,user,...ids),
+    db.prepare("SELECT data,id FROM booking_requests WHERE college_id=? AND user_id=? AND id>? AND ?<>'~' ORDER BY id LIMIT 101")
+      .bind(col,user,detailToken.bookings??"",detailToken.bookings??""),
+    ...(linked.length ? [db.prepare(`SELECT data,status FROM booking_requests WHERE college_id=? AND id IN(${linked.map(()=>"?").join(",")})`).bind(col,...linked)] : []),
+  ]);
+  const results=records.slice(0,cols.length);
+  const counts=records.slice(cols.length,cols.length+countStatements.length);
+  const [ownRegs,bookings,linkedResults]=records.slice(cols.length+countStatements.length);
+  const linkedRows=linkedResults?.results??[];
   let more = false;
   cols.forEach((c, i) => {
     more ||= results[i].results.length > 100;
@@ -216,26 +232,17 @@ export async function sessionPage(
         return value;
       });
   });
-  // Counts in one grouped query, independent of the private list page.
-  const counts = await db.batch(
-    ["registrations", "interests", "questions"].map((t) =>
-      db
-        .prepare(
-          `SELECT event_id${t === "registrations" ? ",status" : ""},COUNT(*) n FROM ${t} WHERE college_id=? AND event_id IN(${ph}) ${t === "questions" ? "AND json_extract(data,'$.deletedAt') IS NULL AND json_extract(data,'$.hiddenReason') IS NULL AND json_extract(data,'$.reply') IS NULL" : ""} GROUP BY event_id${t === "registrations" ? ",status" : ""}`,
-        )
-        .bind(col, ...ids),
-    ),
-  );
   for (const e of all) {
     const base = eventCounts(e, emptyState());
+    const cancelled=e.details.status==="cancelled";
     e.sharedCounts = {
       ...base,
       registered:
-        base.registered +
+        cancelled ? 0 : base.registered +
         counts[0].results
           .filter((r) => r.event_id === e.id && r.status === "registered")
           .reduce((n, r) => n + Number(r.n), 0),
-      waitlisted: counts[0].results
+      waitlisted: cancelled ? 0 : counts[0].results
         .filter((r) => r.event_id === e.id && r.status === "waitlisted")
         .reduce((n, r) => n + Number(r.n), 0),
       interested:
@@ -247,16 +254,19 @@ export async function sessionPage(
     };
   }
   // Own action remains available even beyond the organiser's current page.
-  const ownRegs = await db
-    .prepare(
-      `SELECT data FROM registrations WHERE college_id=? AND user_id=? AND event_id IN(${ph}) LIMIT 51`,
-    )
-    .bind(col, user, ...ids)
-    .all<{ data: string }>();
   for (const row of ownRegs.results) {
-    const r = JSON.parse(row.data);
+    const r = JSON.parse(String(row.data));
     if (!state.registrations.some((x) => x.id === r.id))
       state.registrations.push(r);
+  }
+  // Cancellation is authoritative while delivery finishes persisting each participant's status.
+  const cancelledEvents=new Map(all.filter(event=>event.details.status==="cancelled").map(event=>[event.id,event.details.updatedAt]));
+  for (const registration of state.registrations) {
+    const changedAt=cancelledEvents.get(registration.eventId);
+    if (changedAt && ["registered","waitlisted"].includes(registration.status)) {
+      registration.status="event-cancelled";
+      registration.changedAt=changedAt;
+    }
   }
   const exposed = [
     ...new Set([
@@ -277,19 +287,6 @@ export async function sessionPage(
       .all();
     userRows.push(...r.results);
   }
-  const linked = all.flatMap((e) =>
-    e.details.linkedBookingId ? [e.details.linkedBookingId] : [],
-  );
-  const linkedRows = linked.length
-    ? (
-        await db
-          .prepare(
-            `SELECT data,status FROM booking_requests WHERE college_id=? AND id IN(${linked.map(() => "?").join(",")})`,
-          )
-          .bind(col, ...linked)
-          .all()
-      ).results
-    : [];
   const venueRows = initial[3].results.map((r) => ({
     ...JSON.parse(String(r.data)),
     id: r.id,
@@ -309,12 +306,6 @@ export async function sessionPage(
       venues: venueRows,
     }),
   );
-  const bookings = await db
-    .prepare(
-      "SELECT data,id FROM booking_requests WHERE college_id=? AND user_id=? AND id>? AND ?<>'~' ORDER BY id LIMIT 101",
-    )
-    .bind(col, user, detailToken.bookings ?? "", detailToken.bookings ?? "")
-    .all();
   detailNext.bookings =
     bookings.results.length > 100 ? String(bookings.results[99].id) : "~";
   more ||= bookings.results.length > 100;

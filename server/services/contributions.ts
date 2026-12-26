@@ -1,4 +1,5 @@
 import {readCollegeProfile} from "./adminProfile";
+import {departmentScopeNames} from "./inviteScopes";
 import type { Account, Database } from "../types";
 import { assert } from "../http/errors";
 const pageSize = 20;
@@ -15,6 +16,7 @@ export async function contributions(
   a: Account,
   url: URL,
   body?: Record<string, unknown>,
+  productionStudentProfile = false,
 ) {
   const col = a.collegeId,
     me = a.id,
@@ -37,6 +39,12 @@ export async function contributions(
       "PERMISSION",
       "College HOD or super admin required.",
     );
+    const scoped = a.externalStaffOnly && staff.role==="hod";
+    const departments = JSON.stringify(departmentScopeNames(col,JSON.parse(staff.departments)));
+    const studentScope=scoped ? ` AND EXISTS(SELECT 1 FROM member_profiles p
+      WHERE p.college_id=c.college_id AND p.user_id=c.user_id AND p.department IN(SELECT value FROM json_each(?)))` : "";
+    const mentorScope=scoped ? " AND EXISTS(SELECT 1 FROM json_each(f.departments) d WHERE d.value IN(SELECT value FROM json_each(?)))" : "";
+    const scopeArgs=scoped ? [departments] : [];
     if (body) {
       const ids = body.students,
         mentor = body.mentor;
@@ -52,9 +60,10 @@ export async function contributions(
       );
       assert(
         await stmt(
-          "SELECT 1 FROM workflow_staff f JOIN college_memberships c ON c.college_id=f.college_id AND c.user_id=f.user_id AND c.active=1 WHERE f.college_id=? AND f.user_id=? AND f.role='faculty'",
+          "SELECT 1 FROM workflow_staff f JOIN college_memberships c ON c.college_id=f.college_id AND c.user_id=f.user_id AND c.active=1 WHERE f.college_id=? AND f.user_id=? AND f.role='faculty'"+mentorScope,
           col,
           mentor,
+          ...scopeArgs,
         ).first(),
         400,
         "VALIDATION",
@@ -64,9 +73,10 @@ export async function contributions(
         writes = [];
       for (const id of new Set(ids)) {
         const row = await stmt(
-          "SELECT m.mentor_id,m.usn " + member + " AND c.user_id=?",
+          "SELECT m.mentor_id,m.usn " + member + " AND c.user_id=?"+studentScope,
           col,
           id,
+          ...scopeArgs,
         ).first<{ mentor_id: string | null; usn: string | null }>();
         assert(row, 404, "NOT_FOUND", "Student unavailable.");
         if (row.mentor_id === mentor) continue;
@@ -95,9 +105,10 @@ export async function contributions(
     }
     const mentors = (
       await stmt(
-        "SELECT f.user_id AS id,u.name FROM workflow_staff f JOIN users u ON u.id=f.user_id JOIN college_memberships c ON c.college_id=f.college_id AND c.user_id=f.user_id WHERE f.college_id=? AND f.role='faculty' AND c.active=1 AND f.user_id>? ORDER BY f.user_id LIMIT 21",
+        "SELECT f.user_id AS id,u.name FROM workflow_staff f JOIN users u ON u.id=f.user_id JOIN college_memberships c ON c.college_id=f.college_id AND c.user_id=f.user_id WHERE f.college_id=? AND f.role='faculty' AND c.active=1 AND f.user_id>?"+mentorScope+" ORDER BY f.user_id LIMIT 21",
         col,
         q.get("mentorAfter") ?? "",
+        ...scopeArgs,
       ).all()
     ).results;
     const students = (
@@ -107,9 +118,10 @@ export async function contributions(
           (q.get("assigned") === "1"
             ? " AND m.id IS NOT NULL"
             : " AND m.id IS NULL") +
-          " AND c.user_id>? ORDER BY c.user_id LIMIT 21",
+          " AND c.user_id>?"+studentScope+" ORDER BY c.user_id LIMIT 21",
         col,
         after,
+        ...scopeArgs,
       ).all()
     ).results;
     return {
@@ -184,7 +196,8 @@ export async function contributions(
       "PERMISSION",
       "Department head required.",
     );
-    const deps = JSON.parse(staff.departments) as string[];
+    const assigned = JSON.parse(staff.departments) as string[];
+    const deps = a.externalStaffOnly ? departmentScopeNames(col,assigned) : assigned;
     return {
       students: deps.length
         ? (
@@ -313,12 +326,23 @@ export async function contributions(
     ...vals,
   ).first<{ n: number }>();
   const last = rows[19];
+  const ownProfile = productionStudentProfile && id === me && !staff
+    ? await stmt(`SELECT r.usn,r.phone,CASE WHEN s.role='faculty' AND m.active=1 THEN u.name END AS requestedMentor
+        FROM student_registration r
+        LEFT JOIN workflow_staff s ON s.college_id=r.college_id AND s.user_id=r.requested_mentor_id
+        LEFT JOIN college_memberships m ON m.college_id=r.college_id AND m.user_id=r.requested_mentor_id
+        LEFT JOIN users u ON u.id=r.requested_mentor_id
+        WHERE r.college_id=? AND r.user_id=?`,col,id).first<{usn:string;phone:string;requestedMentor:string|null}>()
+    : null;
   return {
     id,
     name: student.name,
     department: student.department ?? "",
     year: student.year,
-    usn: mentor?.usn ?? "",
+    usn: ownProfile?.usn ?? mentor?.usn ?? "",
+    ...(productionStudentProfile && id === me && !staff ? {
+      studentProfile: {email:a.email,phone:ownProfile?.phone ?? "",requestedMentor:ownProfile?.requestedMentor ?? null},
+    } : {}),
     mentor: mentor?.name ?? "",
     events: count?.n ?? 0,
     minutes: 0,

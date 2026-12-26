@@ -14,14 +14,17 @@ function ClubHeader({ initials, club, byline, status, muted, shared, volunteer }
 }
 
 type CardProps = { id: string; title: string; header: Header; when: string; venue: string; action: ReactNode };
-export function CompactEvent({ id,title,header,when,venue,action,going,poster,alt }: CardProps & { going?: number; poster?: string | null; alt?: string }) {
+export function CompactEvent({ id,title,header,when,venue,action,going,poster,alt,studentPolish = false }: CardProps & { going?: number; poster?: string | null; alt?: string; studentPolish?: boolean }) {
   const navigate = useNavigate();
   return <Card className="event-card demo-feed-card">
     <ClubHeader {...header}/>
     <button className="event-poster" aria-label={'Open ' + title} onClick={() => navigate('/events/' + id)}>
       {poster ? <PosterImage id={poster} alt={alt || title}/> : <><span className="art-indigo"/><span className="art-lime"/><h2>{title}</h2></>}
     </button>
-    <div className="event-footer"><div><strong>{when}</strong><p className="muted">{going === undefined ? venue : <>{venue} · {going} going</>}</p></div>{action}</div>
+    <div className="event-footer"><div><strong>{when}</strong>{studentPolish ? <p className="muted student-compact-meta">
+      <span title={venue}>{venue}</span>
+      {going !== undefined && going > 0 && <span>{going} going</span>}
+    </p> : <p className="muted">{going === undefined ? venue : <>{venue} · {going} going</>}</p>}</div>{action}</div>
   </Card>;
 }
 

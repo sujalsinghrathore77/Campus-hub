@@ -3,6 +3,7 @@ import { Badge, Button, Card } from "../../components/ui";
 import { categories } from "../../data/communityFixtures";
 import type { EventPost, PostInput } from "../../data/models";
 import { readState } from "../bookings/bookingService";
+import type { PostIssue } from "./postValidation";
 import { Field } from "./EditorField";
 export function dateTimeInput(iso: string) {
   if (!iso || !Number.isFinite(Date.parse(iso))) return "";
@@ -29,6 +30,7 @@ export function PostDetailsStep({
   onNext,
   linkedVenue,
   linkedBookingId,
+  issues = [],
 }: {
   values: PostInput;
   set: <K extends keyof PostInput>(key: K, value: PostInput[K]) => void;
@@ -37,8 +39,11 @@ export function PostDetailsStep({
   onNext: () => void;
   linkedVenue?:EventPost["venueBooking"];
   linkedBookingId?:string;
+  issues?:PostIssue[];
 }) {
-  const bookingState = readState();
+  const announcement = values.postKind === "announcement";
+  const field = (key: keyof PostInput) => sharedMode ? {field:key,issue:issues.find(i=>i.field===key)?.message} : {};
+  const bookingState = sharedMode ? null : readState();
   return (
     <form
       className="post-details-form"
@@ -49,7 +54,7 @@ export function PostDetailsStep({
     >
       <Card className="editor-section">
         <h2>The essentials</h2>
-        <Field label="Event title">
+        <Field label={announcement ? "Title" : "Event title"} {...field("title")}>
           <input
             value={values.title === "Untitled event" ? "" : values.title}
             onChange={(e) => set("title", e.target.value)}
@@ -63,18 +68,24 @@ export function PostDetailsStep({
         >
           <input value={clubName} readOnly />
         </Field>
-        <Field label="Category">
+        <Field label="Category" {...field("category")}>
           <select
             value={values.category}
             onChange={(e) => set("category", e.target.value)}
           >
+            {announcement && <option>Announcement</option>}
             {categories.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
         </Field>
-        <Field
-          label="Short caption"
+        {announcement ? <Field label="Audience">
+          <select value={values.announcementAudience ?? "college"} onChange={e=>set("announcementAudience",e.target.value as PostInput["announcementAudience"])}>
+            <option value="college">Everyone in this college</option>
+            <option value="club-members">Members of this club only</option>
+          </select>
+        </Field> : <Field
+          label="Short caption" {...field("caption")}
           hint="Up to 240 characters, shown on the feed."
         >
           <textarea
@@ -83,8 +94,8 @@ export function PostDetailsStep({
             rows={3}
             maxLength={240}
           />
-        </Field>
-        <Field label="Full description">
+        </Field>}
+        <Field label={announcement ? "Description" : "Full description"} {...field("description")}>
           <textarea
             value={values.description}
             onChange={(e) => set("description", e.target.value)}
@@ -94,11 +105,11 @@ export function PostDetailsStep({
         </Field>
       </Card>
       {linkedBookingId?<Card className="editor-section linked-venue-block"><h2>Linked campus venue</h2><strong>{linkedVenue?.venueName??values.venueName}</strong><p>{values.eventDate} · {values.startTime}–{values.endTime} IST</p><p className="muted">Venue and time are read-only. Changing them requires a new booking request.</p><Badge tone={linkedVenue?.status==="confirmed"?"green":"amber"}>{linkedVenue?.status==="confirmed"?"Venue confirmed":"Venue changed · booking is no longer confirmed"}</Badge></Card>:<Card className="editor-section">
-        <h2>When and where</h2>
+        <h2>When and where{announcement ? " (optional)" : ""}</h2>
         <p className="muted">
           All event and registration times use IST (Asia/Kolkata).
         </p>
-        <Field label="Event date">
+        <Field label="Event date" {...field("eventDate")}>
           <input
             data-field="time"
             type="date"
@@ -107,14 +118,14 @@ export function PostDetailsStep({
           />
         </Field>
         <div className="field-pair">
-          <Field label="Start time">
+          <Field label="Start time" {...field("startTime")}>
             <input
               type="time"
               value={values.startTime}
               onInput={(e) => set("startTime", e.currentTarget.value)}
             />
           </Field>
-          <Field label="End time (optional)">
+          <Field label="End time (optional)" {...field("endTime")}>
             <input
               type="time"
               value={values.endTime}
@@ -122,7 +133,7 @@ export function PostDetailsStep({
             />
           </Field>
         </div>
-        <Field label="Venue status">
+        <Field label="Venue status" {...field("venueMode")}>
           <select
             data-field="venue"
             value={values.venueMode}
@@ -130,13 +141,13 @@ export function PostDetailsStep({
               set("venueMode", e.target.value as PostInput["venueMode"])
             }
           >
-            <option value="tbc">Venue to be confirmed</option>
+            <option value="tbc">{announcement ? "No venue specified" : "Venue to be confirmed"}</option>
             <option value="external">Off-campus / online venue</option>
-            <option value="booking">Link a campus booking</option>
+            {!announcement && (!sharedMode || values.venueMode==="booking") && <option value="booking">Link a campus booking</option>}
           </select>
         </Field>
         {values.venueMode === "external" && (
-          <Field label="Off-campus or online venue">
+          <Field label="Off-campus or online venue" {...field("venueName")}>
             <input
               value={values.venueName}
               maxLength={160}
@@ -145,7 +156,10 @@ export function PostDetailsStep({
             />
           </Field>
         )}
-        {values.venueMode === "booking" && (
+        {values.venueMode === "booking" && sharedMode && (
+          <p role="status">This campus request is not linked to an approved booking. Open its event editor from My requests or choose Venue to be confirmed.</p>
+        )}
+        {values.venueMode === "booking" && !sharedMode && (
           <>
             <Field label="Campus booking request">
               <select
@@ -153,7 +167,7 @@ export function PostDetailsStep({
                 onChange={(e) => set("bookingId", e.target.value)}
               >
                 <option value="">Select an existing request</option>
-                {bookingState.bookings.map((b) => (
+                {bookingState?.bookings.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.eventName} · {b.date} · pending approval
                   </option>
@@ -169,17 +183,16 @@ export function PostDetailsStep({
           </>
         )}
       </Card>}
-      <Card className="editor-section">
+      {!announcement && <Card className="editor-section">
         <h2>Entry and registration</h2>
-        <Field label="Eligibility rule">
+        {sharedMode && <p className="muted">Eligibility, entry rules, registration times and organiser help are required.</p>}
+        <Field label={sharedMode ? "Audience eligibility rule" : "Eligibility rule"}>
           <select
             value={values.eligibilityRule}
-            onChange={(e) =>
-              set(
-                "eligibilityRule",
-                e.target.value as PostInput["eligibilityRule"],
-              )
-            }
+            onChange={(e) => {
+              set("eligibilityRule", e.target.value as PostInput["eligibilityRule"]);
+              if (sharedMode) set("eligibility",e.target.selectedOptions[0].text);
+            }}
           >
             <option value="all-students">
               {sharedMode ? "All college students" : "All demo students"}
@@ -188,7 +201,7 @@ export function PostDetailsStep({
             <option value="club-members">Organising club members only</option>
           </select>
         </Field>
-        <Field label="Eligibility details">
+        <Field label="Eligibility details" {...field("eligibility")}>
           <textarea
             maxLength={500}
             rows={2}
@@ -196,7 +209,11 @@ export function PostDetailsStep({
             onChange={(e) => set("eligibility", e.target.value)}
           />
         </Field>
-        <Field label="Entry rules">
+        {sharedMode && <button type="button" className="text-button"
+          onClick={()=>set("eligibility",{"all-students":"All college students","year-1":"First-year students only","club-members":"Organising club members only"}[values.eligibilityRule])}>
+          Use selected eligibility rule
+        </button>}
+        <Field label="Entry rules" {...field("entryRules")}>
           <textarea
             maxLength={500}
             rows={2}
@@ -205,6 +222,8 @@ export function PostDetailsStep({
             placeholder="Student ID, materials, or other requirements"
           />
         </Field>
+        {sharedMode && <button type="button" className="text-button"
+          onClick={()=>set("entryRules","No additional entry rules")}>No additional entry rules</button>}
         <Field label="Free or paid">
           <select
             value={values.pricing}
@@ -218,7 +237,7 @@ export function PostDetailsStep({
         </Field>
         {values.pricing === "paid" && (
           <Field
-            label="Fee label"
+            label="Fee label" {...field("fee")}
             hint="Display only. No payments are collected or processed."
           >
             <input
@@ -229,7 +248,7 @@ export function PostDetailsStep({
             />
           </Field>
         )}
-        <Field label="Registration opens">
+        <Field label="Registration opens" {...field("registrationOpensAt")}>
           <input
             type="datetime-local"
             value={dateTimeInput(values.registrationOpensAt)}
@@ -238,7 +257,7 @@ export function PostDetailsStep({
             }
           />
         </Field>
-        <Field label="Registration closes">
+        <Field label="Registration closes" {...field("registrationClosesAt")}>
           <input
             data-field="deadline"
             type="datetime-local"
@@ -274,7 +293,7 @@ export function PostDetailsStep({
           />
           Enable a waitlist when capacity is reached
         </label>
-        <Field label="Contact or organiser help">
+        <Field label="Contact or organiser help" {...field("contact")}>
           <textarea
             value={values.contact}
             maxLength={300}
@@ -283,7 +302,7 @@ export function PostDetailsStep({
             placeholder="How students can get help"
           />
         </Field>
-      </Card>
+      </Card>}
       {!sharedMode&&(      <Card className="editor-section">
         <h2>
           <span id="volunteer-recruitment">Volunteer recruitment</span> <span className="muted">optional</span>
@@ -343,7 +362,6 @@ export function PostDetailsStep({
           </>
         )}
       </Card>)}
-      {sharedMode&&<Card className="editor-section"><h2>Volunteer recruitment</h2><p>After publishing, post an event-linked call from Volunteer calls in your club workspace.</p></Card>}
       <Button className="full" disabled={busy} type="submit">
         Next: poster and preview
       </Button>

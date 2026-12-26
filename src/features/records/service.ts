@@ -40,6 +40,7 @@ export type RecordView = {
   id: string;
   name: string;
   usn: string;
+  studentProfile?: {email: string; phone: string; requestedMentor: string | null};
   year: number;
   department?: string;
   attendanceRate?: number;

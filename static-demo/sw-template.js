@@ -32,9 +32,12 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(cacheName);
       if (event.request.mode === "navigate") {
-        return (
-          (await cache.match(new URL("index.html", scope))) || Response.error()
-        );
+        const shell = await cache.match(new URL("index.html", scope), { ignoreVary: true });
+        if (!shell) return fetch(event.request);
+        // Pages redirects /index.html to /. A navigation needs a non-redirected response.
+        return shell.redirected
+          ? new Response(shell.body, { headers: shell.headers })
+          : shell;
       }
       return (
         (await cache.match(event.request, {
