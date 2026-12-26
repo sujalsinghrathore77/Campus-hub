@@ -92,4 +92,4 @@ Open the **existing local Git checkout** in T3 under the new Codex account:
 
 **Registration on an existing post:** Use Club lead → Events → post actions → Add registration or Manage registration. The same action is on Edit post. Announcements keep their original D1 event ID, publication time, audience, poster and original URL. Existing participants and volunteers stay on that record. A super admin can open Manage registration from a published post's detail page. For an authenticated production check, use a real planned post and a separate eligible student account. Verify the original image and URL, register, confirm the participant in the lead view, then check pause, reopen and close.
 
-The same-post registration release is live at 100% on Worker  from source . Roll back to . The authenticated club lead and independent student production check is pending.
+The same-post registration release is live at 100% on Worker `b67fecb2-2ba7-43dd-aeea-5bb99f9be000` from source `4631bd684f80aba1523b08e69bd738504afda70c`. Roll back to `ad4d7d7a-7ce3-44dc-8c61-e0790dab3bc5`. The authenticated club lead and independent student production check is pending.
